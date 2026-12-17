@@ -1,0 +1,68 @@
+﻿GOLD TFM - ARQUIVOS PARA O METATRADER 5
+=======================================
+
+1) OURO_Remover_Marcacoes.mq5  (script: tira as marcacoes dos graficos)
+2) OURO_StopAlvo.mq5           (robo: coloca stop e alvo automaticos)
+
+
+INSTALAR (uma vez)
+------------------
+1. No MetaTrader 5: menu Arquivo > Abrir pasta de dados.
+2. Abra a pasta MQL5.
+3. Copie OURO_StopAlvo.mq5 para a pasta  MQL5\Experts
+   Copie OURO_Remover_Marcacoes.mq5 para  MQL5\Scripts
+4. Aperte F4 (abre o MetaEditor). Na lista da esquerda, abra cada um dos dois
+   arquivos e aperte F7 (Compilar). Deve aparecer "0 errors" embaixo.
+5. Volte ao MetaTrader 5. Na janela Navegador (Ctrl+N), clique com o botao
+   direito e escolha Atualizar.
+
+
+TIRAR AS MARCACOES DOS GRAFICOS
+-------------------------------
+1. No Navegador, abra Scripts e arraste OURO_Remover_Marcacoes para qualquer
+   grafico. Clique OK.
+2. Ele tira o indicador de marcacoes de TODOS os graficos abertos e mostra
+   quantos removeu. As medias, o RSI, o ATR, o volume e os seus desenhos ficam.
+3. Para graficos novos, use o modelo sem marcacoes: botao direito no grafico >
+   Modelos > OURO-LIMPO.
+4. Nao rode o CONFIGURAR_MT5.bat de novo: ele colocaria as marcacoes de volta.
+   As marcacoes continuam no painel do Gold TFM (navegador).
+
+
+STOP E ALVO AUTOMATICOS (US$ 15)
+--------------------------------
+1. Abra UM grafico do ouro (GOLD).
+2. No Navegador, abra Experts e arraste OURO_StopAlvo para esse grafico.
+3. Na aba Comum, marque "Permitir Algo Trading". Na aba Entradas, confira:
+     Como medir a distancia ... Distancia no preco
+     Stop (SL) ................ 15
+     Alvo (TP) ................ 15
+   Clique OK.
+4. Ligue o botao "Algo Trading" na barra de cima do MetaTrader 5 (fica verde).
+   No canto de cima, a direita do grafico, aparece o nome do robo com um
+   chapeu azul: esta ligado.
+
+Pronto. Toda posicao nova no ouro, aberta no computador ou no celular, recebe
+em cerca de 1 segundo:
+   compra a 3.540,00 -> stop 3.525,00 e alvo 3.555,00
+   venda  a 3.540,00 -> stop 3.555,00 e alvo 3.525,00
+
+Importante:
+- So funciona com este MetaTrader 5 aberto no computador. Ordens abertas pelo
+  celular com o computador desligado recebem stop e alvo quando voce abrir o
+  MetaTrader 5 de novo (o preco pode ter andado nesse tempo).
+- O robo nunca abre, fecha nem aumenta posicoes. Se voce mudar ou tirar o stop
+  ou o alvo de uma posicao depois, ele nao coloca de volta.
+- Posicoes que ja estavam abertas antes de ligar o robo pela primeira vez
+  ficam como estao (para incluir, mude "Tambem posicoes que ja estavam abertas"
+  para true).
+- Se nao conseguir colocar (mercado fechado, stop ja ultrapassado, Algo Trading
+  desligado), aparece um alerta e ele tenta de novo sozinho.
+- Quanto voce arrisca: US$ 15 no preco = US$ 15 para cada 0,01 lote:
+     0,01 lote = US$ 15     0,04 lote = US$ 60     0,10 lote = US$ 150
+  (mais o spread). Some todas as posicoes abertas antes de abrir outra.
+- Para usar valor em dinheiro em vez de distancia no preco, mude "Como medir a
+  distancia" para "Valor em dinheiro por posicao": 15 = perder ou ganhar
+  US$ 15 por posicao, qualquer que seja o lote.
+
+Teste primeiro com 0,01 lote para ver o stop e o alvo aparecendo.
