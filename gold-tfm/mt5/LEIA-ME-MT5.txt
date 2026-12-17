@@ -1,68 +1,78 @@
 ﻿GOLD TFM - ARQUIVOS PARA O METATRADER 5
 =======================================
 
-1) OURO_Remover_Marcacoes.mq5  (script: tira as marcacoes dos graficos)
-2) OURO_StopAlvo.mq5           (robo: coloca stop e alvo automaticos)
+O QUE TEM AQUI
+  INSTALAR_NO_MT5.bat ......... instala tudo com dois cliques
+  OURO_StopAlvo.mq5 ........... robo: coloca stop e alvo automaticos (US$ 15)
+  OURO_Remover_Marcacoes.mq5 .. script: tira as marcacoes dos graficos
+  instalar_mt5.ps1 ............ o instalador em si (usado pelo .bat)
 
 
-INSTALAR (uma vez)
-------------------
-1. No MetaTrader 5: menu Arquivo > Abrir pasta de dados.
-2. Abra a pasta MQL5.
-3. Copie OURO_StopAlvo.mq5 para a pasta  MQL5\Experts
-   Copie OURO_Remover_Marcacoes.mq5 para  MQL5\Scripts
-4. Aperte F4 (abre o MetaEditor). Na lista da esquerda, abra cada um dos dois
-   arquivos e aperte F7 (Compilar). Deve aparecer "0 errors" embaixo.
-5. Volte ao MetaTrader 5. Na janela Navegador (Ctrl+N), clique com o botao
-   direito e escolha Atualizar.
+INSTALAR (com dois cliques)
+---------------------------
+1. Clique com o botao direito no GoldTFM-MT5.zip > Extrair tudo > Extrair.
+2. Na pasta extraida, de dois cliques em INSTALAR_NO_MT5.bat.
+   Se o Windows mostrar "O Windows protegeu o computador", clique em
+   "Mais informacoes" e depois em "Executar assim mesmo".
+3. Se o MetaTrader 5 estiver aberto, o instalador pergunta se pode fechar o
+   programa: responda S. As suas posicoes continuam abertas na corretora; so o
+   programa fecha por alguns segundos.
+4. Ele faz sozinho:
+   - copia e compila o robo e o script;
+   - tira as marcacoes do Gold TFM de todos os graficos e modelos (guarda antes
+     uma copia de seguranca: pasta MQL5\Profiles-copia-GoldTFM-DATA);
+   - abre o MetaTrader 5 com o Algo Trading ligado e o robo num grafico GOLD M5.
+5. Confira: no grafico GOLD, no canto de cima a direita, aparece
+   "OURO_StopAlvo" com um chapeu azul. Se o chapeu estiver cinza, ligue o botao
+   Algo Trading na barra de cima.
+6. Teste com 0,01 lote: em cerca de 1 segundo a posicao ganha stop e alvo.
+   Em Ferramentas > Experts aparece o que o robo fez.
+
+Se aparecer algum erro, mande o arquivo instalar_mt5.log (fica na pasta
+extraida).
 
 
-TIRAR AS MARCACOES DOS GRAFICOS
--------------------------------
-1. No Navegador, abra Scripts e arraste OURO_Remover_Marcacoes para qualquer
-   grafico. Clique OK.
-2. Ele tira o indicador de marcacoes de TODOS os graficos abertos e mostra
-   quantos removeu. As medias, o RSI, o ATR, o volume e os seus desenhos ficam.
-3. Para graficos novos, use o modelo sem marcacoes: botao direito no grafico >
-   Modelos > OURO-LIMPO.
-4. Nao rode o CONFIGURAR_MT5.bat de novo: ele colocaria as marcacoes de volta.
-   As marcacoes continuam no painel do Gold TFM (navegador).
-
-
-STOP E ALVO AUTOMATICOS (US$ 15)
---------------------------------
-1. Abra UM grafico do ouro (GOLD).
-2. No Navegador, abra Experts e arraste OURO_StopAlvo para esse grafico.
-3. Na aba Comum, marque "Permitir Algo Trading". Na aba Entradas, confira:
-     Como medir a distancia ... Distancia no preco
-     Stop (SL) ................ 15
-     Alvo (TP) ................ 15
-   Clique OK.
-4. Ligue o botao "Algo Trading" na barra de cima do MetaTrader 5 (fica verde).
-   No canto de cima, a direita do grafico, aparece o nome do robo com um
-   chapeu azul: esta ligado.
-
-Pronto. Toda posicao nova no ouro, aberta no computador ou no celular, recebe
-em cerca de 1 segundo:
+COMO O ROBO FUNCIONA
+--------------------
+Toda posicao nova no ouro, aberta no computador ou no celular, recebe:
    compra a 3.540,00 -> stop 3.525,00 e alvo 3.555,00
    venda  a 3.540,00 -> stop 3.555,00 e alvo 3.525,00
 
-Importante:
 - So funciona com este MetaTrader 5 aberto no computador. Ordens abertas pelo
   celular com o computador desligado recebem stop e alvo quando voce abrir o
   MetaTrader 5 de novo (o preco pode ter andado nesse tempo).
 - O robo nunca abre, fecha nem aumenta posicoes. Se voce mudar ou tirar o stop
   ou o alvo de uma posicao depois, ele nao coloca de volta.
 - Posicoes que ja estavam abertas antes de ligar o robo pela primeira vez
-  ficam como estao (para incluir, mude "Tambem posicoes que ja estavam abertas"
-  para true).
+  ficam como estao.
 - Se nao conseguir colocar (mercado fechado, stop ja ultrapassado, Algo Trading
   desligado), aparece um alerta e ele tenta de novo sozinho.
 - Quanto voce arrisca: US$ 15 no preco = US$ 15 para cada 0,01 lote:
      0,01 lote = US$ 15     0,04 lote = US$ 60     0,10 lote = US$ 150
   (mais o spread). Some todas as posicoes abertas antes de abrir outra.
-- Para usar valor em dinheiro em vez de distancia no preco, mude "Como medir a
-  distancia" para "Valor em dinheiro por posicao": 15 = perder ou ganhar
-  US$ 15 por posicao, qualquer que seja o lote.
+- Para mudar a distancia: clique duas vezes no nome do robo no grafico > aba
+  Entradas. "Como medir a distancia" pode ser "Distancia no preco" (padrao) ou
+  "Valor em dinheiro por posicao" (15 = perder ou ganhar US$ 15 por posicao,
+  qualquer que seja o lote).
 
-Teste primeiro com 0,01 lote para ver o stop e o alvo aparecendo.
+
+MARCACOES
+---------
+- As marcacoes continuam no painel do Gold TFM, no navegador.
+- Nao rode o CONFIGURAR_MT5.bat do Gold TFM de novo: ele colocaria as
+  marcacoes de volta nos graficos.
+- Se ainda aparecer alguma marcacao: no MetaTrader 5, Navegador (Ctrl+N) >
+  Scripts > arraste OURO_Remover_Marcacoes para qualquer grafico.
+- Para desfazer a limpeza: feche o MetaTrader 5 e copie de volta o conteudo da
+  pasta MQL5\Profiles-copia-GoldTFM-DATA para MQL5\Profiles.
+
+
+SE PREFERIR INSTALAR A MAO
+--------------------------
+1. MetaTrader 5: Arquivo > Abrir pasta de dados > MQL5.
+2. Copie OURO_StopAlvo.mq5 para MQL5\Experts e OURO_Remover_Marcacoes.mq5
+   para MQL5\Scripts.
+3. Aperte F4, abra cada arquivo e aperte F7 (Compilar): deve dar "0 errors".
+4. Navegador > botao direito > Atualizar. Arraste o script para um grafico.
+5. Arraste o robo para UM grafico do ouro, marque "Permitir Algo Trading" na
+   aba Comum e ligue o botao Algo Trading.

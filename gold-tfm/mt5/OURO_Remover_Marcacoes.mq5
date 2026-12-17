@@ -12,7 +12,6 @@
 #property version     "1.00"
 #property description "Tira as marcações do Gold TFM de todos os gráficos abertos (o indicador e os desenhos dele)."
 #property description "Os seus próprios desenhos e os outros indicadores ficam como estão."
-#property script_show_inputs
 
 input bool ApagarDesenhos = true;   // Apagar também os desenhos deixados pelas marcações
 
