@@ -1,0 +1,8 @@
+# PyTorch somente CPU (no Linux evita baixar ~2 GB de bibliotecas de GPU)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+timesfm==3.0.2
+numpy>=1.26.4
+tzdata
+# Integracao com o MetaTrader 5 (ActivTrades e outras corretoras): o pacote so existe para Windows
+MetaTrader5>=5.0.4874; sys_platform == "win32"

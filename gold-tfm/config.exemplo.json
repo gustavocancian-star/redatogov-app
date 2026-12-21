@@ -1,0 +1,10 @@
+{
+  "_leia": "Copie este arquivo como config.json para usar. Todos os campos sao opcionais; apague os que nao precisar.",
+  "mt5_enabled": true,
+  "mt5_autostart": false,
+  "mt5_symbol": "",
+  "mt5_path": "",
+  "mt5_utc_offset_hours": null,
+  "radar_enabled": true,
+  "history_enabled": true
+}

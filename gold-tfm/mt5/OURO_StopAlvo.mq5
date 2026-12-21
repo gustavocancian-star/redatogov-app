@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                               OURO_StopAlvo.mq5  |
 //|  Gold TFM: stop (SL) e alvo (TP) automaticos nas posicoes novas  |
 //+------------------------------------------------------------------+
@@ -19,24 +19,24 @@
 //+------------------------------------------------------------------+
 #property copyright   "Gold TFM"
 #property version     "1.00"
-#property description "Coloca stop (SL) e alvo (TP) automáticos em toda posição nova do símbolo deste gráfico."
-#property description "Padrão: US$ 15 no preço. Nunca abre nem fecha posições e não muda stop ou alvo que você já colocou."
+#property description "Coloca stop (SL) e alvo (TP) automaticos em toda posicao nova do simbolo deste grafico."
+#property description "Padrao: US$ 15 no preco. Nunca abre nem fecha posicoes e nao muda stop ou alvo que voce ja colocou."
 
 #include <Trade\Trade.mqh>
 
 enum ENUM_MODO_DISTANCIA
   {
-   MODO_PRECO = 0,    // Distância no preço (15 = US$ 15 no preço do ouro)
-   MODO_DINHEIRO = 1  // Valor em dinheiro por posição (moeda da conta)
+   MODO_PRECO = 0,    // Distancia no preco (15 = US$ 15 no preco do ouro)
+   MODO_DINHEIRO = 1  // Valor em dinheiro por posicao (moeda da conta)
   };
 
-input ENUM_MODO_DISTANCIA Modo        = MODO_PRECO; // Como medir a distância
-input double DistanciaStop            = 15.0;       // Stop (SL): distância
-input double DistanciaAlvo            = 15.0;       // Alvo (TP): distância
+input ENUM_MODO_DISTANCIA Modo        = MODO_PRECO; // Como medir a distancia
+input double DistanciaStop            = 15.0;       // Stop (SL): distancia
+input double DistanciaAlvo            = 15.0;       // Alvo (TP): distancia
 input bool   ColocarStop              = true;       // Colocar o stop (SL)
 input bool   ColocarAlvo              = true;       // Colocar o alvo (TP)
-input bool   SoOrdensManuais          = true;       // Só posições abertas à mão (ignora outros robôs)
-input bool   IncluirPosicoesJaAbertas = false;      // Também posições que já estavam abertas antes do robô
+input bool   SoOrdensManuais          = true;       // So posicoes abertas a mao (ignora outros robos)
+input bool   IncluirPosicoesJaAbertas = false;      // Tambem posicoes que ja estavam abertas antes do robo
 
 struct Tentativa
   {
@@ -113,7 +113,7 @@ bool NegociacaoPermitida()
    bool ok = TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) != 0 && MQLInfoInteger(MQL_TRADE_ALLOWED) != 0 &&
              AccountInfoInteger(ACCOUNT_TRADE_EXPERT) != 0;
    if(!ok && !g_avisoPermissao)
-      Avisar("OURO_StopAlvo: o MetaTrader 5 não está deixando o robô colocar stop e alvo. Ligue o botão Algo Trading e marque 'Permitir Algo Trading' nas propriedades do robô (aba Comum).");
+      Avisar("OURO_StopAlvo: o MetaTrader 5 nao esta deixando o robo colocar stop e alvo. Ligue o botao Algo Trading e marque 'Permitir Algo Trading' nas propriedades do robo (aba Comum).");
    g_avisoPermissao = !ok;
    return ok;
   }
@@ -161,7 +161,7 @@ void RegistrarFalha(const ulong ticket, const string motivo, const uint retcode)
    g_tentativas[i].vezes++;
    if(g_tentativas[i].vezes >= 20)
      {
-      Avisar("OURO_StopAlvo: desisti de colocar stop/alvo na posição " + Ticket(ticket) + " depois de 20 tentativas (" + motivo + "). Coloque manualmente.");
+      Avisar("OURO_StopAlvo: desisti de colocar stop/alvo na posicao " + Ticket(ticket) + " depois de 20 tentativas (" + motivo + "). Coloque manualmente.");
       Concluir(ticket);
       return;
      }
@@ -171,11 +171,11 @@ void RegistrarFalha(const ulong ticket, const string motivo, const uint retcode)
    g_tentativas[i].proxima = TimeCurrent() + espera;
    if(!g_tentativas[i].avisado)
      {
-      Avisar("OURO_StopAlvo: não consegui colocar stop/alvo na posição " + Ticket(ticket) + " (" + motivo + "). Vou tentar de novo sozinho; se continuar, coloque manualmente.");
+      Avisar("OURO_StopAlvo: nao consegui colocar stop/alvo na posicao " + Ticket(ticket) + " (" + motivo + "). Vou tentar de novo sozinho; se continuar, coloque manualmente.");
       g_tentativas[i].avisado = true;
      }
    else
-      PrintFormat("OURO_StopAlvo: nova falha na posição %s (%s), tentativa %d.", Ticket(ticket), motivo, g_tentativas[i].vezes);
+      PrintFormat("OURO_StopAlvo: nova falha na posicao %s (%s), tentativa %d.", Ticket(ticket), motivo, g_tentativas[i].vezes);
   }
 
 void TratarPosicao(const ulong ticket)
@@ -228,7 +228,7 @@ void TratarPosicao(const ulong ticket)
       bool slValido = compra ? (novoSL < referencia - minimo) : (novoSL > referencia + minimo);
       if(!slValido)
         {
-         problema = problema + "o preço já passou do nível do stop (" + DoubleToString(novoSL, _Digits) + ")";
+         problema = problema + "o preco ja passou do nivel do stop (" + DoubleToString(novoSL, _Digits) + ")";
          novoSL = slAtual;
         }
      }
@@ -239,14 +239,14 @@ void TratarPosicao(const ulong ticket)
         {
          if(problema != "")
             problema = problema + "; ";
-         problema = problema + "o preço já passou do nível do alvo (" + DoubleToString(novoTP, _Digits) + ")";
+         problema = problema + "o preco ja passou do nivel do alvo (" + DoubleToString(novoTP, _Digits) + ")";
          novoTP = tpAtual;
         }
      }
    if(novoSL == slAtual && novoTP == tpAtual)
      {
       if(problema != "")
-         Avisar("OURO_StopAlvo: a posição " + Ticket(ticket) + " ficou sem stop/alvo automático: " + problema + ". Confira essa posição.");
+         Avisar("OURO_StopAlvo: a posicao " + Ticket(ticket) + " ficou sem stop/alvo automatico: " + problema + ". Confira essa posicao.");
       Concluir(ticket);
       return;
      }
@@ -257,10 +257,10 @@ void TratarPosicao(const ulong ticket)
      {
       string slTxt = novoSL > 0.0 ? DoubleToString(novoSL, _Digits) : "sem";
       string tpTxt = novoTP > 0.0 ? DoubleToString(novoTP, _Digits) : "sem";
-      PrintFormat("OURO_StopAlvo: posição %s (%s de %s lote a %s): stop %s, alvo %s.", Ticket(ticket),
+      PrintFormat("OURO_StopAlvo: posicao %s (%s de %s lote a %s): stop %s, alvo %s.", Ticket(ticket),
                   compra ? "compra" : "venda", DoubleToString(volume, 2), DoubleToString(abertura, _Digits), slTxt, tpTxt);
       if(problema != "")
-         Avisar("OURO_StopAlvo: posição " + Ticket(ticket) + ": " + problema + ". O restante foi colocado.");
+         Avisar("OURO_StopAlvo: posicao " + Ticket(ticket) + ": " + problema + ". O restante foi colocado.");
       Concluir(ticket);
       return;
      }
@@ -291,7 +291,7 @@ int OnInit()
   {
    if(DistanciaStop < 0.0 || DistanciaAlvo < 0.0)
      {
-      Alert("OURO_StopAlvo: as distâncias de stop e alvo não podem ser negativas.");
+      Alert("OURO_StopAlvo: as distancias de stop e alvo nao podem ser negativas.");
       return INIT_PARAMETERS_INCORRECT;
      }
    ArrayResize(g_feitos, 0);
@@ -318,7 +318,7 @@ int OnInit()
    string stopTxt = ColocarStop ? DoubleToString(DistanciaStop, 2) : "desligado";
    string alvoTxt = ColocarAlvo ? DoubleToString(DistanciaAlvo, 2) : "desligado";
    PrintFormat("OURO_StopAlvo ligado em %s: stop %s e alvo %s (%s).", _Symbol, stopTxt, alvoTxt,
-               Modo == MODO_PRECO ? "distância no preço" : "valor em dinheiro por posição");
+               Modo == MODO_PRECO ? "distancia no preco" : "valor em dinheiro por posicao");
    EventSetTimer(1);
    Processar();
    return INIT_SUCCEEDED;

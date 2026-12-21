@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gold TFM — XAUUSD: liquidez, notícias e cenários</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141a23'/%3E%3Cpath d='M6 22l6-7 5 4 9-11' fill='none' stroke='%23d9b25a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M6 22l6-7 5 4 9-11"/></svg>
+    <div>
+      <div class="brand-name">Gold TFM</div>
+      <div class="brand-sub" id="instrument">XAUUSD</div>
+    </div>
+  </div>
+  <div class="quote">
+    <div class="quote-price" id="price" title="Último preço recebido (com o MetaTrader 5, o preço de venda — bid — da corretora, o mesmo do gráfico dela)">—</div>
+    <div class="quote-side">
+      <div class="quote-chg" id="chg" title="Variação em relação ao fechamento do pregão anterior">—</div>
+      <div class="quote-ba" id="bidask" hidden></div>
+    </div>
+  </div>
+  <dl class="stats">
+    <div><dt title="Amplitude média das últimas 14 barras deste período">ATR(14)</dt><dd id="st-atr">—</dd></div>
+    <div><dt title="Máxima do pregão anterior">PDH</dt><dd id="st-pdh">—</dd></div>
+    <div><dt title="Mínima do pregão anterior">PDL</dt><dd id="st-pdl">—</dd></div>
+    <div><dt id="st-basis-lbl" title="Diferença entre o futuro GC e o spot, descontada dos preços">Basis</dt><dd id="st-basis">—</dd></div>
+    <div><dt title="Máxima e mínima do pregão de hoje">Dia</dt><dd id="st-day">—</dd></div>
+  </dl>
+  <div class="status">
+    <span class="pill" id="pill-src"><i></i><span>Fonte</span></span>
+    <span class="pill" id="pill-market"><i></i><span>—</span></span>
+    <span class="pill" id="pill-radar" title="Monitor de notícias: verifica as fontes a cada 5 minutos"><i></i><span>Notícias</span></span>
+    <span class="pill" id="pill-model"><i></i><span>Modelo</span></span>
+  </div>
+</header>
+
+<div class="toolbar" role="toolbar" aria-label="Controles do gráfico">
+  <div class="group">
+    <label class="lbl" for="src" title="De onde vêm os preços. O MetaTrader 5 traz os preços reais da sua corretora e nada os substitui. A referência externa (futuro de ouro do Yahoo) só entra se você a escolher aqui.">Fonte</label>
+    <select id="src">
+      <option value="mt5">MetaTrader 5 (corretora)</option>
+      <option value="yahoo">Referência externa (Yahoo)</option>
+    </select>
+  </div>
+  <div class="group">
+    <span class="lbl" title="Duração de cada candle">Período</span>
+    <div class="seg" id="tf">
+      <button data-v="1m" title="Curtíssimo prazo">M1</button><button data-v="5m" title="Movimentos rápidos e armadilhas">M5</button><button data-v="15m" title="Confirmação dos movimentos">M15</button><button data-v="1h" title="Tendência predominante">H1</button><button data-v="4h" title="Contexto geral">H4</button><button data-v="1d" title="Pano de fundo">D1</button>
+    </div>
+  </div>
+  <div class="group">
+    <label class="lbl" for="h" title="Quantas barras à frente o modelo prevê; também é o prazo máximo do plano">Horizonte</label>
+    <select id="h">
+      <option value="12">12 barras</option><option value="24">24 barras</option>
+      <option value="48">48 barras</option><option value="96">96 barras</option>
+    </select>
+  </div>
+  <div class="group toggles">
+    <label class="chk" id="spot-wrap" title="Desconta o basis do futuro para aproximar o XAUUSD da corretora"><input type="checkbox" id="spot"><span>Spot</span></label>
+    <div class="pop" id="layers-pop">
+      <button class="btn" id="layers-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Escolha o que aparece desenhado no gráfico">Camadas <span aria-hidden="true">▾</span></button>
+      <div class="pop-menu" id="layers-menu" hidden>
+        <div class="pop-title">Análise</div>
+        <label class="chk" title="Onde costumam ficar os stops: acima de topos e abaixo de fundos, máxima e mínima do pregão anterior, da semana anterior e da sessão asiática"><input type="checkbox" id="liq"><span><i class="sw liq"></i>Regiões de liquidez</span></label>
+        <label class="chk" title="Varreduras de liquidez e falsos rompimentos, confirmados ou em formação"><input type="checkbox" id="traps"><span><i class="sw trap"></i>Armadilhas</span></label>
+        <label class="chk" title="Rompimentos (BOS) e mudanças (CHOCH) de estrutura por fechamento"><input type="checkbox" id="struct"><span><i class="sw st"></i>Estrutura (BOS / CHOCH)</span></label>
+        <label class="chk" title="Zonas de demanda e oferta ainda não invalidadas"><input type="checkbox" id="zones"><span><i class="sw zone"></i>Order blocks e FVG</span></label>
+        <label class="chk" title="Região de entrada, stop técnico e alvo dos cenários comprador e vendedor"><input type="checkbox" id="scen"><span><i class="sw scen"></i>Cenários (entrada, stop, alvo)</span></label>
+        <label class="chk" title="Notícias de alto impacto, indicadores dos EUA e janelas de incerteza"><input type="checkbox" id="newsl"><span><i class="sw news"></i>Notícias e eventos</span></label>
+        <label class="chk" title="Contratos negociados (Yahoo) ou ticks (MetaTrader 5) em cada barra"><input type="checkbox" id="vol"><span><i class="sw vol"></i>Volume</span></label>
+        <div class="pop-title">Indicadores</div>
+        <label class="chk" title="Médias móveis exponenciais de 20, 50 e 200 barras"><input type="checkbox" id="ema"><span><i class="sw ema"></i>Médias EMA 20 / 50 / 200</span></label>
+        <label class="chk" title="Preço faz topo mais alto (ou fundo mais baixo) e o RSI não acompanha"><input type="checkbox" id="divs"><span><i class="sw div"></i>Divergências de RSI</span></label>
+        <div class="pop-title">Modelo TimesFM</div>
+        <label class="chk" title="Faixas onde o modelo espera o preço em 80% e em 40% dos casos"><input type="checkbox" id="bands"><span>Faixas da previsão</span></label>
+        <label class="chk" title="Zonas de alvo e stop do plano do modelo (aba Modelo e risco)"><input type="checkbox" id="plan"><span>Plano do modelo</span></label>
+        <label class="chk" title="Mostra no gráfico as operações simuladas do backtest do plano do modelo"><input type="checkbox" id="past"><span>Operações passadas</span></label>
+        <div class="pop-title">Horário do gráfico</div>
+        <label class="chk" title="Mostra os candles no horário do servidor da corretora, igual ao gráfico do MetaTrader 5. Desmarcado: horário do seu computador."><input type="checkbox" id="tzsrv"><span>Horário da corretora (igual ao MT5)</span></label>
+      </div>
+    </div>
+    <label class="chk" title="Esconde as informações secundárias (cruzamento, tabela de níveis, indicadores e legenda)"><input type="checkbox" id="simple"><span>Modo simples</span></label>
+  </div>
+  <div class="group right">
+    <span class="updated" id="updated" title="Horário da última atualização">—</span>
+    <a class="btn" id="hist-link" href="/historico" target="_blank" rel="noopener" title="Marcações da IA registradas, resultados e estatísticas de acerto">Histórico da IA</a>
+    <button class="btn" id="refresh" title="Atualizar agora">Atualizar</button>
+  </div>
+</div>
+
+<div class="banner stale" id="stale-banner" hidden></div>
+<div class="banner" id="banner" hidden></div>
+<div class="banner news" id="news-banner" hidden></div>
+
+<main class="layout">
+  <section class="chart-card">
+    <div class="legend" id="legend"></div>
+    <div id="chart" aria-label="Gráfico de candles do ouro com previsão"></div>
+    <div class="chart-loading" id="chart-loading"><div class="spinner"></div><span>Carregando dados…</span></div>
+    <div class="offline" id="offline" hidden>
+      <div class="offline-box">
+        <h3 id="off-title">MetaTrader 5 não conectado</h3>
+        <p id="off-text"></p>
+        <ol id="off-steps"></ol>
+        <p class="note small" id="off-note">Nenhuma outra fonte substitui os preços da corretora. O painel tenta reconectar sozinho a cada poucos segundos.</p>
+        <div class="offline-actions">
+          <button class="btn primary" id="off-mt5tab" type="button">Ver o estado da conexão</button>
+          <button class="btn" id="off-yahoo" type="button" title="Mostra o futuro de ouro do Yahoo, com atraso. Não são os preços da sua corretora.">Usar a referência externa (Yahoo)</button>
+        </div>
+      </div>
+    </div>
+    <div class="keys">
+      <span><i class="k-box buy"></i>Possível compra</span>
+      <span><i class="k-box sell"></i>Possível venda</span>
+      <span title="Bull trap: rompe um topo, atrai compradores e volta"><i class="k-box bull"></i>Armadilha de alta</span>
+      <span title="Bear trap: rompe um fundo, atrai vendedores e volta"><i class="k-box bear"></i>Armadilha de baixa</span>
+      <span><i class="k-dash"></i>Liquidez</span>
+      <span><i class="k-mark nw">▼</i>Notícia de alto impacto</span>
+      <span><i class="k-box unc"></i>Incerteza</span>
+      <span><i class="k-ema e20"></i>EMA 20</span>
+      <span><i class="k-ema e50"></i>EMA 50</span>
+      <span><i class="k-ema e200"></i>EMA 200</span>
+      <span><i class="k-line"></i>Mediana TimesFM</span>
+      <span class="src" id="src-note">Modelo: TimesFM 2.5, Google Research</span>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Painéis">
+      <button role="tab" data-tab="scen" id="tab-scen" aria-controls="pane-scen">Cenário</button>
+      <button role="tab" data-tab="news" id="tab-news" aria-controls="pane-news">Notícias<span class="count" id="news-count" hidden></span></button>
+      <button role="tab" data-tab="alerts" id="tab-alerts" aria-controls="pane-alerts">Alertas<span class="count" id="alerts-count" hidden></span></button>
+      <button role="tab" data-tab="model" id="tab-model" aria-controls="pane-model">Risco</button>
+      <button role="tab" data-tab="mt5" id="tab-mt5" aria-controls="pane-mt5">MT5</button>
+    </div>
+
+    <div class="pane" id="pane-scen" role="tabpanel" aria-labelledby="tab-scen">
+      <section class="card" id="card-sum">
+        <h2>Painel de oportunidades <small id="sum-tf"></small></h2>
+        <div class="sig-head"><span class="badge" id="sum-stance">—</span><span class="sig-strength" id="sum-headline">Carregando a análise…</span></div>
+        <ul class="blockers" id="sum-blockers" hidden></ul>
+        <p class="diverge" id="sum-diverge" hidden></p>
+        <dl class="rows">
+          <div><dt>Tendência predominante</dt><dd id="sum-trend">—</dd></div>
+          <div><dt title="Para onde apontam as três dimensões: estrutura, liquidez e notícias">Direção provável</dt><dd id="sum-dir">—</dd></div>
+          <div><dt title="Estrutura em cada período: confirmação por múltiplos tempos gráficos. O período sublinhado é o principal desta análise; o pontilhado é o tempo maior usado na confirmação.">Tempos gráficos</dt><dd id="sum-mtf" class="mtf">—</dd></div>
+          <div><dt title="ATR(14) do período e a distância entre a máxima e a mínima de hoje">Volatilidade</dt><dd id="sum-vol" class="wrap">—</dd></div>
+          <div><dt title="Quantas das 10 confirmações estão a favor do lado mais forte. É uma contagem, não uma probabilidade de acerto.">Grau de confiança</dt><dd id="sum-conf">—</dd></div>
+        </dl>
+        <div class="meter" id="sum-meter" aria-hidden="true"></div>
+        <p class="note small" id="sum-conf-note"></p>
+      </section>
+
+      <section class="card scen" id="sc-buy"></section>
+      <section class="card scen" id="sc-sell"></section>
+      <section class="card scen" id="sc-wait"></section>
+
+      <section class="card secondary" id="card-ind">
+        <h2>Indicadores <small id="ind-tf"></small></h2>
+        <dl class="rows" id="ind-rows"></dl>
+      </section>
+
+      <section class="card secondary" id="card-dims">
+        <h2>Cruzamento <small>técnica · liquidez · notícias</small></h2>
+        <div id="dims"></div>
+      </section>
+
+      <section class="card secondary" id="card-levels">
+        <h2>Liquidez, suporte e resistência</h2>
+        <div id="levels-box"></div>
+      </section>
+
+      <section class="card" id="card-cal" hidden>
+        <h2>Próximos eventos dos EUA <small>movem o ouro</small></h2>
+        <ul class="cal" id="cal-list"></ul>
+        <p class="note">Meia hora antes e dez minutos depois de um indicador de alto impacto os cenários ficam bloqueados: o spread abre e o preço costuma varrer os dois lados.</p>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-news" role="tabpanel" aria-labelledby="tab-news" hidden>
+      <section class="card" id="card-radar">
+        <h2>Monitor automático <small>a cada 5 minutos</small></h2>
+        <p class="note" id="radar-status">Aguardando a primeira verificação…</p>
+        <div class="macro" id="macro"></div>
+        <p class="note small" id="news-balance"></p>
+        <details class="mini">
+          <summary>Fontes e limites</summary>
+          <ul class="srcs" id="news-sources"></ul>
+          <p class="note small" id="news-dropped"></p>
+          <p class="note small">A classificação é feita por regras sobre a manchete (em inglês, como publicada), não por inteligência artificial: é gratuita e transparente, mas pode errar em títulos ambíguos. Nenhuma notícia gera sinal sozinha. O monitor roda dentro do programa Gold TFM: funciona enquanto a janela do programa estiver aberta, mesmo com esta página fechada.</p>
+        </details>
+      </section>
+      <div class="filterbar">
+        <div class="seg small" id="nfilter" role="group" aria-label="Filtro das notícias">
+          <button data-v="rel" title="Relevância alta e média">Relevantes</button><button data-v="alto" title="Só relevância alta">Alto impacto</button><button data-v="all" title="Inclui análises, opiniões e relatos de preço">Todas</button>
+        </div>
+        <label class="chk" title="Mostra também as notícias dos últimos 7 dias guardadas pelo programa"><input type="checkbox" id="nhist"><span>Histórico 7 dias</span></label>
+        <span class="updated" id="news-shown"></span>
+      </div>
+      <div id="news-list"></div>
+    </div>
+
+    <div class="pane" id="pane-alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden>
+      <section class="card">
+        <h2>Alertas inteligentes</h2>
+        <p class="note" id="alerts-status">Aguardando…</p>
+        <div class="alert-ctl">
+          <button class="btn primary" id="notif-btn" type="button">Ativar notificações</button>
+          <label class="chk" title="Toca um aviso curto quando chega um alerta"><input type="checkbox" id="sound"><span>Som</span></label>
+          <label class="chk" title="Mostra também os avisos informativos (continuação de tendência)"><input type="checkbox" id="ainfo"><span>Informativos</span></label>
+        </div>
+        <p class="note small" id="notif-note"></p>
+        <details class="mini">
+          <summary>O que gera alerta e os limites</summary>
+          <ul class="plain">
+            <li>Captura de liquidez seguida de reversão (armadilha confirmada) e armadilha em formação.</li>
+            <li>Falso rompimento (fakeout) e armadilha invalidada.</li>
+            <li>Mudança de estrutura (CHOCH) e rompimento (BOS).</li>
+            <li>Notícia de alto impacto confirmada e indicador dos EUA nos próximos 15 minutos.</li>
+            <li>Mudança brusca no dólar (DXY) ou no juro de 10 anos dos EUA.</li>
+            <li>Volatilidade atípica no ouro.</li>
+            <li>Confluência entre notícia relevante e sinal técnico na mesma direção.</li>
+          </ul>
+          <p class="note small">Os alertas técnicos usam só barras fechadas dos períodos de 15 minutos e 1 hora, verificados a cada minuto, qualquer que seja o gráfico aberto. Com a fonte Yahoo os candles chegam com cerca de 10 minutos de atraso (os últimos minutos são estimados pelo spot); com o MetaTrader 5 aberto os preços são os da corretora. O programa precisa estar aberto: com o computador desligado não há alerta. As notificações do navegador aparecem enquanto esta página estiver aberta em alguma aba.</p>
+        </details>
+      </section>
+      <div id="alerts-list"></div>
+    </div>
+
+    <div class="pane" id="pane-mt5" role="tabpanel" aria-labelledby="tab-mt5" hidden>
+      <section class="card" id="card-conn">
+        <h2>Conexão com a corretora <small>somente leitura</small></h2>
+        <div class="sig-head"><span class="badge" id="conn-badge">—</span><span class="sig-strength" id="conn-text">Verificando…</span></div>
+        <dl class="rows" id="conn-rows"></dl>
+        <p class="note small" id="conn-valid"></p>
+        <p class="note small">O painel só lê cotações: não envia, altera nem encerra ordens, não usa robôs e não pede a sua senha (quem fica logado é o próprio MetaTrader 5).</p>
+      </section>
+      <section class="card">
+        <h2>Períodos <small>papel de cada um</small></h2>
+        <ul class="roles" id="roles"></ul>
+      </section>
+      <section class="card">
+        <h2>MetaTrader 5 <small>gráficos e marcações</small></h2>
+        <p class="note">O programa pode copiar para o seu MetaTrader 5 um script que monta os gráficos do ouro (M1, M5, M15, H1 e H4, com médias, RSI, ATR e volume) e um indicador que desenha no gráfico do MT5 as marcações calculadas aqui.</p>
+        <p class="note"><b>Jeito mais fácil:</b> dê dois cliques no atalho <b>Configurar MetaTrader 5 (Gold TFM)</b> da Área de Trabalho (ou em <b>CONFIGURAR_MT5.bat</b>, na pasta do Gold TFM). Ele copia, compila e manda o próprio MetaTrader 5 abrir os cinco gráficos num perfil novo; só pede a sua autorização para fechar e reabrir o MetaTrader 5.</p>
+        <div class="alert-ctl">
+          <button class="btn primary" id="mt5-install" type="button">Copiar arquivos para o MT5</button>
+          <label class="chk" title="Grava as marcações (liquidez, armadilhas, cenários) num arquivo que o indicador do MT5 lê. Só leitura do lado do MT5."><input type="checkbox" id="mt5draw"><span>Enviar marcações ao MT5</span></label>
+        </div>
+        <p class="note small" id="mt5-install-out"></p>
+        <details class="mini">
+          <summary>Passo a passo manual, se preferir</summary>
+          <ol class="plain" id="mt5-steps">
+            <li>Clique em <b>Copiar arquivos para o MT5</b> (com o MetaTrader 5 aberto).</li>
+            <li>No MetaTrader 5, abra o <b>Navegador</b> (Ctrl+N), clique com o botão direito em <b>Scripts</b> e escolha <b>Atualizar</b>.</li>
+            <li>Dê dois cliques em <b>GoldTFM → OURO_Configurar</b>. Ele abre os cinco gráficos e salva os modelos.</li>
+            <li>Tecle <b>Alt+R</b> para organizar os gráficos lado a lado.</li>
+            <li>Em <b>Arquivo → Perfis → Salvar como</b>, digite <b>OURO - MONITORAMENTO E ANÁLISE</b>.</li>
+            <li>Para as marcações: arraste <b>Indicadores → GoldTFM → OURO_Marcacoes</b> para cada gráfico do ouro e marque <b>Enviar marcações ao MT5</b> aqui em cima.</li>
+          </ol>
+          <p class="note small">Os arquivos do MetaTrader 5 foram conferidos função por função com a documentação oficial e passam por uma checagem de sintaxe, mas ainda não foram compilados num MetaEditor de verdade. Se ele apontar erro, o configurador mostra a mensagem exata e não mexe no seu MetaTrader 5.</p>
+        </details>
+      </section>
+      <section class="card">
+        <h2>Diagnóstico</h2>
+        <p class="note">Verifica Python, pacote, terminal, conta, símbolo do ouro, fuso do servidor, candles de cada período e a diferença para uma referência externa.</p>
+        <button class="btn" id="diag-run" type="button">Rodar diagnóstico agora</button>
+        <pre class="diag" id="diag-out" hidden></pre>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-model" role="tabpanel" aria-labelledby="tab-model" hidden>
+    <section class="card" id="card-signal">
+      <h2>Plano do modelo
+        <span class="seg small" id="side" role="group" aria-label="Direção do plano" title="Modelo: usa o viés da previsão. Compra/Venda: avalia uma operação sua.">
+          <button data-v="auto" title="Usa a direção para onde a mediana do modelo aponta">Modelo</button><button data-v="long" title="Avalia uma compra, qualquer que seja a previsão">Compra</button><button data-v="short" title="Avalia uma venda, qualquer que seja a previsão">Venda</button>
+        </span>
+      </h2>
+      <div class="sig-head"><span class="badge" id="sig-dir">—</span><span class="sig-strength" id="sig-sub"></span></div>
+      <dl class="kv">
+        <div><dt>Entrada</dt><dd id="sig-entry">—</dd><dd class="sub" id="sig-entry-t"></dd></div>
+        <div><dt>Alvo</dt><dd id="sig-target">—</dd><dd class="sub" id="sig-target-d"></dd></div>
+        <div><dt>Stop</dt><dd id="sig-stop">—</dd><dd class="sub" id="sig-stop-d"></dd></div>
+        <div><dt title="Se nem o alvo nem o stop forem tocados até lá, o plano encerra a preço de mercado">Saída por tempo</dt><dd class="small" id="sig-exit-t">—</dd><dd class="sub">se nada for tocado antes</dd></div>
+      </dl>
+      <div class="params">
+        <label title="Distância do stop em múltiplos do ATR deste período">Stop<span><input id="sm" type="number" inputmode="decimal" min="0.3" max="10" step="0.1"><em>× ATR</em></span></label>
+        <label title="Distância do alvo em múltiplos do risco (1,5 = ganhar 1,5 vez o que se arrisca)">Alvo<span><input id="rr" type="number" inputmode="decimal" min="0.5" max="5" step="0.1"><em>× risco</em></span></label>
+        <label title="Movimento mínimo previsto pela mediana, em múltiplos de ATR, para a direção do modelo contar como sinal">Filtro<span><input id="k" type="number" inputmode="decimal" min="0" max="5" step="0.05"><em>× ATR</em></span></label>
+        <label title="Diferença entre compra e venda na sua corretora, em dólares por onça. É o custo de cada operação.">Spread<span><input id="sp" type="number" inputmode="decimal" min="0" max="5" step="0.05"><em>US$</em></span></label>
+      </div>
+      <p class="hint" id="sp-hint" hidden></p>
+      <div class="metrics">
+        <div><span>Risco : retorno</span><b id="sig-rr">—</b><small id="sig-rr-sub"></small></div>
+        <div><span title="Fração de operações que precisam dar certo só para não perder, já contando o spread">Acerto p/ empatar</span><b id="sig-be">—</b><small>das operações</small></div>
+        <div><span title="Quanto o spread consome do que você arrisca em cada operação">Custo do spread</span><b id="sig-cost">—</b><small id="sig-cost-sub"></small></div>
+      </div>
+      <p class="note" id="sig-note"></p>
+    </section>
+
+    <section class="card" id="card-risk">
+      <h2>Tamanho da posição</h2>
+      <div class="params three">
+        <label title="Saldo da conta, em dólares">Saldo<span><input id="bal" type="number" inputmode="decimal" min="0" step="100" placeholder="0"><em>US$</em></span></label>
+        <label title="Quanto do saldo você aceita perder se o stop for atingido">Risco<span><input id="riskPct" type="number" inputmode="decimal" min="0.1" max="10" step="0.1"><em>%</em></span></label>
+        <label title="Onças por lote na sua corretora. O padrão do XAUUSD é 100; confira na especificação do símbolo.">Contrato<span><input id="contract" type="number" inputmode="decimal" min="1" max="1000" step="1"><em>oz</em></span></label>
+      </div>
+      <dl class="rows" id="risk-rows">
+        <div><dt>Lote para este stop</dt><dd id="rk-lots">—</dd></div>
+        <div><dt>Perda se o stop for atingido</dt><dd id="rk-loss">—</dd></div>
+        <div><dt>Ganho se o alvo for atingido</dt><dd id="rk-gain">—</dd></div>
+      </dl>
+      <p class="note" id="rk-note">Informe o saldo para calcular o lote.</p>
+    </section>
+
+    <section class="card">
+      <h2>Previsão <small id="fc-h"></small></h2>
+      <dl class="rows">
+        <div><dt>Mediana no fim do horizonte</dt><dd id="fc-med">—</dd></div>
+        <div><dt>Faixa 80% (10%–90%)</dt><dd id="fc-80">—</dd></div>
+        <div><dt>Faixa 40% (30%–70%)</dt><dd id="fc-40">—</dd></div>
+        <div><dt>Fim do horizonte</dt><dd id="fc-end">—</dd></div>
+      </dl>
+    </section>
+
+    <section class="card" id="card-bt">
+      <h2>Histórico deste plano <small>backtest</small></h2>
+      <p class="note" id="bt-status">Aguardando o modelo…</p>
+      <div id="bt-out" hidden>
+        <dl class="rows">
+          <div><dt>Janelas testadas</dt><dd id="bt-n">—</dd></div>
+          <div><dt>Operações</dt><dd id="bt-trades">—</dd></div>
+          <div><dt title="Fração das operações com resultado positivo, e quanto seria preciso para empatar">Taxa de acerto</dt><dd id="bt-win">—</dd></div>
+          <div><dt title="R = múltiplos do valor arriscado, já descontado o spread. Entre colchetes, o intervalo de confiança de 95%.">Resultado médio</dt><dd id="bt-avg">—</dd></div>
+          <div><dt>Resultado total</dt><dd id="bt-total">—</dd></div>
+          <div><dt title="Com que frequência a mediana acertou se o preço terminaria acima ou abaixo. 50% é cara ou coroa.">Direção do modelo</dt><dd id="bt-dir">—</dd></div>
+          <div><dt title="Mesma entrada, stop e alvo, escolhendo a direção ao acaso">Sem o modelo (ao acaso)</dt><dd id="bt-coin">—</dd></div>
+          <div><dt title="Em quantas barras o preço real ficou dentro da faixa 10%–90%. O ideal é perto de 80%.">Preço dentro da faixa 80%</dt><dd id="bt-cov">—</dd></div>
+        </dl>
+        <p class="note verdict" id="bt-note"></p>
+      </div>
+    </section>
+
+    <details class="card help">
+      <summary>Como ler o modelo</summary>
+      <ul>
+        <li><b>Linha azul:</b> mediana prevista pelo TimesFM para as próximas barras. As <b>faixas</b> mostram onde o modelo espera o preço em 80% e em 40% dos casos.</li>
+        <li><b>Plano do modelo:</b> entrada agora, a mercado, na direção para onde a mediana aponta no fim do horizonte (ou na que você escolher). O stop fica a um múltiplo do ATR; o alvo, a um múltiplo do risco. Ligue a camada "Plano do modelo" para vê-lo no gráfico.</li>
+        <li><b>Acerto para empatar:</b> a taxa de acerto mínima para não perder dinheiro com esse risco:retorno e esse spread. Compare com a taxa de acerto do histórico.</li>
+        <li><b>Histórico deste plano:</b> o mesmo plano aplicado a centenas de janelas passadas, com spread. Se o intervalo de confiança inclui o zero, não há evidência de vantagem.</li>
+        <li><b>Tamanho da posição:</b> o lote que faz o stop custar só a fração do saldo que você definiu. É o que mais protege a conta.</li>
+        <li><b>Fonte:</b> com o MetaTrader 5 da corretora aberto, os candles são os dela. Sem ele, vêm do futuro de ouro (Yahoo, com atraso), completados com o preço spot ao vivo. O painel só lê cotações: nenhuma ordem é enviada.</li>
+      </ul>
+    </details>
+    </div>
+
+    <p class="disclaimer">Ferramenta educacional. Padrões gráficos, notícias e previsões estatísticas erram com frequência e não são recomendação de investimento. No histórico testado, nenhum destes sinais mostrou vantagem comprovada depois do custo. Confirme os preços na sua corretora.</p>
+  </aside>
+</main>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="lightweight-charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

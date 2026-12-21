@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+gold-tfm/.venv/
+# dados gerados no computador do usuario (nao vao para o repositorio nem para o instalador)
+gold-tfm/config.json
+gold-tfm/mt5_offset.json
+gold-tfm/basis.json
+gold-tfm/estado.json
+gold-tfm/historico_ia/
+gold-tfm/historico_alertas.json
+gold-tfm/historico_noticias.json
+gold-tfm/diagnostico.txt
+gold-tfm/mt5/instalar_mt5.log

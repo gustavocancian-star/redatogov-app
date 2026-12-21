@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Histórico da IA · Gold TFM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f3f4f6'/%3E%3Cpath d='M6 22l6-7 5 4 9-11' fill='none' stroke='%23b8860b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="historico.css">
+</head>
+<body class="hist">
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M6 22l6-7 5 4 9-11"/></svg>
+    <div>
+      <div class="brand-name">Histórico das marcações da IA</div>
+      <div class="brand-sub">Gold TFM · ouro (XAU/USD) · avaliado com os preços do MetaTrader 5</div>
+    </div>
+  </div>
+  <div class="status" id="h-status"></div>
+  <a class="btn" href="/">← Voltar ao painel</a>
+</header>
+
+<main class="h-main">
+  <section class="card h-intro">
+    <h2>Como funciona <small id="h-criteria-v"></small></h2>
+    <p>Toda marcação nova da IA (armadilhas, cenários de entrada, BOS e CHOCH, divergências de RSI e notícias de alto
+      impacto com direção para o ouro) é gravada <b>no momento em que surge</b>, com o preço da corretora, a
+      justificativa, a direção esperada e as condições que a confirmariam ou invalidariam. Depois, o programa acompanha
+      o preço <b>só com as barras do MetaTrader 5</b> e classifica cada marcação pelos critérios gravados junto com ela.</p>
+    <details class="mini">
+      <summary>Critérios de avaliação desta versão</summary>
+      <ul class="plain h-crit" id="h-crit"></ul>
+      <p class="note small">O registro original nunca é reescrito: cada linha leva o código (hash) da anterior, e qualquer
+        alteração feita fora do programa aparece no topo desta página. Mudanças de critério ganham uma nova versão, e o
+        desempenho pode ser comparado por versão.</p>
+    </details>
+  </section>
+
+  <section class="card h-filters" aria-label="Filtros">
+    <form id="h-form">
+      <div class="h-row">
+        <label>De <input type="date" name="de"></label>
+        <label>Até <input type="date" name="ate"></label>
+        <div class="seg" id="h-quick" role="group" aria-label="Período rápido">
+          <button type="button" data-days="1">Hoje</button>
+          <button type="button" data-days="7">7 dias</button>
+          <button type="button" data-days="30">30 dias</button>
+          <button type="button" data-days="0">Tudo</button>
+        </div>
+      </div>
+      <div class="h-row">
+        <label>Tipo
+          <select name="tipo">
+            <option value="">Todos</option>
+            <option value="armadilha">Armadilha de liquidez</option>
+            <option value="cenario">Cenário de entrada</option>
+            <option value="bos">BOS</option>
+            <option value="choch">CHOCH</option>
+            <option value="divergencia">Divergência de RSI</option>
+            <option value="noticia">Notícia de alto impacto</option>
+          </select></label>
+        <label>Tempo gráfico
+          <select name="tf">
+            <option value="">Todos</option><option value="1m">M1</option><option value="5m">M5</option>
+            <option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option>
+            <option value="news">Notícia</option>
+          </select></label>
+        <label>Direção
+          <select name="direcao"><option value="">Todas</option><option value="alta">Alta</option><option value="baixa">Baixa</option></select></label>
+        <label>Resultado
+          <select name="resultado">
+            <option value="">Todos</option><option value="ACERTO">Acerto</option><option value="PARCIAL">Parcial</option>
+            <option value="ERRO">Erro</option><option value="NÃO CONFIRMADO">Não confirmado</option>
+            <option value="INCONCLUSIVO">Inconclusivo</option><option value="andamento">Em andamento</option>
+          </select></label>
+        <label>Confiança
+          <select name="conf_min"><option value="">Qualquer</option><option value="4">4 ou mais confirmações</option>
+            <option value="7">7 ou mais</option></select></label>
+      </div>
+      <div class="h-row">
+        <label>Sessão
+          <select name="sessao"><option value="">Todas</option><option value="asia">Ásia</option><option value="londres">Londres</option>
+            <option value="ny">Nova York</option></select></label>
+        <label>Volatilidade
+          <select name="volatilidade"><option value="">Todas</option><option value="baixa">Baixa</option><option value="normal">Normal</option>
+            <option value="alta">Alta</option></select></label>
+        <label>Tempo maior
+          <select name="alinhamento"><option value="">Todos</option><option value="a favor">A favor</option><option value="contra">Contra</option>
+            <option value="sem tendência">Sem tendência</option></select></label>
+        <label>Notícias
+          <select name="noticias"><option value="">Todas</option><option value="noticia">Só análises de notícias</option>
+            <option value="com">Técnicas com notícia de alto impacto na última hora</option>
+            <option value="sem">Técnicas sem notícia de alto impacto</option></select></label>
+        <label class="grow">Texto <input type="search" name="texto" placeholder="ex.: PDH, CPI, Bull trap"></label>
+      </div>
+      <div class="h-row h-actions">
+        <button class="btn primary" type="submit">Aplicar filtros</button>
+        <button class="btn" type="button" id="h-clear">Limpar</button>
+        <a class="btn" id="h-export" href="/api/history/export.csv" download>Exportar planilha (CSV)</a>
+        <span class="note small" id="h-count"></span>
+      </div>
+    </form>
+  </section>
+
+  <p class="banner" id="h-banner" hidden></p>
+
+  <section class="h-kpis" id="h-kpis" aria-label="Resumo"></section>
+
+  <section class="h-charts" id="h-charts" aria-label="Desempenho"></section>
+
+  <section class="card" id="h-sugg-card">
+    <h2>O que o histórico sugere <small>só quando a diferença é estatisticamente clara</small></h2>
+    <ul class="h-sugg" id="h-sugg"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Registros <small>clique em uma linha para comparar previsão e realidade</small></h2>
+    <div class="h-table-wrap">
+      <table class="h-table" id="h-table">
+        <thead><tr><th>Identificação</th><th>Período</th><th>Padrão</th><th>Direção</th><th class="num">Preço</th>
+          <th>Confiança</th><th>Resultado</th><th class="num">Em 60 min</th><th class="num">Desfecho</th><th>Comportamento</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="h-empty" id="h-empty" hidden></p>
+    <button class="btn" type="button" id="h-more" hidden>Mostrar mais</button>
+  </section>
+
+  <section class="card">
+    <h2>Versões dos critérios</h2>
+    <div id="h-versions"></div>
+  </section>
+  <p class="foot-note">Ferramenta educacional. Estatística de marcações passadas não garante resultado futuro; amostras
+    pequenas enganam. As avaliações usam o preço de venda (bid) da corretora e não descontam spread nem custos.</p>
+</main>
+
+<div class="h-modal" id="h-modal" hidden role="dialog" aria-modal="true" aria-labelledby="h-m-title">
+  <div class="h-modal-box">
+    <div class="h-m-head">
+      <div>
+        <h3 id="h-m-title"></h3>
+        <div class="note small" id="h-m-sub"></div>
+      </div>
+      <button class="btn" type="button" id="h-m-close" aria-label="Fechar">Fechar</button>
+    </div>
+    <div class="h-m-body">
+      <div class="h-m-chart-wrap">
+        <div class="h-m-chart" id="h-m-chart"></div>
+        <div class="h-m-legend" id="h-m-legend"></div>
+      </div>
+      <div class="h-m-side">
+        <div class="h-block">
+          <h4>Previsto <small>registro original, não pode ser alterado</small></h4>
+          <div id="h-m-pred"></div>
+        </div>
+        <div class="h-block">
+          <h4>Realizado <small>preços do MetaTrader 5</small></h4>
+          <div id="h-m-real"></div>
+        </div>
+        <div class="h-block">
+          <h4>Comparação</h4>
+          <div id="h-m-cmp"></div>
+        </div>
+        <div class="h-block">
+          <h4>Linha do tempo da avaliação</h4>
+          <ul class="plain" id="h-m-timeline"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="lightweight-charts.js"></script>
+<script src="historico.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-﻿GOLD TFM - ARQUIVOS PARA O METATRADER 5
+GOLD TFM - ARQUIVOS PARA O METATRADER 5
 =======================================
 
 O QUE TEM AQUI

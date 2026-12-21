@@ -1,0 +1,5 @@
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.mq5 text eol=crlf
+mt5/LEIA-ME.txt text eol=crlf
+mt5/LEIA-ME-MT5.txt text eol=crlf

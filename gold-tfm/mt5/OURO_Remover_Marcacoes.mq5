@@ -1,8 +1,9 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                      OURO_Remover_Marcacoes.mq5  |
 //|  Gold TFM: tira as marcacoes da IA de todos os graficos abertos  |
 //+------------------------------------------------------------------+
-//| Remove o indicador de marcacoes do Gold TFM (OURO_Marcacoes) de  |
+//| NAO envia ordens. Remove o indicador de marcacoes do Gold TFM    |
+//| (OURO_Marcacoes) de                                              |
 //| todos os graficos abertos e apaga os desenhos que ele deixou.    |
 //| Os seus proprios desenhos e os outros indicadores (medias, RSI,  |
 //| ATR, volume) ficam como estao. As marcacoes continuam no painel  |
@@ -10,17 +11,17 @@
 //+------------------------------------------------------------------+
 #property copyright   "Gold TFM"
 #property version     "1.00"
-#property description "Tira as marcações do Gold TFM de todos os gráficos abertos (o indicador e os desenhos dele)."
-#property description "Os seus próprios desenhos e os outros indicadores ficam como estão."
+#property description "Tira as marcacoes do Gold TFM de todos os graficos abertos (o indicador e os desenhos dele)."
+#property description "Os seus proprios desenhos e os outros indicadores ficam como estao."
 
-input bool ApagarDesenhos = true;   // Apagar também os desenhos deixados pelas marcações
+input bool ApagarDesenhos = true;   // Apagar tambem os desenhos deixados pelas marcacoes
 
 //--- indicador das marcacoes do Gold TFM (pelo nome curto que aparece na lista de indicadores)
 bool EhIndicadorDeMarcacoes(const string nome)
   {
    string s = nome;
    StringToLower(s);
-   return StringFind(s, "marcac") >= 0 || StringFind(s, "marcaç") >= 0 || StringFind(s, "gold tfm") >= 0 ||
+   return StringFind(s, "marcac") >= 0 || StringFind(s, "gold tfm") >= 0 ||
           StringFind(s, "gtfm") >= 0;
   }
 
@@ -51,7 +52,7 @@ void OnStart()
             if(EhIndicadorDeMarcacoes(nome) && ChartIndicatorDelete(id, w, nome))
               {
                indicadores++;
-               PrintFormat("Gold TFM: indicador '%s' removido do gráfico %s.", nome, ChartSymbol(id));
+               PrintFormat("Gold TFM: indicador '%s' removido do grafico %s.", nome, ChartSymbol(id));
               }
            }
         }
@@ -67,10 +68,10 @@ void OnStart()
       ChartRedraw(id);
       id = ChartNext(id);
      }
-   string msg = StringFormat("Gold TFM: gráficos verificados: %d; indicadores de marcações removidos: %d; desenhos apagados: %d.",
+   string msg = StringFormat("Gold TFM: graficos verificados: %d; indicadores de marcacoes removidos: %d; desenhos apagados: %d.",
                              graficos, indicadores, desenhos);
    if(indicadores == 0)
-      msg = msg + " Nenhum indicador de marcações foi encontrado: se ainda aparecer algo, aperte Ctrl+I no gráfico e remova o indicador pela lista.";
+      msg = msg + " Nenhum indicador de marcacoes foi encontrado: se ainda aparecer algo, aperte Ctrl+I no grafico e remova o indicador pela lista.";
    Print(msg);
    Alert(msg);
   }

@@ -1,0 +1,53 @@
+﻿GRÁFICOS DO OURO NO METATRADER 5
+=================================
+
+O QUE FAZ
+  Monta no seu MetaTrader 5, num perfil novo chamado "OURO - MONITORAMENTO E ANALISE":
+  - gráficos do ouro em M1, M5, M15, H1 e H4 (o M5 é o principal), em candles;
+  - médias exponenciais de 20 (laranja), 50 (verde) e 200 (magenta) em todos;
+  - volume, linhas de compra (ask) e venda (bid) e separador de períodos em todos;
+  - RSI 14 e ATR 14 embaixo do gráfico M5;
+  - os modelos OURO-ANALISE e OURO-LIMPO, para aplicar em qualquer outro gráfico
+    (botão direito no gráfico > Modelos).
+  Os gráficos que você já tinha continuam no perfil de sempre.
+
+PADRÃO DE CORES
+  - Fundo branco, uniforme, sem grade.
+  - Candles de alta azuis e de baixa pretos; pavio e borda da mesma cor do candle.
+  - Eixos, escalas e preços em quase preto, bem legíveis.
+  Vale nos cinco gráficos, nos modelos e também nos gráficos novos que você abrir: o configurador
+  troca o modelo "default", que o MetaTrader 5 usa em todo gráfico novo, e guarda o anterior como
+  "default-original". Fica tudo salvo depois de fechar e reabrir o MetaTrader 5.
+  Para voltar ao modelo anterior nos gráficos novos: botão direito num gráfico > Modelos >
+  default-original; depois botão direito > Modelos > Salvar modelo... > default.
+
+COMO USAR (3 PASSOS)
+  1. Clique com o botão direito neste arquivo .zip > Extrair tudo > Extrair.
+  2. Com o MetaTrader 5 aberto e logado, dê dois cliques em CONFIGURAR_GRAFICOS.bat, na pasta extraída.
+     Se o Windows avisar "O Windows protegeu o computador": clique em "Mais informações" e depois em
+     "Executar assim mesmo".
+  3. Quando ele perguntar se pode fechar e reabrir o MetaTrader 5, digite S e tecle Enter.
+     Em cerca de um minuto o MetaTrader 5 volta com os gráficos do ouro. Depois aperte Alt+R
+     para deixá-los lado a lado.
+
+SEGURANÇA
+  Só organiza gráficos. Não envia ordens, não abre nem fecha posições, não lê saldo, não pede senha,
+  não liga o Algo Trading e não encerra o MetaTrader 5 à força: pede para ele fechar, como o X da janela.
+  Suas posições e ordens ficam no servidor da corretora e não são tocadas.
+
+SE ALGO DER ERRADO
+  A janela diz o que aconteceu e o que fazer, e guarda tudo em configuracao_graficos.txt, nesta pasta.
+  Envie esse arquivo para o Claude.
+
+DO JEITO MANUAL (SEM O .BAT)
+  1. No MetaTrader 5: Arquivo > Abrir pasta de dados. Na janela que abrir, entre em MQL5\Indicators,
+     crie a pasta GoldTFM e copie para ela o OURO_Medias.mq5. Faça o mesmo em MQL5\Scripts com o
+     OURO_Configurar.mq5.
+  2. Tecle F4 (abre o MetaEditor). Abra o OURO_Medias e tecle F7 (compilar); depois o OURO_Configurar e F7.
+  3. Volte ao MetaTrader 5: Navegador (Ctrl+N) > Scripts > GoldTFM > dois cliques em OURO_Configurar.
+  4. Aperte Alt+R e use Arquivo > Perfis > Salvar como, com o nome OURO - MONITORAMENTO E ANALISE.
+
+OBSERVAÇÃO HONESTA
+  Estes arquivos foram conferidos com a documentação oficial da MetaQuotes e testados num Windows
+  simulado, mas ainda não rodaram num MetaTrader 5 de verdade. Se o MetaEditor apontar algum erro, o
+  configurador para antes de mexer no seu MetaTrader 5 e mostra a mensagem exata.
