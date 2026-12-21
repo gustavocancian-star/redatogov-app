@@ -313,7 +313,7 @@ class Mt5Feed:
                            "last": float(getattr(tick, "last", 0) or 0) or None, "time_server": int(tick.time),
                            "time_msc": int(getattr(tick, "time_msc", 0) or 0) or int(tick.time) * 1000}
         if ask > bid > 0:
-            self.spread = round(ask - bid, 2)
+            self.spread = round(ask - bid, self._digits())
         if prev and tick.time > prev[0] and now - prev[1] < 120:
             off = int(round((tick.time - now) / 1800.0) * 1800)
             if abs(off) <= 14 * 3600:
@@ -421,6 +421,11 @@ class Mt5Feed:
                         float(x["tick_volume"])])   # volume de ticks: o MT5 nao traz volume financeiro em CFD
         return merge_weekend(out) if tf == "1d" else out
 
+    def _digits(self):
+        """Casas decimais do simbolo (2 se ainda nao lidas): o spread e arredondado nelas, nao em 2 fixas."""
+        d = self.spec.get("digits")
+        return d if isinstance(d, int) and 0 <= d <= 8 else 2
+
     def quote(self):
         """Ultimo tick da corretora -> {bid, ask, last, spread, time_utc, time_server}. So leitura."""
         with self.lock:
@@ -438,8 +443,9 @@ class Mt5Feed:
                 if q[key] is not None:
                     q[key] = round(q[key], digits)
         bid, ask = q["bid"], q["ask"]
-        q["spread"] = round(ask - bid, 2) if bid and ask and ask > bid else None
-        q["mid"] = round((bid + ask) / 2.0, 3) if bid and ask else (bid or ask or q["last"])
+        nd = self._digits()
+        q["spread"] = round(ask - bid, nd) if bid and ask and ask > bid else None
+        q["mid"] = round((bid + ask) / 2.0, nd + 1) if bid and ask else (bid or ask or q["last"])
         q["time_utc"] = q["time_server"] - off
         q["time_utc_ms"] = q["time_msc"] - off * 1000
         return q
@@ -460,8 +466,9 @@ class Mt5Feed:
         spreads = [float(t["ask"]) - float(t["bid"]) for t in ticks if float(t["ask"]) > float(t["bid"]) > 0]
         if not spreads:
             return None
-        return {"ticks": int(len(ticks)), "seconds": seconds, "spread_avg": round(sum(spreads) / len(spreads), 3),
-                "spread_max": round(max(spreads), 2), "spread_min": round(min(spreads), 2)}
+        nd = self._digits()
+        return {"ticks": int(len(ticks)), "seconds": seconds, "spread_avg": round(sum(spreads) / len(spreads), nd + 1),
+                "spread_max": round(max(spreads), nd), "spread_min": round(min(spreads), nd)}
 
     def health(self, now=None, market_open=True):
         """Em que pe esta a conexao e se os precos servem para analise em tempo real."""

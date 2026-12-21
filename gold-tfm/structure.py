@@ -46,19 +46,23 @@ PARAMS = {
 # ------------------------------------------------------------------ utilitarios
 
 def atr_list(bars, n=14):
-    """ATR de Wilder; None nas primeiras n barras."""
+    """ATR igual ao do MetaTrader 5: media SIMPLES da amplitude verdadeira das ultimas n barras.
+
+    E a conta do indicador ATR padrao do terminal (ATR.mq5), que nao usa a suavizacao de Wilder.
+    None nas primeiras n barras.
+    """
     out = [None] * len(bars)
     if len(bars) <= n:
         return out
-    trs = []
+    trs = [0.0]
     for i in range(1, len(bars)):
         h, l, pc = bars[i][2], bars[i][3], bars[i - 1][4]
-        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
-    a = sum(trs[:n]) / n
-    out[n] = a
-    for i in range(n, len(trs)):
-        a = (a * (n - 1) + trs[i]) / n
-        out[i + 1] = a
+        trs.append(max(h, pc) - min(l, pc))
+    s = sum(trs[1:n + 1])
+    out[n] = s / n
+    for i in range(n + 1, len(bars)):
+        s += trs[i] - trs[i - n]
+        out[i] = s / n
     return out
 
 

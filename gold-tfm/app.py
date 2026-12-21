@@ -828,19 +828,8 @@ def future_times(last_t, n, tf, src="yahoo"):
 # ------------------------------------------------------- indicadores e plano
 
 def atr_series(bars, n=14):
-    h = np.array([b[2] for b in bars])
-    l = np.array([b[3] for b in bars])
-    c = np.array([b[4] for b in bars])
-    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
-    out = np.full(len(bars), np.nan)
-    if len(tr) < n:
-        return out
-    a = tr[:n].mean()
-    out[n] = a
-    for i in range(n, len(tr)):
-        a = (a * (n - 1) + tr[i]) / n
-        out[i + 1] = a
-    return out
+    """O mesmo ATR do motor de estrutura (igual ao do MetaTrader 5), como vetor numpy com nan no inicio."""
+    return np.array([np.nan if a is None else a for a in structure.atr_list(bars, n)], dtype=float)
 
 
 def band_zone(price, q_end, toward_long):
@@ -940,7 +929,7 @@ def params(qs):
     return {
         "src": src if src in SOURCES else "mt5",
         "tf": tf if tf in TIMEFRAMES else "15m",
-        "h": num("h", 24, 4, MAX_HORIZON, int),
+        "h": num("h", 24, 4, MAX_HORIZON - 1, int),          # 1 passo fica para o candle em formacao
         "k": num("k", 0.25, 0.0, 5.0),          # movimento previsto minimo, em ATR
         "sm": num("sm", 1.0, 0.3, 10.0),        # stop, em ATR
         "rr": num("rr", 1.5, 0.5, 5.0),         # alvo, em multiplos do risco
@@ -1112,9 +1101,15 @@ def api_data(p):
     out["scenario"] = scenarios()
     if not MODEL.ready.is_set():
         return out
-    closes = [b[4] for b in raw][-MAX_CONTEXT:]
-    key = ("fc", src, info["symbol"], p["tf"], p["h"], raw[-1][0], round(raw[-1][4], 2))
-    q = cached(key, 3600, lambda: MODEL.forecast([closes], p["h"])[0]) - (basis or 0.0)
+    # So candles fechados: o modelo leva segundos para rodar e o candle em formacao muda a cada tick. Com ele
+    # aberto, o modelo preve um passo a mais (o fechamento dele) e esse passo e descartado, para o horizonte
+    # continuar comecando depois do candle atual.
+    hist = raw[:max(2, closed_count(raw, p["tf"], now, src))]
+    skip = len(raw) - len(hist)
+    closes = [b[4] for b in hist][-MAX_CONTEXT:]
+    steps = p["h"] + skip
+    key = ("fc", src, info["symbol"], p["tf"], steps, hist[-1][0])
+    q = cached(key, 3600, lambda: MODEL.forecast([closes], steps)[0])[skip:] - (basis or 0.0)
     times = future_times(bars[-1][0], p["h"], p["tf"], src)
     out["forecast"] = {"times": times, "q": np.round(q, 2).tolist(), "levels": [10, 20, 30, 40, 50, 60, 70, 80, 90]}
     plan = make_plan(last, last_atr, q, p["k"], p["sm"], p["rr"], p["side"])

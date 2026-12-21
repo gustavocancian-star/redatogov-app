@@ -1,8 +1,9 @@
 """Indicadores classicos sobre as barras recebidas: EMA 20/50/200, RSI 14, ATR 14 e divergencias de RSI.
 
 As formulas sao as mesmas dos indicadores padrao do MetaTrader 5 (media exponencial
-iniciada no primeiro preco; RSI e ATR com a suavizacao de Wilder), para os valores
-baterem com os do terminal quando as barras vem da corretora.
+iniciada no primeiro preco; RSI com a suavizacao de Wilder; ATR como media simples da
+amplitude verdadeira), para os valores baterem com os do terminal quando as barras vem
+da corretora.
 
 Divergencia: o preco faz um topo mais alto e o RSI um topo mais baixo (de baixa), ou o
 preco faz um fundo mais baixo e o RSI um fundo mais alto (de alta). So conta depois que

@@ -1647,12 +1647,14 @@
 
   function toast(a) {
     var box = $('toasts'), t = el('div', 'toast');
+    // no celular, um aviso por vez e por menos tempo: a tela e pequena e o grafico nao pode ficar coberto
+    var compacto = !!(window.matchMedia && window.matchMedia('(max-width: 560px)').matches);
     t.appendChild(el('b', '', a.title));
     t.appendChild(el('span', '', a.text));
     t.addEventListener('click', function () { selectTab('alerts'); if (t.parentNode) box.removeChild(t); });
     box.appendChild(t);
-    while (box.children.length > 4) box.removeChild(box.firstChild);
-    setTimeout(function () { if (t.parentNode) box.removeChild(t); }, 15000);
+    while (box.children.length > (compacto ? 1 : 4)) box.removeChild(box.firstChild);
+    setTimeout(function () { if (t.parentNode) box.removeChild(t); }, compacto ? 8000 : 15000);
   }
 
   function announce(a) {
@@ -1729,6 +1731,7 @@
         return;
       }
       var now = Date.now() / 1000, rows = res.alerts || [];
+      var primeira = !state.alertsLoaded;
       state.alertsLoaded = true;
       state.alertSeq = res.seq;
       state.radar = res.radar;
@@ -1738,11 +1741,17 @@
         S.mt5draw = res.radar.mt5_draw; saveSettings();
         $('mt5draw').checked = S.mt5draw;
       }
+      var recentes = [];
       rows.forEach(function (a) {
         state.alerts.push(a);
         // o que aconteceu com a pagina fechada entra so na lista, sem avalanche de avisos
-        if ((a.severity !== 'info' || S.ainfo) && now - a.time <= 300) announce(a);
+        if ((a.severity !== 'info' || S.ainfo) && now - a.time <= 300) recentes.push(a);
       });
+      if (primeira && recentes.length > 1) {          // ao abrir a pagina, so o mais recente aparece; o resto fica na aba
+        if (S.tab !== 'alerts') state.unread += recentes.length - 1;
+        recentes = recentes.slice(-1);
+      }
+      recentes.forEach(announce);
       if (state.alerts.length > 200) state.alerts = state.alerts.slice(-200);
       renderAlertsPanel();
     }).catch(function () { /* o proximo ciclo tenta de novo */ });

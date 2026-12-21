@@ -478,6 +478,12 @@ details.mini .checks, details.mini .plain, details.mini .srcs { margin-top: 6px;
 .toast b { display: block; font-size: 12.5px; margin-bottom: 2px; }
 .toast span { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
+@media (max-width: 560px) {
+  /* celular: um aviso por vez, curto, colado embaixo sem cobrir o grafico */
+  .toasts { left: 12px; right: 12px; width: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .toast { padding: 8px 10px; }
+  .toast span { -webkit-line-clamp: 1; }
+}
 
 @media (max-width: 1040px) {
   .tabs { position: static; }

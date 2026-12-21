@@ -226,7 +226,7 @@ def test_intervalos_de_confianca():
     assert app.wilson(0, 0) == (None, None)
 
 
-def test_atr_wilder():
+def test_atr_do_painel_amplitude_constante():
     bars = [bar(i, 10, 11, 9, 10) for i in range(40)]
     a = app.atr_series(bars)
     assert np.isnan(a[13]) and abs(a[-1] - 2.0) < 1e-9
@@ -259,7 +259,7 @@ def test_parametros_invalidos_caem_no_padrao():
     assert p["side"] == "auto" and p["rr"] == 0.5 and p["sp"] == 0.35 and p["src"] == "mt5"
     assert [app.params({"tf": [t]})["tf"] for t in ("1m", "5m", "15m", "1h", "4h", "1d")] == ["1m", "5m", "15m", "1h", "4h", "1d"]
     assert app.params({})["src"] == "mt5" and app.params({"src": ["yahoo"]})["src"] == "yahoo"
-    assert app.params({"h": ["9999"]})["h"] == app.MAX_HORIZON
+    assert app.params({"h": ["9999"]})["h"] == app.MAX_HORIZON - 1     # 1 passo e do candle em formacao
     assert app.params({"side": ["short"], "rr": ["2"], "sp": ["0.2"]})["side"] == "short"
 
 

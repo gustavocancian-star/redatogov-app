@@ -163,6 +163,23 @@ def test_tick_ao_vivo_informa_idade_e_spread():
     assert time.time() - g.state()["last_tick_utc"] > 3600
 
 
+def test_spread_nas_casas_do_simbolo():
+    """Corretora que cota o ouro com 3 casas: o spread de 0,125 nao pode virar 0,12 ou 0,13."""
+    f = feed(fast=False, offset_h=2)
+    f.connect()
+    original = fake.symbol_info_tick
+    fake.symbol_info_tick = lambda sym: fake.Tick(int(time.time() + 7200), 3540.123, 3540.248, 0.0,
+                                                  int((time.time() + 7200) * 1000))
+    try:
+        f.spec["digits"] = 3
+        q = f.quote()
+        assert q["spread"] == 0.125 and q["bid"] == 3540.123 and q["ask"] == 3540.248 and f.spread == 0.125
+        f.spec["digits"] = 2                                    # com 2 casas segue igual a antes
+        assert f.quote()["spread"] == 0.13 or f.quote()["spread"] == 0.12
+    finally:
+        fake.symbol_info_tick = original
+
+
 def test_periodos_curtos_e_h4_nativo():
     f = feed(frozen=True, offset_h=2)
     f.connect()
@@ -341,6 +358,49 @@ def test_app_usa_o_mt5():
         h4 = app.load_bars("4h", "mt5")
         assert len(h4) > 100 and all(b > a for a, b in zip([b[0] for b in h4], [b[0] for b in h4][1:]))
         assert all((b[0] + 2 * 3600) % 14400 == 0 for b in h4)  # H4 nativo, no relogio da corretora
+
+
+class _ModeloFalso:
+    """Faz as vezes do TimesFM: quantis crescentes a partir do ultimo preco recebido, e conta as chamadas."""
+
+    def __init__(self):
+        import threading
+        self.ready = threading.Event()
+        self.ready.set()
+        self.error = None
+        self.chamadas = []
+
+    def forecast(self, series_list, horizon):
+        import numpy as np
+        base = float(series_list[0][-1])
+        self.chamadas.append((len(series_list[0]), base, horizon))
+        return np.array([[[base + i + j - 4 for j in range(9)] for i in range(horizon)]])
+
+
+def test_previsao_so_com_candles_fechados():
+    """O modelo roda so com candles fechados: o candle em formacao (que muda a cada tick) nao refaz a previsao."""
+    f = feed(offset_h=2, fast=False)
+    f.connect()
+    modelo, antigo = _ModeloFalso(), app.MODEL
+    app.MODEL = modelo
+    try:
+        with Sandbox(f, ref=4010.0):
+            p = app.params({"tf": ["1h"], "src": ["mt5"], "h": ["24"]})
+            d1 = app.api_data(p)
+            d2 = app.api_data(p)
+            raw = app.load_bars("1h", "mt5")
+            fechados = app.closed_count(raw, "1h", time.time(), "mt5")
+            pula = len(raw) - fechados
+            assert len(modelo.chamadas) == 1                        # a 2a atualizacao reaproveitou a previsao
+            _n, ultimo, passos = modelo.chamadas[0]
+            assert passos == 24 + pula                              # um passo a mais para o candle em formacao
+            assert abs(ultimo - raw[fechados - 1][4]) < 1e-9        # o ultimo preco dado ao modelo e o do candle fechado
+            fc = d1["forecast"]
+            assert len(fc["q"]) == 24 == len(fc["times"]) and fc["times"][0] > d1["candles"][-1]["time"]
+            assert abs(fc["q"][0][4] - (ultimo + pula)) < 0.01      # o passo do candle em formacao foi descartado
+            assert d1["forecast"] == d2["forecast"]
+    finally:
+        app.MODEL = antigo
 
 
 def test_nada_substitui_o_mt5():

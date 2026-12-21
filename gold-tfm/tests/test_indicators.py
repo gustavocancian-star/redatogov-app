@@ -34,6 +34,25 @@ def test_rsi_de_wilder():
     assert np.allclose([x for x in got if x is not None], ref) and all(0 <= x <= 100 for x in got[14:])
 
 
+def test_atr_igual_ao_do_metatrader_5():
+    """A conta do ATR.mq5 do terminal: 1o valor = media das 14 amplitudes verdadeiras, depois media movel simples."""
+    rng = np.random.default_rng(11)
+    closes = list(4000 + np.cumsum(rng.normal(0, 3, 300)))
+    bars = path(closes, wick=1.5)
+    got = st.atr_list(bars, 14)
+    h = np.array([b[2] for b in bars]); l = np.array([b[3] for b in bars]); c = np.array([b[4] for b in bars])
+    tr = np.zeros(len(bars))
+    tr[1:] = np.maximum(h[1:], c[:-1]) - np.minimum(l[1:], c[:-1])
+    ref = [None] * 14 + [tr[i - 13:i + 1].mean() for i in range(14, len(bars))]
+    assert got[:14] == [None] * 14
+    assert all(abs(a - b) < 1e-9 for a, b in zip(got[14:], ref[14:]))
+    # e NAO e a media de Wilder (que demora mais para reagir)
+    w = tr[1:15].mean()
+    for i in range(15, len(bars)):
+        w = (w * 13 + tr[i]) / 14
+    assert abs(w - got[-1]) > 1e-6
+
+
 def test_medias_e_resumo():
     closes = [100 + 0.5 * i for i in range(260)]
     bars = path(closes, wick=0.2)
