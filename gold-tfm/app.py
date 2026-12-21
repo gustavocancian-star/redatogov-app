@@ -1509,15 +1509,21 @@ def main():
     try:
         srv = ThreadingHTTPServer((host, port), Handler)
     except OSError as e:
-        # porta ocupada: se for o proprio Gold TFM ja aberto, so abre o navegador nele
+        # porta ocupada: se for o proprio Gold TFM ja aberto, so abre o navegador nele; se for uma versao anterior
+        # (que continuaria rodando com o codigo antigo), pede para fechar a janela dela
         try:
-            if "model" in http_json(url + "/api/status", timeout=3):
+            st = http_json(url + "/api/status", timeout=3)
+        except Exception:  # noqa: BLE001
+            st = None
+        if isinstance(st, dict) and "model" in st:
+            if st.get("version") == VERSION:
                 print("O Gold TFM ja esta aberto em %s - abrindo o navegador." % url, flush=True)
                 open_browser(0)
                 time.sleep(2)
                 return
-        except Exception:  # noqa: BLE001
-            pass
+            raise SystemExit("Uma versao anterior do Gold TFM (%s) ainda esta aberta em %s. Feche a janela preta dela "
+                             "e abra o atalho Gold TFM de novo para usar a versao %s." % (st.get("version") or "antes da 1.10",
+                                                                                         url, VERSION))
         raise SystemExit("Nao foi possivel abrir a porta %d (%s). Feche o programa que a usa "
                          "ou defina outra porta na variavel de ambiente PORT (ex.: 8766)." % (port, e))
     threading.Thread(target=MODEL.load, daemon=True).start()

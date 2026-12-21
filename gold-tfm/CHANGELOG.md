@@ -1,5 +1,17 @@
 # Novidades do Gold TFM
 
+## 1.10.1 — 21/12/2026 — Instalação mais segura
+
+- **O instalador espera você fechar o Gold TFM aberto.** Antes, com a janela preta aberta, a versão
+  antiga continuava rodando por baixo e a nova não aparecia. Agora ele avisa e espera.
+- **Ao abrir, o programa reconhece uma versão anterior ainda aberta** e pede para fechar a janela
+  dela, em vez de mostrar a versão antiga.
+- **Conferido com o Python 3.12 e os pacotes reais** que o instalador baixa:
+  - o modelo TimesFM 2.5 baixa e roda;
+  - previsão, plano, cenários, backtest e a página funcionam, sem erros;
+  - os pacotes do Windows (MetaTrader5 5.0.6231 e PyTorch 2.16) existem para os Pythons 3.11 a 3.13.
+- 182 testes automáticos passando, nos Pythons 3.12 e 3.13.
+
 ## 1.10.0 — 21/12/2026 — Painel no celular, marcações só no painel e revisão
 
 Feita sobre a versão de 16/11/2026, a que estava instalada. Ao instalar por cima, a configuração

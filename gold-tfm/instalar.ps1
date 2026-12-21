@@ -83,6 +83,21 @@ try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'O Windows precisa ser de 64 bits (o PyTorch não roda em 32 bits).' }
     if (-not (Test-Path (Join-Path $Src 'app.py'))) { throw "Arquivos da plataforma não encontrados em $Src. Extraia o .zip inteiro antes de rodar o instalador." }
 
+    # o Gold TFM aberto continuaria rodando a versão antiga e ocupando a porta 8765: precisa fechar antes
+    function GoldTfmAberto {
+        try {
+            $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/status' -UseBasicParsing -TimeoutSec 3
+            return ($r.StatusCode -eq 200)
+        } catch { return $false }
+    }
+    if (GoldTfmAberto) {
+        Warn 'O Gold TFM está aberto. Para atualizar, feche a janela preta dele (o servidor do Gold TFM).'
+        while (GoldTfmAberto) {
+            Read-Host '      Depois de fechar a janela preta, aperte Enter aqui' | Out-Null
+        }
+        Ok 'Gold TFM fechado: seguindo com a instalação.'
+    }
+
     # 1 ---------------------------------------------------------------- arquivos
     Step 1 'Copiando a plataforma'
     New-Item -ItemType Directory -Force -Path $Dest | Out-Null

@@ -86,15 +86,23 @@ def test_servidor_recusa_outros_nomes_e_serve_o_app_do_celular():
         srv.server_close()
 
 
+def _tamanho_png(caminho):
+    """(largura, altura) lidas do cabecalho IHDR do PNG, sem bibliotecas extras."""
+    import struct
+    with open(caminho, "rb") as f:
+        cab = f.read(24)
+    assert cab[:8] == b"\x89PNG\r\n\x1a\n" and cab[12:16] == b"IHDR", caminho
+    return struct.unpack(">II", cab[16:24])
+
+
 def test_icones_e_paginas():
-    from PIL import Image
     m = json.load(open(os.path.join(ROOT, "static", "manifest.webmanifest"), encoding="utf-8"))
     tamanhos = set()
     for ic in m["icons"]:
-        im = Image.open(os.path.join(ROOT, "static", ic["src"].lstrip("/")))
-        assert "%dx%d" % im.size == ic["sizes"]
-        tamanhos.add(im.size[0])
-    assert {192, 512} <= tamanhos and Image.open(os.path.join(ROOT, "static", "apple-touch-icon.png")).size == (180, 180)
+        larg, alt = _tamanho_png(os.path.join(ROOT, "static", ic["src"].lstrip("/")))
+        assert "%dx%d" % (larg, alt) == ic["sizes"]
+        tamanhos.add(larg)
+    assert {192, 512} <= tamanhos and _tamanho_png(os.path.join(ROOT, "static", "apple-touch-icon.png")) == (180, 180)
     for pagina in ("index.html", "historico.html"):
         html = open(os.path.join(ROOT, "static", pagina), encoding="utf-8").read()
         for tag in ('<link rel="manifest" href="/manifest.webmanifest">', '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
