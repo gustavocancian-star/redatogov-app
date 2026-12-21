@@ -547,20 +547,25 @@ def trap_title(tr):
     return "%s · %s" % (side, how)
 
 
-def support_resistance(bars, swings, last_close, a, lookback=400, tol=0.25, top=3):
-    """Agrupa topos e fundos proximos em regioes; devolve as mais proximas acima e abaixo do preco."""
+def support_resistance(bars, swings, last_close, a, lookback=400, tol=0.25, top=3, max_width=0.6):
+    """Agrupa topos e fundos proximos em regioes; devolve as mais proximas acima e abaixo do preco.
+
+    Uma regiao tem no maximo max_width x ATR de largura: sem esse limite, pontos encadeados a menos
+    de tol x ATR um do outro formavam uma "regiao" de varios ATR, com um preco medio enganoso.
+    """
     n = len(bars)
     pts = sorted((s["price"], s["i"]) for s in swings if s["i"] >= n - lookback)
     clusters, cur = [], []
     for price, i in pts:
-        if cur and price - cur[-1][0] > tol * a:
+        if cur and (price - cur[-1][0] > tol * a or price - cur[0][0] > max_width * a):
             clusters.append(cur)
             cur = []
         cur.append((price, i))
     if cur:
         clusters.append(cur)
     zones = [{"price": sum(x for x, _ in c) / len(c), "touches": len(c), "i_last": max(i for _, i in c),
-              "t_last": bars[max(i for _, i in c)][0]} for c in clusters]
+              "t_last": bars[max(i for _, i in c)][0], "lo": min(x for x, _ in c), "hi": max(x for x, _ in c)}
+             for c in clusters]
     res = sorted((z for z in zones if z["price"] > last_close), key=lambda z: z["price"])[:top]
     sup = sorted((z for z in zones if z["price"] <= last_close), key=lambda z: -z["price"])[:top]
     return {"res": res, "sup": sup}

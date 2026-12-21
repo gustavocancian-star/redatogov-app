@@ -242,6 +242,16 @@ def test_analise_para_o_painel():
     assert tr["dir"] == a["trend"]["dir"] and tr["run"] == a["trend"]["run"]
 
 
+def test_regioes_de_suporte_e_resistencia_tem_largura_maxima():
+    """Topos encadeados a 0,2 ATR um do outro nao viram uma regiao gigante: cada regiao tem no maximo 0,6 ATR."""
+    bars = [[i * 60, 100.0, 101.0, 99.0, 100.0] for i in range(50)]
+    swings = [{"price": 100.0 + 0.2 * k, "i": k} for k in range(11)]          # de 100,0 a 102,0
+    z = st.support_resistance(bars, swings, last_close=99.0, a=1.0, top=10)
+    assert z["sup"] == [] and len(z["res"]) >= 3
+    assert all(r["hi"] - r["lo"] <= 0.6 + 1e-9 and r["lo"] <= r["price"] <= r["hi"] for r in z["res"])
+    assert sum(r["touches"] for r in z["res"]) == 11                          # nenhum toque se perdeu
+
+
 def test_atr_igual_ao_do_painel():
     bars = serie_aleatoria(120, 2)
     a, b = st.atr_list(bars), app.atr_series(bars)
