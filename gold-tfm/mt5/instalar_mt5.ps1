@@ -262,7 +262,7 @@ try {
     if ($compilarAMao.Count -gt 0) {
         Aviso ('Compile a mao: aperte F4 no MetaTrader 5, abra {0} e aperte F7. Depois arraste o robo para o grafico do ouro.' -f ($compilarAMao -join ' e '))
     }
-    Write-Host '  - Nao rode o CONFIGURAR_MT5.bat do Gold TFM de novo: ele colocaria as marcacoes de volta.'
+    Write-Host '  - O CONFIGURAR_MT5.bat do Gold TFM 1.10 ou mais novo nao coloca marcacoes; o das versoes anteriores colocava.'
     Write-Host "  - Se algo der errado, mande o arquivo instalar_mt5.log (nesta pasta)."
 }
 catch {

@@ -59,8 +59,8 @@ Toda posicao nova no ouro, aberta no computador ou no celular, recebe:
 MARCACOES
 ---------
 - As marcacoes continuam no painel do Gold TFM, no navegador.
-- Nao rode o CONFIGURAR_MT5.bat do Gold TFM de novo: ele colocaria as
-  marcacoes de volta nos graficos.
+- O CONFIGURAR_MT5.bat do Gold TFM 1.10 ou mais novo nao coloca marcacoes nos
+  graficos. O das versoes anteriores colocava: atualize o Gold TFM antes de usa-lo.
 - Se ainda aparecer alguma marcacao: no MetaTrader 5, Navegador (Ctrl+N) >
   Scripts > arraste OURO_Remover_Marcacoes para qualquer grafico.
 - Para desfazer a limpeza: feche o MetaTrader 5 e copie de volta o conteudo da

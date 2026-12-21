@@ -20,7 +20,10 @@ confirmações, e emite **alertas** quando algo novo acontece. Também traz as p
 **Os preços vêm do MetaTrader 5 da sua corretora** (ex.: ActivTrades), em somente leitura, e
 nada os substitui: se o terminal fecha ou para de receber cotações, o painel avisa e suspende
 a análise em vez de trocar de fonte. Tudo roda no seu computador: um pequeno servidor em
-Python lê o terminal e entrega a página em `http://127.0.0.1:8765`.
+Python lê o terminal e entrega a página em `http://127.0.0.1:8765`. **Pelo celular**, o mesmo
+painel abre de qualquer lugar, só nos seus aparelhos, pelo Tailscale (veja "Abrir no celular").
+As marcações (liquidez, armadilhas, cenários) ficam **só no painel**: não vão mais para os
+gráficos do MetaTrader 5. O que mudou em cada versão está em **`CHANGELOG.md`**.
 
 **Começar em 3 passos:** instale (abaixo), abra o MetaTrader 5 logado e dê dois cliques no
 atalho **Gold TFM**. Se algo não conectar, dê dois cliques em **`DIAGNOSTICO.bat`**.
@@ -75,6 +78,33 @@ python -m venv .venv
 .venv/bin/python app.py
 ```
 
+## Abrir no celular (de qualquer lugar)
+
+O painel continua rodando no seu computador, com os preços do MetaTrader 5, e o celular o abre
+pela internet de forma privada, usando o **Tailscale** (gratuito): ele liga os seus aparelhos por
+uma rede criptografada. **Só os aparelhos da sua conta Tailscale abrem o painel**; nada fica aberto
+na internet, e o servidor continua escutando só no próprio computador.
+
+1. Instale o **Tailscale** no computador (tailscale.com/download) e no celular (Play Store ou App
+   Store) e entre nos dois com a **mesma conta** (Google, Microsoft ou Apple).
+2. No computador, dê dois cliques no atalho **Gold TFM no celular** da Área de Trabalho (ou em
+   `CELULAR_LIGAR.bat`, na pasta do Gold TFM). Na primeira vez, o Tailscale pode mostrar um link
+   para ativar o recurso **Serve/HTTPS** da sua conta: abra, confirme e rode o atalho de novo.
+3. O atalho mostra o endereço, algo como `https://meu-pc.tail1234.ts.net`. Ele também aparece na
+   aba **MT5** do painel, com um botão **Copiar** (mande para você mesmo pelo WhatsApp ou e-mail).
+4. No celular, com o app Tailscale ligado, abra o endereço e use **Adicionar à tela inicial** no
+   menu do navegador: o painel vira um ícone, como um app.
+
+Basta fazer uma vez: o acesso continua ligado depois de reiniciar o computador. Para desligar:
+`CELULAR_DESLIGAR.bat`. O computador precisa estar **ligado**, com o **Gold TFM** e o
+**MetaTrader 5** abertos (é dali que vêm os preços). No celular, os alertas aparecem dentro da
+página, um de cada vez; as notificações do sistema do celular não são usadas.
+
+O servidor só aceita pedidos endereçados a este computador (`127.0.0.1`) ou ao endereço do Tailscale
+(`.ts.net`), o que também protege o painel de sites maliciosos abertos no computador. Para usar
+outro nome (por exemplo, o IP do computador na rede de casa, com `HOST=0.0.0.0`), acrescente-o em
+`hosts_permitidos` no `config.json`.
+
 ## Integração com o MetaTrader 5
 
 O Gold TFM usa o pacote oficial `MetaTrader5` para Python. Com o terminal aberto e logado, ele:
@@ -106,8 +136,8 @@ Para começar:
 
 Dois cliques em **`DIAGNOSTICO.bat`** (ou o botão na aba **MT5** do painel) geram um relatório
 que confere, sem alterar nada: Python, pacote, terminal, tipo de conta, símbolo, cotação, fuso
-do servidor, candles de cada período, ticks, diferença para a referência externa e a pasta das
-marcações. Os itens marcados com `>>>` pedem que você compare o número com a tela do
+do servidor, candles de cada período, ticks, diferença para a referência externa e a pasta usada
+pelo configurador dos gráficos. Os itens marcados com `>>>` pedem que você compare o número com a tela do
 MetaTrader 5 — é a conferência de que os preços batem. O relatório fica em `diagnostico.txt`.
 
 ### O que o programa nunca faz
@@ -117,6 +147,10 @@ MetaTrader 5 — é a conferência de que os preços batem. O relatório fica em
 - Não altera nenhuma configuração financeira da conta.
 - Um teste automático (`tests/test_safety.py`) falha se qualquer função de negociação aparecer
   no código, em Python ou em MQL5.
+- **Única exceção, pedida por você e opcional:** o robô `OURO_StopAlvo` (pasta `mt5`, fora do
+  painel) coloca stop e alvo nas posições que **você** abre (veja "Stop e alvo automáticos").
+  Ele nunca abre, fecha ou aumenta posições; os testes conferem que ele só consegue alterar stop e
+  alvo.
 
 Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 
@@ -129,6 +163,7 @@ Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 | `mt5_enabled` | `false` desliga a integração |
 | `radar_enabled` | `false` desliga as rotinas de mercado e de notícias em segundo plano |
 | `history_enabled` | `false` desliga o histórico das marcações da IA (registro e avaliação) |
+| `hosts_permitidos` | outros nomes de endereço aceitos pelo painel (ex.: `["192.168.0.10"]`); por padrão, só este computador e o Tailscale (`.ts.net`) |
 
 ## Organizar o MetaTrader 5
 
@@ -139,7 +174,8 @@ O pacote de Python não mexe em gráficos, então a organização visual é feit
 |---|---|---|
 | `OURO_Configurar.mq5` | script | abre os gráficos do ouro em M1, M5, M15, H1 e H4 no **padrão de cores** (abaixo): candles, volume, linhas de compra e venda, separadores de período, médias; RSI 14 e ATR 14 só no M5 (o principal), para não poluir; salva os modelos **OURO-ANALISE** (completo) e **OURO-LIMPO** (só médias e volume) e troca o modelo **default** (o que o MetaTrader 5 usa em todo gráfico novo), guardando o anterior como **default-original** |
 | `OURO_Medias.mq5` | indicador | EMA 20 (laranja), 50 (verde) e 200 (magenta, mais grossa) num indicador só; cores escolhidas para não se confundirem com os candles azuis e pretos |
-| `OURO_Marcacoes.mq5` | indicador | desenha no gráfico do MT5 o que o painel calculou: liquidez, suportes e resistências, armadilhas (caixa cheia = confirmada, tracejada = em formação, cinza = invalidada), BOS/CHOCH, entrada/stop/alvo dos cenários e notícias; mostra um quadro com a postura do painel, a conferência de preço (painel × gráfico) e destaca o gráfico do **período principal**. Quadro e textos ficam **do lado direito** (veja "Onde ficam as informações no gráfico do MT5") |
+| `OURO_StopAlvo.mq5` | robô (Expert) | coloca stop e alvo automáticos (padrão: US$ 15 no preço) em toda posição nova do ouro que você abrir; nunca abre nem fecha posições (veja "Stop e alvo automáticos") |
+| `OURO_Remover_Marcacoes.mq5` | script | tira de todos os gráficos abertos o antigo indicador de marcações do Gold TFM e os desenhos dele; os seus desenhos e os outros indicadores ficam |
 
 ### Padrão de cores
 
@@ -164,8 +200,7 @@ Onde vale: nos cinco gráficos (M1, M5, M15, H1, H4), nos modelos OURO-ANALISE e
 modelo **default** (gráficos novos já abrem assim) e nos outros gráficos que estiverem abertos no
 mesmo perfil (só as cores; indicadores e períodos deles não mudam). O MetaTrader 5 grava o perfil
 ao fechar e os modelos são arquivos em `MQL5\Profiles\Templates`, então tudo continua igual depois
-de fechar e reabrir. As marcações do painel e o quadro do indicador `OURO_Marcacoes` também usam
-cores escuras o bastante para o fundo branco.
+de fechar e reabrir.
 
 Para voltar ao modelo de antes nos gráficos novos: num gráfico qualquer, botão direito → **Modelos
 → default-original**; depois botão direito → **Modelos → Salvar modelo…** → `default`.
@@ -178,7 +213,8 @@ Há dois configuradores; os dois fazem a mesma coisa no MetaTrader 5 e só pedem
   sozinho como `GoldTFM-graficos-MT5.zip`, com um `LEIA-ME.txt`). Usa só o PowerShell que já vem
   no Windows; não instala nada. Põe nos gráficos as médias, o RSI e o ATR, sem as marcações do painel.
 - **Com o painel instalado** — `CONFIGURAR_MT5.bat` (atalho **Configurar MetaTrader 5 (Gold TFM)**
-  na Área de Trabalho). Faz o mesmo, põe também o indicador de marcações e liga o envio delas.
+  na Área de Trabalho). Faz o mesmo, a partir do painel. Nenhum dos dois põe marcações nos gráficos:
+  elas ficam só no painel.
 
 O que acontece, sempre mostrado na tela:
 
@@ -218,8 +254,6 @@ programa foi escrito. Se algo falhar, o relatório traz a mensagem exata.
 4. Tecle **`Alt+R`** (Janela → Lado a lado) para arrumar os cinco gráficos.
 5. **Arquivo → Perfis → Salvar como…** e digite **`OURO - MONITORAMENTO E ANÁLISE`**. O perfil
    guarda os gráficos e a arrumação; ele reabre junto com o terminal.
-6. Para as marcações do painel: arraste **Indicadores → GoldTFM → OURO_Marcacoes** para cada
-   gráfico do ouro e, no painel, marque **Enviar marcações ao MT5**.
 
 Para abrir um gráfico novo já configurado: botão direito no gráfico → **Modelos →
 OURO-ANALISE** (ou OURO-LIMPO).
@@ -237,7 +271,9 @@ OURO-ANALISE** (ou OURO-LIMPO).
 
 ### Recomendações de segurança no terminal
 
-- Deixe o botão **Algo Trading** desligado: o Gold TFM não precisa dele.
+- O painel não precisa do botão **Algo Trading**. Ele só precisa ficar ligado se você usar o robô
+  de stop e alvo (`OURO_StopAlvo`), o único programa do Gold TFM que pode alterar posições — e só o
+  stop e o alvo das que você abriu.
 - Em **Ferramentas → Opções → Negociação**, deixe **Negociação com um clique** desmarcada.
 - Use conta demo para testes. O diagnóstico avisa se a conta for real ou se o Algo Trading
   estiver ligado.
@@ -258,54 +294,51 @@ OURO-ANALISE** (ou OURO-LIMPO).
 7. Para os gráficos novos abrirem no mesmo padrão: num gráfico só com as cores (sem indicadores),
    **Modelos → Salvar modelo…** → `default` (guarde antes o atual com outro nome, se quiser).
 
-### Como as marcações chegam ao gráfico do MT5
+### Marcações: só no painel
 
-O painel grava, a cada 5 segundos, o arquivo `MQL5\Files\GoldTFM\marcacoes.txt` na pasta de
-dados do terminal; o indicador `OURO_Marcacoes` apenas lê esse arquivo. É uma via de mão única:
-nenhum comando vai do painel para o MetaTrader 5. Se o painel parar, o quadro no gráfico avisa
-"PAINEL PARADO"; se os preços pararem, as marcações são retiradas.
+A seu pedido, as marcações do painel (liquidez, suportes e resistências, armadilhas, BOS/CHOCH,
+cenários) **não vão mais para os gráficos do MetaTrader 5**: o painel não grava mais o arquivo
+que o indicador lia, o indicador `OURO_Marcacoes` saiu do programa e os configuradores não o colocam
+nos gráficos. Para tirar dos seus gráficos as marcações que ficaram de versões anteriores:
 
-### Onde ficam as informações no gráfico do MT5
+- **`mt5\INSTALAR_NO_MT5.bat`** (recomendado): limpa todos os gráficos e modelos salvos, com uma
+  cópia de segurança antes (pasta `MQL5\Profiles-copia-GoldTFM-DATA`), e instala o robô de stop
+  e alvo; ou
+- o script **OURO_Remover_Marcacoes** (Navegador → Scripts), que limpa os gráficos abertos.
 
-Tudo o que o Gold TFM escreve fica **do lado direito**, na margem livre depois do último candle, para
-não atrapalhar a leitura dos candles (versão 1.30 do `OURO_Marcacoes`):
+## Stop e alvo automáticos (robô OURO_StopAlvo)
 
-- **Quadro de informações** (postura do painel, resumo, conferência de preço, período principal e
-  hora da última atualização): no canto direito, **do lado oposto ao do preço atual**. Com o preço no
-  alto do gráfico, o quadro fica embaixo, e vice-versa, com uma folga para não ficar trocando de
-  lugar quando o preço está no meio. O texto é curto e quebrado em linhas, para caber na margem.
-- **Texto de cada nível** (liquidez, suporte e resistência, entrada, SL e TP dos cenários, nível que
-  confirma uma armadilha em formação): na margem direita, logo acima da linha, na cor dela. Nada é
-  escrito no começo das linhas, que ficam à esquerda e muitas vezes por cima dos candles. Passando o
-  mouse sobre uma linha, o texto completo aparece.
-- **Níveis muito próximos:** escolhem lugar primeiro entrada, SL e TP. Depois vêm a confirmação de
-  armadilha, suporte e resistência e, por último, liquidez. Um rótulo sobe ou desce no máximo duas
-  linhas para não encostar no vizinho, no quadro ou num nome escrito perto do último candle. Sem
-  lugar perto do próprio nível, ele não é escrito; a linha continua no gráfico e o texto aparece
-  com o mouse.
-- **Espaço à direita:** se o deslocamento do gráfico estiver desligado ou menor que 15%, o indicador
-  o liga em 18%, que é o mesmo do configurador.
-- **Nomes nos candles** (BOS, CHOCH, armadilhas) continuam no candle em que aconteceram, porque a
-  posição deles é a própria informação. Podem ser desligados.
-- O **nome do ativo e os valores OHLC** no canto esquerdo de cima são do próprio MetaTrader 5, que
-  não deixa mudá-los de lugar. Para esconder os valores: `F8` (Propriedades), desmarque Mostrar OHLC.
+Um robô pequeno, à parte do painel, que roda dentro do MetaTrader 5: assim que aparece uma posição
+nova no ouro **sem stop ou sem alvo**, ele coloca os dois a uma distância fixa do preço de entrada.
+Padrão: **US$ 15 no preço**.
 
-Para mudar alguma coisa, abra a lista de indicadores do gráfico (`Ctrl+I`), dê dois cliques em
-**OURO Marcacoes** e use a aba de parâmetros:
-
-| Parâmetro | Padrão | O que faz |
+| Você abre | Stop | Alvo |
 |---|---|---|
-| Onde fica o quadro de informacoes | Direita, longe do preco atual | também: direita em cima, direita embaixo ou esquerda em cima (como era antes) |
-| Largura do quadro, em letras | 34 | quebra o resumo em linhas desse tamanho |
-| Texto dos niveis na margem direita | sim | "não" volta ao jeito antigo: texto no começo de cada linha |
-| Nomes nos candles | sim | "não" esconde BOS, CHOCH e os nomes das armadilhas |
-| Garantir espaco livre a direita | sim | liga o deslocamento do gráfico quando falta margem |
-| Mostrar o quadro de informacoes | sim | "não" esconde o quadro |
+| compra a 3.540,00 | 3.525,00 | 3.555,00 |
+| venda a 3.540,00 | 3.555,00 | 3.525,00 |
 
-Depois de atualizar o Gold TFM, clique de novo em **Copiar arquivos para o MT5** (aba MT5 do painel)
-para o terminal receber a versão nova. Se o gráfico não mudar, tire o indicador do gráfico e coloque
-de novo. A posição do quadro e dos textos foi conferida executando o indicador num MetaTrader 5
-simulado (`tests/test_marcacoes_layout.py`, com `tests/mql5_run.h`), não num terminal de verdade.
+- Vale para ordens abertas no computador **ou no celular**, desde que o MetaTrader 5 do computador
+  esteja aberto com o robô no gráfico; ordens abertas com o computador desligado recebem stop e alvo
+  quando você abrir o MetaTrader 5 de novo (o preço pode ter andado nesse tempo).
+- **Nunca abre, fecha, aumenta ou inverte posições.** Se você mudar ou tirar o stop ou o alvo de uma
+  posição depois, ele não coloca de volta. Posições que já estavam abertas antes de ligá-lo pela
+  primeira vez ficam como estão (opção para incluí-las).
+- Se não conseguir colocar (mercado fechado, stop já ultrapassado, Algo Trading desligado), mostra um
+  alerta e tenta de novo sozinho; as mensagens ficam em **Ferramentas → Experts**.
+- **Quanto se arrisca:** US$ 15 no preço = **US$ 15 para cada 0,01 lote** (0,04 lote = US$ 60;
+  0,10 lote = US$ 150), mais o spread. Some todas as posições abertas antes de abrir outra.
+- Opções (dois cliques no nome do robô no gráfico → **Entradas**): a distância do stop e do alvo;
+  medir em **distância no preço** (padrão) ou em **valor em dinheiro por posição** (15 = perder ou
+  ganhar US$ 15 por posição, qualquer que seja o lote); colocar só o stop ou só o alvo.
+
+**Instalar:** na pasta `mt5`, dois cliques em **`INSTALAR_NO_MT5.bat`**. Ele pede licença para fechar
+o MetaTrader 5 (as posições continuam abertas na corretora), copia e compila o robô e o script de
+remoção, limpa as marcações antigas (com cópia de segurança) e reabre o MetaTrader 5 com o
+**Algo Trading** ligado e o robô num gráfico **GOLD M5**. Confira o nome `OURO_StopAlvo` com um
+chapéu azul no canto de cima, à direita, e faça o primeiro teste com **0,01 lote**. O passo a passo
+manual está em `mt5\LEIA-ME-MT5.txt`. O robô e o instalador foram conferidos com um compilador e
+com o PowerShell num MetaTrader 5 simulado, **não num terminal de verdade**: se o MetaEditor apontar
+algum erro, o instalador mostra a mensagem e o registro fica em `mt5\instalar_mt5.log`.
 
 ## O que aparece na tela
 
@@ -366,7 +399,7 @@ desse plano.
 
 **Aba MT5.** Estado da conexão, terminal, corretora, tipo de conta, símbolo e especificação,
 cotação, spread, relógio do servidor, conferência com a referência externa, o papel de cada
-período, os botões para copiar os arquivos ao MetaTrader 5 e enviar as marcações, e o diagnóstico.
+período, o botão para copiar os arquivos ao MetaTrader 5, o endereço do painel no celular e o diagnóstico.
 
 ## Como os cenários são montados
 
@@ -599,7 +632,7 @@ Para desligar o registro: `"history_enabled": false` no `config.json`.
 ## O que roda em segundo plano — e o que não roda
 
 - **Duas rotinas independentes:** a de **mercado** (a cada 2 segundos: conexão com o
-  MetaTrader 5, alertas técnicos e marcações) e a de **notícias** (a cada 5 minutos). Uma não
+  MetaTrader 5, alertas técnicos e o histórico das marcações) e a de **notícias** (a cada 5 minutos). Uma não
   espera pela outra.
 - **Funciona:** enquanto o programa Gold TFM e o MetaTrader 5 estiverem abertos, as duas rotinas
   rodam **mesmo com a página fechada ou com outra aba em uso**. Ao reabrir a página, o que
@@ -610,9 +643,10 @@ Para desligar o registro: `"history_enabled": false` no `config.json`.
 - **Para monitorar o dia todo:** deixe o programa abrir junto com o Windows (tecle `Win + R`,
   digite `shell:startup` e copie para a pasta que abrir o atalho **Gold TFM** da Área de
   Trabalho) e desative a suspensão automática do computador.
-- **Para receber avisos no celular ou com o computador desligado** seria preciso um computador
-  ou servidor ligado 24 horas rodando o programa e um canal de envio (por exemplo, um bot do
-  Telegram). Isso **não está incluído** nesta versão.
+- **No celular:** o painel abre pelo Tailscale (veja "Abrir no celular") enquanto o computador
+  estiver ligado com o programa aberto; os avisos aparecem dentro da página. **Avisos com o
+  computador desligado** exigiriam um servidor ligado 24 horas e um canal de envio (por exemplo,
+  um bot do Telegram): isso **não está incluído**.
 
 ## Como o plano do modelo é calculado
 
@@ -734,9 +768,9 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
   aproximação da atividade, não como volume financeiro real.
 - **O que não foi testado no MetaTrader 5 de verdade:** esta versão foi desenvolvida num
   ambiente sem Windows e sem MetaTrader 5. A leitura do terminal foi testada com um **terminal
-  simulado** que imita o pacote oficial (23 testes); a conexão com o seu terminal, os arquivos
-  MQL5 e o instalador ainda precisam ser conferidos no seu computador — o `DIAGNOSTICO.bat`
-  existe para isso.
+  simulado** que imita o pacote oficial (25 testes); a conexão com o seu terminal, os arquivos
+  MQL5, o robô de stop e alvo, os instaladores e o acesso pelo celular (Tailscale) ainda precisam
+  ser conferidos no seu computador — o `DIAGNOSTICO.bat` existe para isso.
 - **Volume no MetaTrader 5 é volume em ticks** (número de mudanças de preço), não volume
   financeiro: o ouro à vista não tem volume consolidado.
 - **Referência externa (Yahoo):** os candles chegam com cerca de 10 minutos de atraso e os
@@ -755,7 +789,9 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 
 | Arquivo | Função |
 |---|---|
-| `INSTALAR.bat`, `instalar.ps1` | instalador para Windows |
+| `INSTALAR.bat`, `instalar.ps1` | instalador para Windows (cria os atalhos Gold TFM, Configurar MetaTrader 5 e Gold TFM no celular) |
+| `CELULAR_LIGAR.bat`, `CELULAR_DESLIGAR.bat`, `celular.ps1` | ligam e desligam o acesso ao painel pelo celular (Tailscale) |
+| `CHANGELOG.md`, `VERSION` | o que mudou em cada versão e o número da versão |
 | `run.bat`, `run.sh` | abrem a plataforma (Windows / macOS e Linux) |
 | `app.py` | servidor, dados, modelo, plano, backtest, agenda e a rotina em segundo plano |
 | `structure.py` | estrutura de mercado: topos e fundos, BOS/CHOCH, liquidez, armadilhas, order blocks, FVG |
@@ -765,15 +801,15 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 | `news.py` | monitor de notícias e de macro (fontes, classificação, reação do preço) |
 | `marketcal.py` | calendário de pregão do ouro |
 | `mt5feed.py` | leitura do MetaTrader 5: candles, cotação, ticks e saúde da conexão (somente leitura) |
-| `mt5bridge.py` | grava as marcações para o indicador do MT5 e instala os arquivos MQL5 |
-| `mt5/` | `OURO_Configurar.mq5`, `OURO_Medias.mq5` e `OURO_Marcacoes.mq5`; `CONFIGURAR_GRAFICOS.bat` e `configurar_graficos.ps1` (só os gráficos, sem o painel) e o `LEIA-ME.txt` desse pacote |
-| `configurar_mt5.py`, `CONFIGURAR_MT5.bat` | monta os gráficos no MetaTrader 5 com um duplo clique, com as marcações do painel |
+| `mt5bridge.py` | instala os arquivos MQL5 dos gráficos (OURO_Configurar e OURO_Medias) na pasta do MetaTrader 5 |
+| `mt5/` | `OURO_Configurar.mq5` e `OURO_Medias.mq5`; `CONFIGURAR_GRAFICOS.bat` e `configurar_graficos.ps1` (só os gráficos, sem o painel) e o `LEIA-ME.txt` desse pacote; `OURO_StopAlvo.mq5` (stop e alvo automáticos), `OURO_Remover_Marcacoes.mq5`, `INSTALAR_NO_MT5.bat`, `instalar_mt5.ps1` e `LEIA-ME-MT5.txt` |
+| `configurar_mt5.py`, `CONFIGURAR_MT5.bat` | monta os gráficos no MetaTrader 5 com um duplo clique (sem marcações: elas ficam no painel) |
 | `diagnostico.py`, `DIAGNOSTICO.bat` | relatório do ambiente e da conexão com o MetaTrader 5 |
 | `indicators.py` | EMA 20/50/200, RSI 14, ATR 14 e divergências de RSI |
 | `spotfeed.py` | referência externa de preço: validação do MT5 e basis da fonte Yahoo |
 | `config.exemplo.json` | modelo de configuração opcional |
 | `static/` | página, estilos, script e a biblioteca de gráficos |
-| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (marcações, instalador e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`), `test_marcacoes_layout.py` (executa o `OURO_Marcacoes` num MetaTrader 5 simulado, `mql5_run.h`, e confere onde ficam o quadro e os textos), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação) |
+| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (instalador dos `.mq5` e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`; o robô de stop e alvo, com `mql5_shim_negociacao.h`, que só tem a alteração de stop e alvo), `test_instalar_mt5.py` (o `INSTALAR_NO_MT5` no PowerShell, num MetaTrader 5 simulado), `test_celular.py` (endereços aceitos, tela inicial e o script do Tailscale), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação; no robô, só stop e alvo) |
 
 Variáveis de ambiente: `PORT` (8765), `HOST` (127.0.0.1), `OPEN_BROWSER` (1), `TFM_CONTEXT` (1024),
 `GOLD_TFM_RADAR` (`0` desliga o monitor de notícias e os alertas).

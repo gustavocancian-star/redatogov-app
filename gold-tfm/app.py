@@ -45,6 +45,11 @@ from spotfeed import BasisEstimator, SpotFeed
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
+try:
+    with open(os.path.join(ROOT, "VERSION"), encoding="ascii") as _f:
+        VERSION = _f.read().strip() or "?"
+except OSError:
+    VERSION = "?"
 MODEL_ID = os.environ.get("TFM_MODEL", "google/timesfm-2.5-200m-pytorch")
 MAX_CONTEXT = int(os.environ.get("TFM_CONTEXT", "1024"))
 MAX_HORIZON = 128
@@ -1444,7 +1449,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/status":
                 return self.send_json({"ready": MODEL.ready.is_set(), "error": MODEL.error, "model": MODEL_ID,
                                        "mt5": MT5.state(), "health": mt5_health(), "radar": radar_state(),
-                                       "celular": endereco_celular()})
+                                       "celular": endereco_celular(), "version": VERSION})
         except SourceDown as e:    # a corretora nao esta disponivel: o painel explica e suspende a analise
             return self.send_json(dict(e.extra, error=str(e), radar=radar_state()), 503)
         except RuntimeError as e:  # erros esperados (dados insuficientes, modelo carregando)
