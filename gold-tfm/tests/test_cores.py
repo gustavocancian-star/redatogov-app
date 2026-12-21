@@ -130,17 +130,6 @@ def test_medias_e_marcacoes_legiveis_no_fundo_branco():
     for i, a in enumerate(cores):
         for b in cores[i + 1:]:
             assert hue_gap(web[a], web[b]) >= 60, (a, b)                                       # uma media nao parece a outra
-    # marcacoes gravadas pelo painel e quadro do indicador: nada claro demais para o fundo branco
-    for name in ("GOLD", "MAG", "CYAN", "GREEN", "RED", "VIOLET", "AMBER", "PALE", "SLATE"):
-        rgb = tuple(int(x) for x in getattr(mt5bridge, name).split(","))
-        assert contrast(rgb, fundo) >= 3.0, name
-    grey = tuple(int(x) for x in mt5bridge.GREY.split(","))
-    assert 2.5 <= contrast(grey, fundo) < 3.5                                 # invalidadas: apagadas, mas visiveis
-    marks = source("OURO_Marcacoes.mq5")
-    for name in ("COR_TEXTO", "COR_COMPRA", "COR_VENDA", "COR_ALERTA", "COR_NEUTRA"):
-        m = re.search(r"#define %s\s+C'(\d+),(\d+),(\d+)'" % name, marks)
-        assert m and contrast(tuple(int(x) for x in m.groups()), fundo) >= 3.0, name
-    assert "clrSilver" not in marks and "clrGold" not in marks and "clrLimeGreen" not in marks
 
 
 def hexrgb(h):

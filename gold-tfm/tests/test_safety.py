@@ -58,7 +58,7 @@ def test_chamadas_ao_metatrader5_sao_so_de_leitura():
 
 def test_arquivos_do_metatrader_nao_negociam():
     files = sources(".mq5")
-    assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Marcacoes.mq5", "OURO_Medias.mq5",
+    assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Medias.mq5",
                                                      "OURO_Remover_Marcacoes.mq5", "OURO_StopAlvo.mq5"]
     for path in files:
         if os.path.basename(path) == "OURO_StopAlvo.mq5":
@@ -74,8 +74,6 @@ def test_arquivos_do_metatrader_nao_negociam():
         for a, b in ("{}", "()", "[]"):
             assert code.count(a) == code.count(b), "%s: %s e %s desbalanceados" % (os.path.basename(path), a, b)
         assert "Somente visualizacao" in text or "NAO envia ordens" in text
-    marks = open(os.path.join(ROOT, "mt5", "OURO_Marcacoes.mq5"), encoding="ascii").read()
-    assert "FILE_WRITE" not in marks and "FileDelete" not in marks          # o indicador so le o arquivo do painel
     medias = open(os.path.join(ROOT, "mt5", "OURO_Medias.mq5"), encoding="ascii").read()
     assert "FileOpen" not in medias and "ChartClose" not in medias
     # o script so grava o proprio relatorio, so apaga o pedido ja lido e so fecha o grafico provisorio que o configurador abriu
@@ -88,7 +86,6 @@ def test_arquivos_do_metatrader_nao_negociam():
     # o modelo padrao so e trocado depois de guardada a copia do anterior (ou se ele ja estava no padrao)
     assert 'if(backup != "falhou")' in lf and lf.index("ChartSaveTemplate(tmp, TPL_BACKUP)") < lf.index('ChartSaveTemplate(tmp, "default")')
     assert "bool temp = (g_auto && g_close_self && _Symbol == g_temp_symbol && _Period == TEMP_PERIOD);" in script
-    assert "ChartClose" not in marks
     # o script de remocao so tira o indicador de marcacoes e os desenhos dele: nao grava arquivo nem fecha grafico
     rem = open(os.path.join(ROOT, "mt5", "OURO_Remover_Marcacoes.mq5"), encoding="ascii").read()
     for word in ("FileOpen", "FILE_WRITE", "FileDelete", "ChartClose", "ChartSaveTemplate", "ObjectsDeleteAll"):

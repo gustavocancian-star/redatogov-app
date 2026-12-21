@@ -11,7 +11,7 @@
     src: 'mt5', tf: '15m', h: 24, k: 0.25, sm: 1, rr: 1.5, sp: 0.35, side: 'auto',
     spot: true, bands: true, past: false, plan: false,
     liq: true, traps: true, struct: true, zones: false, scen: true, newsl: true, vol: true, ema: true, divs: true,
-    tzsrv: true, simple: false, tab: 'scen', nfilter: 'rel', nhist: false, sound: true, ainfo: false, mt5draw: false,
+    tzsrv: true, simple: false, tab: 'scen', nfilter: 'rel', nhist: false, sound: true, ainfo: false,
     bal: 0, riskPct: 1, contract: 100
   };
   var LAYERS = ['bands', 'past', 'plan', 'liq', 'traps', 'struct', 'zones', 'scen', 'newsl', 'vol', 'ema', 'divs', 'tzsrv'];
@@ -1735,12 +1735,6 @@
       state.alertsLoaded = true;
       state.alertSeq = res.seq;
       state.radar = res.radar;
-      // a escolha de enviar marcacoes fica guardada no servidor (o CONFIGURAR_MT5 tambem a liga): a pagina acompanha
-      if (res.radar && typeof res.radar.mt5_draw === 'boolean' && res.radar.mt5_draw !== !!S.mt5draw &&
-          Date.now() - (state.drawTouched || 0) > 8000) {
-        S.mt5draw = res.radar.mt5_draw; saveSettings();
-        $('mt5draw').checked = S.mt5draw;
-      }
       var recentes = [];
       rows.forEach(function (a) {
         state.alerts.push(a);
@@ -1917,7 +1911,7 @@
     pressed('tf', S.tf);
     pressed('side', S.side);
     pressed('nfilter', S.nfilter);
-    LAYERS.concat(['sound', 'ainfo', 'simple', 'nhist', 'mt5draw']).forEach(function (id) { $(id).checked = !!S[id]; });
+    LAYERS.concat(['sound', 'ainfo', 'simple', 'nhist']).forEach(function (id) { $(id).checked = !!S[id]; });
     document.body.classList.toggle('simple', !!S.simple);
     $('src').value = S.src;
     $('h').value = String(S.h);
@@ -2021,19 +2015,12 @@
     // tela de "MetaTrader 5 nao conectado"
     $('off-yahoo').addEventListener('click', function () { S.src = 'yahoo'; hideOffline(); changed(true); });
     $('off-mt5tab').addEventListener('click', function () { selectTab('mt5'); });
-    // aba MT5: copiar arquivos, enviar marcacoes e diagnostico
+    // aba MT5: copiar arquivos e diagnostico (as marcacoes ficam so no painel)
     $('mt5-install').addEventListener('click', function () {
       var out = $('mt5-install-out');
       out.textContent = 'Copiando…';
       postJson('/api/mt5/install').then(function (r) { out.textContent = r.text; })
         .catch(function (e) { out.textContent = 'Não foi possível copiar: ' + e.message; });
-    });
-    $('mt5draw').addEventListener('change', function () {
-      S.mt5draw = $('mt5draw').checked; saveSettings();
-      state.drawTouched = Date.now();
-      var out = $('mt5-install-out');
-      postJson('/api/mt5/draw?on=' + (S.mt5draw ? 1 : 0)).then(function (r) { out.textContent = r.text; })
-        .catch(function (e) { out.textContent = 'Não foi possível alterar: ' + e.message; });
     });
     $('diag-run').addEventListener('click', function () {
       var pre = $('diag-out'), btn = $('diag-run');

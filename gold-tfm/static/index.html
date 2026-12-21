@@ -244,12 +244,12 @@
         <ul class="roles" id="roles"></ul>
       </section>
       <section class="card">
-        <h2>MetaTrader 5 <small>gráficos e marcações</small></h2>
-        <p class="note">O programa pode copiar para o seu MetaTrader 5 um script que monta os gráficos do ouro (M1, M5, M15, H1 e H4, com médias, RSI, ATR e volume) e um indicador que desenha no gráfico do MT5 as marcações calculadas aqui.</p>
+        <h2>MetaTrader 5 <small>gráficos</small></h2>
+        <p class="note">O programa pode copiar para o seu MetaTrader 5 um script que monta os gráficos do ouro (M1, M5, M15, H1 e H4, com médias, RSI, ATR e volume).</p>
+        <p class="note"><b>Marcações:</b> ficam só aqui no painel, não vão mais para os gráficos do MetaTrader 5. Para tirar as que ficaram lá e ligar o stop e o alvo automáticos de US$ 15, dê dois cliques em <b>INSTALAR_NO_MT5.bat</b>, na pasta <b>mt5</b> do Gold TFM.</p>
         <p class="note"><b>Jeito mais fácil:</b> dê dois cliques no atalho <b>Configurar MetaTrader 5 (Gold TFM)</b> da Área de Trabalho (ou em <b>CONFIGURAR_MT5.bat</b>, na pasta do Gold TFM). Ele copia, compila e manda o próprio MetaTrader 5 abrir os cinco gráficos num perfil novo; só pede a sua autorização para fechar e reabrir o MetaTrader 5.</p>
         <div class="alert-ctl">
           <button class="btn primary" id="mt5-install" type="button">Copiar arquivos para o MT5</button>
-          <label class="chk" title="Grava as marcações (liquidez, armadilhas, cenários) num arquivo que o indicador do MT5 lê. Só leitura do lado do MT5."><input type="checkbox" id="mt5draw"><span>Enviar marcações ao MT5</span></label>
         </div>
         <p class="note small" id="mt5-install-out"></p>
         <details class="mini">
@@ -260,7 +260,6 @@
             <li>Dê dois cliques em <b>GoldTFM → OURO_Configurar</b>. Ele abre os cinco gráficos e salva os modelos.</li>
             <li>Tecle <b>Alt+R</b> para organizar os gráficos lado a lado.</li>
             <li>Em <b>Arquivo → Perfis → Salvar como</b>, digite <b>OURO - MONITORAMENTO E ANÁLISE</b>.</li>
-            <li>Para as marcações: arraste <b>Indicadores → GoldTFM → OURO_Marcacoes</b> para cada gráfico do ouro e marque <b>Enviar marcações ao MT5</b> aqui em cima.</li>
           </ol>
           <p class="note small">Os arquivos do MetaTrader 5 foram conferidos função por função com a documentação oficial e passam por uma checagem de sintaxe, mas ainda não foram compilados num MetaEditor de verdade. Se ele apontar erro, o configurador mostra a mensagem exata e não mexe no seu MetaTrader 5.</p>
         </details>

@@ -3,12 +3,13 @@
 
 Passos, sempre mostrando na tela o que esta sendo feito:
   1. acha o MetaTrader 5 aberto (pasta do programa, pasta de dados e nome do ouro na corretora);
-  2. copia o script OURO_Configurar e os indicadores OURO_Medias e OURO_Marcacoes para a pasta do
-     terminal e os compila com o MetaEditor do proprio terminal;
+  2. copia o script OURO_Configurar e o indicador OURO_Medias para a pasta do terminal e os compila
+     com o MetaEditor do proprio terminal;
   3. pergunta se pode fechar e reabrir o MetaTrader 5. Com o seu "sim", pede para a janela fechar
      (como clicar no X) e o reabre mandando rodar o script num perfil novo, chamado
      "OURO - MONITORAMENTO E ANALISE". O script abre os graficos M1, M5, M15, H1 e H4 do ouro com
-     medias, RSI, ATR, volume e as marcacoes do painel, e salva os modelos OURO-ANALISE e OURO-LIMPO;
+     medias, RSI, ATR e volume, e salva os modelos OURO-ANALISE e OURO-LIMPO. As marcacoes do painel NAO
+     vao para os graficos: a pedido do usuario, ficam so no painel do Gold TFM;
   4. confere o que o script gravou, fecha e reabre o MetaTrader 5 do jeito normal, ja no perfil novo;
   5. diz o pouco que sobra para fazer a mao (Alt+R) e salva o relatorio em configuracao_mt5.txt.
 
@@ -250,8 +251,9 @@ def write_text(path, text):
     return path
 
 
-def request_text(token, symbol, close_self, now, marks=True):
-    """Pedido lido pelo script: quem pediu, quando, o ouro, o grafico provisorio e se poe as marcacoes."""
+def request_text(token, symbol, close_self, now, marks=False):
+    """Pedido lido pelo script: quem pediu, quando, o ouro e o grafico provisorio. As marcacoes ficam so no painel
+    (marcacoes;0): o indicador que as desenhava no MetaTrader 5 saiu do programa."""
     return "\r\n".join(["#GoldTFM-pedido;1", "token;" + token, "utc;%d" % now, "simbolo;" + (symbol or ""),
                         "provisorio;" + (symbol or "" if close_self else ""), "fechar;%d" % (1 if close_self else 0),
                         "marcacoes;%d" % (1 if marks else 0)]) + "\r\n"
@@ -360,37 +362,6 @@ class Windows:
     def compile_run(self):
         return subprocess.run
 
-    def enable_marks(self):
-        """Liga o envio das marcacoes do painel ao MetaTrader 5. -> "painel", "arquivo" ou None."""
-        how = None
-        path = os.path.join(self.root, "estado.json")
-        try:
-            data = {}
-            try:
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-            except (OSError, ValueError):
-                pass
-            if not isinstance(data, dict):
-                data = {}
-            data["mt5_draw"] = True
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(data, f)
-            how = "arquivo"
-        except OSError:
-            pass
-        try:                                          # painel aberto: avisa na hora (so neste computador)
-            import urllib.request
-            port = int(os.environ.get("PORT", "8765"))
-            req = urllib.request.Request("http://127.0.0.1:%d/api/mt5/draw?on=1" % port, data=b"", method="POST",
-                                         headers={"X-Requested-With": "goldtfm"})
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(req, timeout=4) as res:
-                if res.status == 200:
-                    how = "painel"
-        except Exception:  # noqa: BLE001 - painel fechado: vale o arquivo, lido quando ele abrir
-            pass
-        return how
 
 
 class Report:
@@ -587,7 +558,6 @@ def show_result(rep, res):
     n = len(done)
     (rep.ok if res.get("medias") == str(n) else rep.warn)("Médias de 20, 50 e 200 em %s de %d gráficos" % (res.get("medias", "0"), n))
     (rep.ok if res.get("rsi_atr") == "1" else rep.warn)("RSI 14 e ATR 14 no M5" + ("" if res.get("rsi_atr") == "1" else ": NÃO entraram"))
-    (rep.ok if res.get("marcacoes") == str(n) else rep.warn)("Indicador de marcações do painel em %s de %d gráficos" % (res.get("marcacoes", "0"), n))
     saved = [name for key, name in (("modelo_analise", "OURO-ANALISE"), ("modelo_limpo", "OURO-LIMPO")) if res.get(key) == "1"]
     (rep.ok if len(saved) == 2 else rep.warn)("Modelos salvos: %s" % (" e ".join(saved) or "nenhum"))
     rep.ok("Cores: fundo branco, candles azuis nas altas e pretos nas baixas (pavio e borda da mesma cor), sem grade, textos escuros")
@@ -696,7 +666,7 @@ def _run(env, root, environ, rep):
         if not inst["editor"]:
             rep.bad("Não encontrei o MetaEditor na pasta do MetaTrader 5, então não deu para compilar.")
             say("  No MetaTrader 5, tecle F4 (abre o MetaEditor). No Navegador dele, abra Indicators > GoldTFM e "
-                "Scripts > GoldTFM, dê dois cliques em cada um dos três arquivos e tecle F7. Depois rode este "
+                "Scripts > GoldTFM, dê dois cliques em cada um dos dois arquivos e tecle F7. Depois rode este "
                 "configurador de novo.")
         else:
             say("  Parei aqui para não mexer no seu MetaTrader 5 com arquivos que não compilaram.")
@@ -786,13 +756,6 @@ def _run(env, root, environ, rep):
             if old_profile and not same_path(old_profile, PROFILE) else ""))
     elif profile:
         rep.warn("Não encontrei os gráficos gravados no perfil novo: eles devem ter ido para o perfil que você já usava.")
-    marks = None
-    if good and res.get("marcacoes", "0") not in ("", "0"):
-        marks = env.enable_marks()
-        if marks == "painel":
-            rep.ok("Envio de marcações do painel Gold TFM ligado (o painel está aberto)")
-        elif marks == "arquivo":
-            rep.ok("Envio de marcações ligado: começa quando você abrir o painel Gold TFM")
 
     say("")
     say("FALTA SÓ ISTO, NO METATRADER 5:")
@@ -811,12 +774,8 @@ def _run(env, root, environ, rep):
     if others and not saved:
         say("  %d. Há %d outros gráficos abertos: feche os que não quiser ver antes do Alt+R." % (step, others))
         step += 1
-    if marks is None:
-        say("  %d. Para as marcações aparecerem nos gráficos: abra o painel Gold TFM e, na aba MT5, marque "
-            "\"Enviar marcações ao MT5\"." % step)
-    else:
-        say("  %d. Deixe o painel Gold TFM aberto: é ele que envia as marcações (liquidez, armadilhas, cenários) "
-            "para os gráficos. Sem o painel, os gráficos mostram o aviso de painel parado." % step)
+    say("  %d. As marcações (liquidez, armadilhas, cenários) ficam só no painel Gold TFM, no navegador. Se algum "
+        "gráfico antigo ainda mostrar marcações, rode o INSTALAR_NO_MT5.bat da pasta mt5." % step)
     say("")
     say("O nome do perfil ficou sem acento para não dar problema de compatibilidade. Se quiser com acento, use")
     say("Arquivo > Perfis > Salvar como e digite OURO - MONITORAMENTO E ANÁLISE.")

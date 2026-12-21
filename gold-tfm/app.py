@@ -296,10 +296,7 @@ MTF = {"mt5": ("1m", "5m", "15m", "1h", "4h", "1d"), "yahoo": ("15m", "1h", "4h"
 TF_ROLES = {"1m": "curtíssimo prazo", "5m": "movimentos rápidos e armadilhas", "15m": "confirmação",
             "1h": "tendência predominante", "4h": "contexto geral", "1d": "pano de fundo"}
 RADAR = {"enabled": False, "started": None, "news_error": None, "tech_error": None, "last_tech": None,
-         "tech_runs": 0, "src": None, "phase": None, "last_market": None, "last_news": None, "choice": None,
-         "tf": None, "bridge": None}
-STATE_FILE = os.path.join(ROOT, "estado.json")
-STATE = {"mt5_draw": False}          # preferencias do programa que valem mesmo com a pagina fechada
+         "tech_runs": 0, "src": None, "phase": None, "last_market": None, "last_news": None, "choice": None}
 # historico das marcacoes da IA: registro em barras recem-fechadas do MT5 e avaliacao com os precos do MT5
 HISTORY = historico.Journal()
 HIST_TFS = ("1m", "5m", "15m", "1h", "4h")
@@ -307,24 +304,6 @@ HIST_MAX_LAG_BARS = 2      # so entram marcacoes das 2 ultimas barras fechadas: 
                            # surgiu no intervalo nao e registrado como se tivesse sido visto agora (com o preco de agora)
 HIST = {"enabled": False, "last": {}, "seen_scen": {}, "news_seen": None, "ctx15": None, "next_scan": 0.0,
         "next_eval": 0.0, "last_scan": None, "last_eval": None, "error": None, "new": 0}
-
-
-def load_state():
-    try:
-        with open(STATE_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            STATE["mt5_draw"] = bool(data.get("mt5_draw"))
-    except (OSError, ValueError):
-        pass
-
-
-def save_state():
-    try:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(STATE, f)
-    except OSError:
-        pass
 
 
 def radar_source():
@@ -450,9 +429,6 @@ def market_tick(st, now=None):
     if usable and market_open(now) and now >= st["next_tech"]:
         st["next_tech"] = now + (15 if src == "mt5" else 60)
         radar_technical(src, now)
-    if src == "mt5" and STATE.get("mt5_draw") and now >= st.get("next_bridge", 0.0):
-        st["next_bridge"] = now + 5
-        bridge_tick(now)
     if src == "mt5" and usable and MT5.connected and HIST["enabled"]:
         history_tick(now)
 
@@ -565,47 +541,6 @@ def history_tick(now=None):
         HIST["error"] = e.__class__.__name__
 
 
-def bridge_tick(now=None, force=False):
-    """Grava as marcacoes para o indicador do MetaTrader 5 (ponte de mao unica; so quando ligada)."""
-    now = time.time() if now is None else now
-    if not (STATE.get("mt5_draw") or force) or not MT5.connected:
-        return None
-    data_path = (MT5.terminal or {}).get("data_path")
-    if not data_path or not os.path.isdir(data_path):
-        RADAR["bridge"] = {"ok": False, "where": "pasta de dados do MetaTrader 5 não encontrada", "time": int(now)}
-        return RADAR["bridge"]
-    off = MT5.offset_s or 0
-    q = MT5.last_quote or {}
-    main_tf = RADAR.get("tf") if RADAR.get("tf") in mt5bridge.TF_SECONDS else "15m"
-    meta = {"symbol": MT5.symbol, "main_tf": main_tf, "bid": q.get("bid"), "ask": q.get("ask")}
-    health = mt5_health(now)
-    if not STATE.get("mt5_draw"):
-        meta.update(stance="DESLIGADO", headline="Envio de marcações desligado no painel Gold TFM.")
-        text = mt5bridge.compose(meta, [], None, None, None, now, off)
-    elif not health["usable"]:
-        meta.update(stance="SUSPENSA", headline=health["text"])
-        text = mt5bridge.compose(meta, [], None, None, None, now, off)
-    else:
-        snap, macro, events = news_snapshot(), MACRO.snapshot(), calendar_events()
-        analyses, sc = [], None
-        for tf in mt5bridge.TF_SECONDS:
-            try:
-                used, raw, bars, basis, warnings, feed = prepare({"src": "mt5", "tf": tf, "spot": True})
-                an = analyze_bars(bars, tf, now, used, reference_bars(tf, used, basis))[0]
-            except RuntimeError:
-                continue
-            analyses.append(an)
-            if tf == main_tf and an:
-                sc = scenario.build(an, mtf_trends("mt5"), snap, macro, events, now=now, market_open=market_open(now),
-                                    feed_delay=feed["delay_s"], data_issue=feed.get("text") if feed.get("stale") else None)
-        stance = {"buy": "COMPRADOR", "sell": "VENDEDOR"}.get(sc["summary"]["stance"], "AGUARDAR") if sc else "AGUARDAR"
-        meta.update(stance=stance, headline=sc["summary"]["headline"] if sc else "")
-        text = mt5bridge.compose(meta, analyses, sc, snap, events, now, off)
-    ok, where = mt5bridge.write(data_path, text)
-    RADAR["bridge"] = {"ok": ok, "where": where, "time": int(now)}
-    return RADAR["bridge"]
-
-
 def history_filters(qs):
     """Filtros da pagina do historico (datas no relogio deste computador)."""
     def g(k):
@@ -684,21 +619,6 @@ def api_mt5_install():
     return {"text": mt5bridge.report_text(rep), "report": rep}
 
 
-def api_mt5_draw(qs):
-    on = qs.get("on", ["0"])[0] == "1"
-    STATE["mt5_draw"] = on
-    save_state()
-    res = bridge_tick(force=True)                      # ao desligar, grava um arquivo vazio para limpar o grafico
-    if not on:
-        return {"on": False, "text": "Envio de marcações ao MetaTrader 5 desligado."}
-    if res is None:
-        return {"on": True, "text": "Ligado. As marcações serão gravadas assim que o MetaTrader 5 conectar."}
-    if not res["ok"]:
-        return {"on": True, "text": "Ligado, mas não consegui gravar o arquivo: %s." % res["where"]}
-    return {"on": True, "text": "Ligado: gravando em %s a cada 5 segundos. No MetaTrader 5, coloque o indicador "
-                                "GoldTFM, OURO_Marcacoes no gráfico do ouro." % res["where"]}
-
-
 def api_diagnostic():
     """Diagnostico da integracao, usando a mesma conexao do painel (somente leitura)."""
     ref = SPOT.latest(max_age=120)
@@ -760,8 +680,7 @@ def start_radar():
 
 def radar_state():
     src = RADAR.get("src") or radar_source()
-    return dict(RADAR, period_s=newsmod.PERIOD, alert_tfs=list(ALERT_TFS[src]), now=int(time.time()),
-                mt5_draw=bool(STATE.get("mt5_draw")))
+    return dict(RADAR, period_s=newsmod.PERIOD, alert_tfs=list(ALERT_TFS[src]), now=int(time.time()))
 
 
 def external_check(mid, now):
@@ -1071,7 +990,6 @@ def api_data(p):
         pass
     now = time.time()
     RADAR["choice"] = "yahoo" if p["src"] == "yahoo" else "mt5"      # a rotina de mercado segue a fonte do painel
-    RADAR["tf"] = p["tf"]                                             # periodo principal, para as marcacoes no MT5
     out["roles"] = TF_ROLES
     try:
         today = days[keys[-1]]
@@ -1510,8 +1428,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path == "/api/mt5/install":
                 return self.send_json(api_mt5_install())
-            if url.path == "/api/mt5/draw":
-                return self.send_json(api_mt5_draw(qs))
         except RuntimeError as e:
             return self.send_json({"error": str(e)}, 503)
         except Exception as e:  # noqa: BLE001
@@ -1548,7 +1464,6 @@ def main():
         raise SystemExit("Nao foi possivel abrir a porta %d (%s). Feche o programa que a usa "
                          "ou defina outra porta na variavel de ambiente PORT (ex.: 8766)." % (port, e))
     threading.Thread(target=MODEL.load, daemon=True).start()
-    load_state()
     if MT5_ENABLED:
         MT5.start()  # procura o MetaTrader 5 em segundo plano (so leitura de cotacoes)
     if CONFIG.get("radar_enabled", True) is not False and os.environ.get("GOLD_TFM_RADAR", "1") != "0":

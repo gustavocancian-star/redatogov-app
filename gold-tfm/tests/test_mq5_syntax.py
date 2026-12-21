@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SHIM = os.path.join(HERE, "mql5_shim.h")
 SHIM_NEGOCIACAO = os.path.join(HERE, "mql5_shim_negociacao.h")   # so para o robo de stop e alvo
-FILES = ("OURO_Medias.mq5", "OURO_Marcacoes.mq5", "OURO_Configurar.mq5", "OURO_Remover_Marcacoes.mq5")
+FILES = ("OURO_Medias.mq5", "OURO_Configurar.mq5", "OURO_Remover_Marcacoes.mq5")
 FILES_NEGOCIACAO = ("OURO_StopAlvo.mq5",)
 
 
@@ -120,11 +120,12 @@ def test_robo_de_stop_e_alvo_nao_consegue_abrir_nem_fechar():
 
 
 def test_traducao_preserva_as_linhas():
-    text = source("OURO_Marcacoes.mq5")
-    cpp = to_cpp(text)
+    text = source("OURO_StopAlvo.mq5")
+    cpp = to_cpp(text, SHIM_NEGOCIACAO)
     assert cpp.count("\n") == text.replace("\r\n", "\n").count("\n") + 3            # so o cabecalho a mais
     assert "color_rgb(0,90,230)" in to_cpp(source("OURO_Configurar.mq5"))
-    assert "dynarray<string> &f" in cpp and "dynarray<string>   g_keep;" in cpp and "#property" not in cpp
+    assert "const dynarray<ulong> &lista" in cpp and "dynarray<ulong>     g_feitos;" in cpp and "#property" not in cpp
+    assert "Trade.mqh" not in cpp
 
 
 if __name__ == "__main__":

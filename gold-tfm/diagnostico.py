@@ -218,14 +218,14 @@ def run(feed=None, spot_price=None, now=None, connect=True):
             os.remove(probe)
             ok("Pasta gravável: %s" % os.path.join(files, "GoldTFM"))
         except OSError as e:
-            warn("Não consegui gravar em %s (%s): as marcações no gráfico do MetaTrader 5 não vão funcionar." % (files, e))
-        for name, kind in (("OURO_Configurar", "Scripts"), ("OURO_Medias", "Indicators"), ("OURO_Marcacoes", "Indicators")):
+            warn("Não consegui gravar em %s (%s): o configurador dos gráficos (CONFIGURAR_MT5.bat) não vai funcionar." % (files, e))
+        for name, kind in (("OURO_Configurar", "Scripts"), ("OURO_Medias", "Indicators")):
             base = os.path.join(data_path, "MQL5", kind, "GoldTFM", name)
             state = "compilado" if os.path.exists(base + ".ex5") else ("copiado, falta compilar" if os.path.exists(base + ".mq5")
                                                                        else "ainda não copiado (botão na aba MT5 do painel)")
             (ok if state == "compilado" else warn)("%s: %s" % (name, state))
     else:
-        warn("Pasta de dados do terminal não informada: as marcações no gráfico do MetaTrader 5 ficam indisponíveis.")
+        warn("Pasta de dados do terminal não informada: o configurador dos gráficos (CONFIGURAR_MT5.bat) fica indisponível.")
     return _finish(out, problems)
 
 

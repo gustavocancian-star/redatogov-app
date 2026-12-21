@@ -72,7 +72,6 @@ class FakePC(object):
         self.fake_state = dict(fake_state or {})
         self.events, self.said, self.prompts, self.launches, self.timers = [], [], [], [], []
         self.procs, self.sessions, self.pid = [], {}, 4000
-        self.marks = "arquivo"
         self.feed_hint = None
         if running:
             self.start_session({"profile": "Default"})
@@ -169,10 +168,6 @@ class FakePC(object):
             open(src[:-4] + ".ex5", "w").close()
         return run
 
-    def enable_marks(self):
-        self.events.append(("marks",))
-        return self.marks
-
     # ---- o terminal de mentira
     def start_session(self, session):
         self.pid += 1
@@ -197,7 +192,7 @@ class FakePC(object):
         ini = session["ini"]
         chart_symbol = cfg.ini_value(ini, "StartUp", "Symbol")
         assert cfg.ini_value(ini, "StartUp", "Script") == "GoldTFM\\OURO_Configurar"
-        for kind, name in (("Scripts", "OURO_Configurar"), ("Indicators", "OURO_Medias"), ("Indicators", "OURO_Marcacoes")):
+        for kind, name in (("Scripts", "OURO_Configurar"), ("Indicators", "OURO_Medias")):
             assert os.path.isfile(os.path.join(self.data, "MQL5", kind, "GoldTFM", name + ".ex5")), name
         if not chart_symbol and not os.listdir(os.path.join(self.data, "MQL5", "Profiles", "Charts", session["profile"])):
             return                                         # sem Symbol e perfil vazio: o terminal nao roda o script
@@ -257,8 +252,10 @@ def test_caminho_feliz_monta_os_graficos_no_perfil_novo():
     out = pc.text()
     # ordem: so depois de compilar pergunta; so depois do sim solta a ligacao... e pede para fechar
     kinds = pc.kinds()
-    assert kinds == ["feed_close", "compile", "compile", "compile", "ask", "close", "launch", "close", "launch", "marks"], kinds
-    assert [e[1] for e in pc.events if e[0] == "compile"] == ["OURO_Medias.mq5", "OURO_Marcacoes.mq5", "OURO_Configurar.mq5"]
+    assert kinds == ["feed_close", "compile", "compile", "ask", "close", "launch", "close", "launch"], kinds
+    assert [e[1] for e in pc.events if e[0] == "compile"] == ["OURO_Medias.mq5", "OURO_Configurar.mq5"]
+    # as marcacoes ficam so no painel: o configurador nao as pede ao script nem liga o envio
+    assert "ficam só no painel Gold TFM" in out and not os.path.exists(os.path.join(pc.root, "estado.json"))
     # 1a abertura: com o arquivo de configuracao, numa pasta sem espacos; 2a: normal, ja no perfil novo
     first, second = pc.launches
     ini = os.path.join(pc.progdata, "GoldTFM", cfg.INI)
@@ -274,12 +271,12 @@ def test_caminho_feliz_monta_os_graficos_no_perfil_novo():
     assert len(cfg.chart_files(pc.profile_dir())) == 5
     assert len(cfg.chart_files(os.path.join(pc.data, "MQL5", "Profiles", "Charts", "Default"))) == 2
     for must in ("[1/5]", "[2/5]", "[3/5]", "[4/5]", "[5/5]", "ActivTrades MetaTrader 5", "conta demo", "Ouro na corretora: GOLD (Gold Spot)",
-                 "3 arquivos copiados", "OURO_Configurar.mq5 compilado (0 erros, 0 avisos)", "informado pelo próprio terminal",
+                 "2 arquivos copiados", "OURO_Configurar.mq5 compilado (0 erros, 0 avisos)", "informado pelo próprio terminal",
                  "Gráficos do ouro (GOLD): M5, M1, M15, H1, H4", "Médias de 20, 50 e 200 em 5 de 5 gráficos", "RSI 14 e ATR 14 no M5",
                  "Modelos salvos: OURO-ANALISE e OURO-LIMPO", 'Perfil "OURO - MONITORAMENTO E ANALISE" gravado com 5 gráficos',
                  "Cores: fundo branco, candles azuis nas altas e pretos nas baixas",
                  "Gráficos novos também abrem nesse padrão (modelo padrão do MetaTrader 5 atualizado; o anterior ficou guardado como default-original)",
-                 'continuam no perfil "Default"', "Envio de marcações ligado", "Aperte Alt+R", "FALTA SÓ ISTO"):
+                 'continuam no perfil "Default"', "ficam só no painel Gold TFM", "Aperte Alt+R", "FALTA SÓ ISTO"):
         assert must in out, must
     assert "[X]" not in out and "NÃO" not in out.replace("NÃO faz", "")
     # relatorio salvo na pasta do Gold TFM, com o que o script gravou
@@ -309,7 +306,7 @@ def test_o_pedido_e_o_arquivo_de_configuracao_que_o_terminal_recebe():
                            "Script=GoldTFM\\OURO_Configurar\r\nSymbol=GOLD\r\nPeriod=M2\r\n")
     rows = seen["req"].split("\r\n")
     assert rows[0] == "#GoldTFM-pedido;1" and rows[1].startswith("token;") and len(rows[1]) > 15
-    assert rows[2] == "utc;%d" % seen["clock"] and rows[3:] == ["simbolo;GOLD", "provisorio;GOLD", "fechar;1", "marcacoes;1", ""]
+    assert rows[2] == "utc;%d" % seen["clock"] and rows[3:] == ["simbolo;GOLD", "provisorio;GOLD", "fechar;1", "marcacoes;0", ""]
     assert seen["profile_ready"]                                                    # perfil criado antes de o terminal abrir
 
 
@@ -338,13 +335,13 @@ def test_metatrader_fechado_ou_sem_conta():
 
 
 def test_erro_de_compilacao_para_antes_de_mexer_no_terminal():
-    pc = FakePC(compile_fail="OURO_Marcacoes.mq5")
+    pc = FakePC(compile_fail="OURO_Medias.mq5")
     assert go(pc) == 1
     out = pc.text()
-    assert "OURO_Marcacoes.mq5 NÃO compilou" in out and "error 165" in out and "Parei aqui" in out
+    assert "OURO_Medias.mq5 NÃO compilou" in out and "error 165" in out and "Parei aqui" in out
     assert "ask" not in pc.kinds() and "close" not in pc.kinds() and "launch" not in pc.kinds()
     rep = open(os.path.join(pc.root, cfg.REPORT), encoding="utf-8").read()
-    assert "registro do MetaEditor: OURO_Marcacoes.mq5" in rep and "undeclared identifier" in rep
+    assert "registro do MetaEditor: OURO_Medias.mq5" in rep and "undeclared identifier" in rep
     # sem MetaEditor: explica como compilar a mao
     pc = FakePC(editor=False)
     assert go(pc) == 1 and "Não encontrei o MetaEditor" in pc.text() and "tecle F7" in pc.text()
@@ -356,7 +353,7 @@ def test_script_que_nao_responde_devolve_o_terminal_ao_normal():
     assert go(pc) == 1
     out = pc.text()
     assert "o script não avisou que terminou" in out and "dê dois cliques em OURO_Configurar" in out
-    assert pc.kinds() == ["feed_close", "compile", "compile", "compile", "ask", "close", "launch", "close", "launch"]
+    assert pc.kinds() == ["feed_close", "compile", "compile", "ask", "close", "launch", "close", "launch"]
     assert pc.launches[1] == '"%s"' % pc.exe                                         # reabre do jeito normal, no perfil de antes
     assert not os.path.exists(pc.profile_dir())                                      # o perfil vazio que eu criei some
     assert len(pc.procs) == 1 and "ini" not in list(pc.sessions.values())[0]
@@ -529,14 +526,13 @@ def test_funcoes_de_apoio():
 
 def test_script_e_configurador_falam_a_mesma_lingua():
     """Nomes e formatos que precisam bater entre o .mq5 e o Python (nao ha como compilar o .mq5 aqui)."""
-    marks = open(os.path.join(ROOT, "mt5", "OURO_Marcacoes.mq5"), encoding="ascii").read()
     medias = open(os.path.join(ROOT, "mt5", "OURO_Medias.mq5"), encoding="ascii").read()
     assert '#define REQ_FILE    "GoldTFM\\\\pedido.txt"' in SCRIPT_SRC and cfg.REQUEST == "pedido.txt"
     assert '#define RES_FILE    "GoldTFM\\\\configuracao.txt"' in SCRIPT_SRC and cfg.RESULT == "configuracao.txt"
     assert "#define TEMP_PERIOD PERIOD_M2" in SCRIPT_SRC and cfg.TEMP_PERIOD == "M2"
     assert "script_show_inputs" not in SCRIPT_SRC                                    # sem janela de pergunta: roda sozinho
     assert "input bool   InpMarks  = false;" in SCRIPT_SRC                              # marcacoes so quando pedidas
-    assert "marcacoes;1" in cfg.request_text("t", "GOLD", True, 1) and "marcacoes;0" in cfg.request_text("t", "GOLD", True, 1, marks=False)
+    assert "marcacoes;0" in cfg.request_text("t", "GOLD", True, 1)               # as marcacoes ficam so no painel
     ps = open(os.path.join(ROOT, "mt5", "configurar_graficos.ps1"), encoding="utf-8-sig").read()
     assert "'marcacoes;0'" in ps and "('provisorio;' + $grafico)" in ps                  # o configurador so de graficos
     for key in ("token", "utc", "simbolo", "provisorio", "fechar", "marcacoes"):    # o que o pedido leva, o script le
@@ -549,54 +545,21 @@ def test_script_e_configurador_falam_a_mesma_lingua():
     assert cfg.PROFILE in SCRIPT_SRC and '"OURO-ANALISE"' in SCRIPT_SRC and '"OURO-LIMPO"' in SCRIPT_SRC
     # o script procura os indicadores onde o instalador os coloca, pelos nomes que eles mesmos se dao
     assert cfg.SCRIPT == "GoldTFM\\OURO_Configurar" and mt5bridge.TARGETS["OURO_Configurar.mq5"] == "Scripts"
-    for name, short, src in (("OURO_Medias", "OURO Medias", medias), ("OURO_Marcacoes", "OURO Marcacoes", marks)):
+    for name, short, src in (("OURO_Medias", "OURO Medias", medias),):
         assert mt5bridge.TARGETS[name + ".mq5"] == "Indicators" and '"GoldTFM\\\\%s"' % name in SCRIPT_SRC
         assert 'IndicatorSetString(INDICATOR_SHORTNAME, "%s")' % short in src and '"%s"' % short in SCRIPT_SRC
-    # o indicador le o arquivo que o painel grava, e o painel grava com o fim de linha que o MQL5 documenta
-    assert re.search(r'InpFile\s+= "GoldTFM\\\\marcacoes\.txt"', marks) and mt5bridge.FILE == "marcacoes.txt"
-    data = tempfile.mkdtemp()
-    okw, where = mt5bridge.write(data, mt5bridge.compose({"symbol": "GOLD", "main_tf": "5m", "stance": "AGUARDAR", "headline": "x"}, []))
-    raw = open(where, "rb").read()
-    assert okw and raw.count(b"\r\n") == 3 and raw.replace(b"\r\n", b"").count(b"\n") == 0 and raw.endswith(b"#END;0\r\n")
     # mesma regra de escolha do ouro nos dois lados
     for word in cfg._NOT_USD_GOLD:
         assert '"%s"' % word in SCRIPT_SRC, word
 
 
-def test_ligar_as_marcacoes_do_painel():
-    root = tempfile.mkdtemp()
-    with open(os.path.join(root, "estado.json"), "w", encoding="utf-8") as f:
-        json.dump({"mt5_draw": False, "outra": 7}, f)
-    got = {}
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            got.update(path=self.path, header=self.headers.get("X-Requested-With"))
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"{}")
-
-        def log_message(self, *a):
-            pass
-
-    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    old = os.environ.get("PORT")
-    try:
-        os.environ["PORT"] = str(srv.server_address[1])
-        assert cfg.Windows(root).enable_marks() == "painel"
-        assert got == {"path": "/api/mt5/draw?on=1", "header": "goldtfm"}
-        assert json.load(open(os.path.join(root, "estado.json"), encoding="utf-8")) == {"mt5_draw": True, "outra": 7}
-        srv.shutdown()
-        srv.server_close()
-        os.remove(os.path.join(root, "estado.json"))
-        assert cfg.Windows(root).enable_marks() == "arquivo"                         # painel fechado: fica para quando abrir
-        assert json.load(open(os.path.join(root, "estado.json"), encoding="utf-8")) == {"mt5_draw": True}
-    finally:
-        if old is None:
-            os.environ.pop("PORT", None)
-        else:
-            os.environ["PORT"] = old
+def test_marcacoes_nao_vao_mais_para_o_mt5():
+    """O indicador de marcacoes saiu do programa: nem o configurador nem o botao do painel o instalam ou ligam."""
+    assert set(mt5bridge.TARGETS) == {"OURO_Medias.mq5", "OURO_Configurar.mq5"}
+    assert not os.path.exists(os.path.join(ROOT, "mt5", "OURO_Marcacoes.mq5"))
+    assert not hasattr(cfg.Windows, "enable_marks")
+    text = open(os.path.join(ROOT, "configurar_mt5.py"), encoding="utf-8").read()
+    assert "/api/mt5/draw" not in text and "mt5_draw" not in text
 
 
 def test_fora_do_windows_avisa_e_nao_faz_nada():
