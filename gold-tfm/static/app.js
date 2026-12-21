@@ -15,7 +15,7 @@
     bal: 0, riskPct: 1, contract: 100
   };
   var LAYERS = ['bands', 'past', 'plan', 'liq', 'traps', 'struct', 'zones', 'scen', 'newsl', 'vol', 'ema', 'divs', 'tzsrv'];
-  var TABS = ['scen', 'news', 'alerts', 'model', 'mt5'];
+  var TABS = ['scen', 'news', 'alerts', 'model', 'scalp', 'mt5'];
   var TF_NEXT = { '1m': '5m', '5m': '15m', '15m': '1h', '1h': '4h', '4h': '1d' };
   var TF_SHORT = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '1h': 'H1', '4h': 'H4', '1d': 'D1' };
   var NFILTERS = ['rel', 'alto', 'all'];
@@ -1761,6 +1761,168 @@
     }).catch(function () { /* sem o endereco, o cartao so mostra o passo a passo */ });
   }
 
+  // ------------------------------------------------------------------- scalp de US$ 8
+  var scalp = { busy: false, at: 0, lab: null, labBusy: false };
+
+  function horaLocal(hUtc) { var d = new Date(); d.setUTCHours(hUtc, 0, 0, 0); return d.getHours(); }
+  function porLote(v, contrato) { return num(v) ? v * (contrato || 100) * 0.01 : null; }      // US$ com 0,01 lote
+  function usdS(v) { return num(v) ? (v < 0 ? '−' : v > 0 ? '+' : '') + 'US$ ' + fmtN(Math.abs(v), 2) : '—'; }
+
+  function loadScalp(force) {
+    if (scalp.busy || (!force && Date.now() - scalp.at < 55000)) return;
+    scalp.busy = true;
+    // direto, sem getJson: sem o MT5 a resposta traz o motivo e, mesmo assim, o relatorio do robo
+    fetch('/api/scalp', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      scalp.at = Date.now();
+      renderScalp(d);
+    }).catch(function () {
+      renderScalp({ agora: { ok: false, motivo: 'o servidor local não respondeu (o Gold TFM está aberto?)' }, robo: [] });
+    }).then(function () { scalp.busy = false; });
+  }
+
+  function scalpRow(dl, label, value, sub, cls) {
+    var div = el('div'), dd = el('dd', cls || '', value);
+    div.appendChild(el('dt', '', label));
+    if (sub) dd.appendChild(el('small', '', sub));
+    div.appendChild(dd);
+    dl.appendChild(div);
+  }
+
+  function renderScalp(d) {
+    var ag = (d && d.agora) || {}, rows = clear($('sc-rows')), hours = clear($('sc-hours'));
+    var badge = $('sc-badge'), contrato = d && d.contrato;
+    if (d && d.error && !d.agora) ag = { ok: false, motivo: d.error };
+    if (!ag.ok) {
+      badge.className = 'badge wait'; badge.textContent = 'SEM DADOS';
+      $('sc-head').textContent = ag.motivo || 'Sem os candles da corretora.';
+      $('sc-hours-note').textContent = 'Esta aba só usa os preços do seu MetaTrader 5; nenhuma outra fonte os substitui.';
+      clear($('sc-rand').tBodies[0]);
+    } else {
+      var agoraH = null;
+      ag.por_hora.forEach(function (h) { if (h.hora_utc === ag.hora_utc) agoraH = h; });
+      var med = agoraH && agoraH.mediana;
+      badge.className = 'badge ' + (!num(med) ? 'wait' : med <= 15 ? 'long' : med <= 30 ? '' : 'wait');
+      badge.textContent = !num(med) ? 'PARADO' : med <= 15 ? 'RÁPIDO' : med <= 30 ? 'NORMAL' : 'LENTO';
+      $('sc-head').textContent = num(med) ? 'Nesta hora, o ouro costuma andar US$ 8 em cerca de ' + med + ' min.'
+        : 'Nesta hora o ouro quase não anda US$ 8 (ou o mercado está fechado).';
+      scalpRow(rows, 'Andar US$ 8 nesta hora (mediana)', num(med) ? med + ' min' : 'mais de 4 h',
+               agoraH && num(agoraH.em_60) ? 'em até 1 hora: ' + pct(agoraH.em_60) + ' das vezes' : '');
+      scalpRow(rows, 'Movimento por minuto (últimos 30)', usd(ag.amplitude_30),
+               num(ag.amplitude_tipica) ? 'típico desta hora: ' + usd(ag.amplitude_tipica) : '');
+      scalpRow(rows, 'Spread agora', usd(ag.spread), num(ag.custo_pct) ? fmtN(ag.custo_pct, 1) + '% do alvo de US$ 8, pago em toda operação' : '',
+               num(ag.custo_pct) && ag.custo_pct > 6 ? 'down' : '');
+      var lista = ag.por_hora.map(function (h) { return { h: h, local: horaLocal(h.hora_utc) }; });
+      lista.sort(function (a, b) { return a.local - b.local; });
+      lista.forEach(function (x) {
+        var m = x.h.mediana, cell = el('div', !num(m) ? 'slow' : m <= 15 ? 'fast' : m <= 30 ? 'mid' : 'slow');
+        if (x.h.hora_utc === ag.hora_utc) cell.className += ' now';
+        cell.appendChild(el('b', '', x.local + 'h'));
+        cell.appendChild(el('span', '', num(m) ? m + "'" : '—'));
+        cell.title = 'Das ' + x.local + 'h às ' + ((x.local + 1) % 24) + 'h: ' + (num(m) ? 'mediana de ' + m + ' min' : 'raramente anda US$ 8') +
+          (num(x.h.em_60) ? '; em até 1 hora ' + pct(x.h.em_60) + ' das vezes' : '');
+        hours.appendChild(cell);
+      });
+      $('sc-hours-note').textContent = 'Minutos (mediana) para o preço andar US$ 8 para cima ou para baixo, em cada hora do dia (horário deste aparelho), nos últimos ' +
+        ag.dias + ' dias. Verde: rápido. Laranja: lento ou mercado parado.';
+      var tb = clear($('sc-rand').tBodies[0]);
+      (ag.sorteio || []).forEach(function (r) {
+        var tr = el('tr'), m = porLote(r.media, contrato);
+        tr.appendChild(el('td', '', '8 / ' + fmtN(r.stop, 0)));
+        tr.appendChild(el('td', 'num', pct(r.acerto)));
+        tr.appendChild(el('td', 'num ' + (m < 0 ? 'down' : m > 0 ? 'up' : ''), usdS(m)));
+        tr.appendChild(el('td', 'num', num(r.minutos) ? r.minutos + ' min' : '—'));
+        tb.appendChild(tr);
+      });
+      var algumPositivo = (ag.sorteio || []).some(function (r) { return num(r.media) && r.media > 0; });
+      $('sc-rand-note').textContent = 'Compra ou venda sorteada, em qualquer minuto dos últimos ' + ag.dias + ' dias, com o spread de cada candle (resultado com 0,01 lote). ' +
+        (algumPositivo
+          ? 'Um resultado positivo ao acaso vem do jeito que o preço andou nestes dias, não de vantagem: muda de um mês para outro. Com o tempo, entrar ao acaso perde o custo do spread.'
+          : 'Com stop maior a taxa de acerto sobe, mas o resultado médio continua negativo: é o custo do spread. Uma regra só dá lucro se superar isso.');
+    }
+    renderRobo(d || {});
+    $('sc-updated').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) +
+      (d && d.symbol ? ' · ' + d.symbol + ' (MetaTrader 5)' : '');
+  }
+
+  function renderRobo(d) {
+    var box = clear($('robo-list')), reps = d.robo || [], contrato = d.contrato;
+    $('robo-empty').hidden = reps.length > 0;
+    if (!reps.length && d.pasta_robo) {
+      $('robo-empty').textContent = 'Ainda não há relatório do robô (procurado em ' + d.pasta_robo + '). Quando ele operar no Testador de Estratégia ou numa conta demo, o resultado aparece aqui sozinho.';
+    }
+    reps.forEach(function (r) {
+      var div = el('div', 'robo-rep'), dl = el('dl', 'rows');
+      div.appendChild(el('h3', '', (r.modo === 'testador' ? 'Testador de Estratégia' : 'Conta demo') + ' · ' + r.arquivo));
+      if (!r.n) {
+        div.appendChild(el('p', 'note', 'Nenhuma operação encerrada ainda.'));
+        box.appendChild(div);
+        return;
+      }
+      scalpRow(dl, 'Período', (r.de || '').slice(0, 16) + ' → ' + (r.ate || '').slice(0, 16));
+      scalpRow(dl, 'Operações', String(r.n), r.motivos ? r.motivos.alvo + ' no alvo, ' + r.motivos.stop + ' no stop, ' +
+               r.motivos['a mercado'] + ' a mercado' : '');
+      scalpRow(dl, 'Acerto', pct(r.acerto));
+      scalpRow(dl, 'Resultado médio', usdS(r.media), 'na moeda da conta, com o lote usado', r.media < 0 ? 'down' : r.media > 0 ? 'up' : '');
+      scalpRow(dl, 'Resultado total', usdS(r.total), num(r.fl) ? 'fator de lucro ' + fmtN(r.fl, 2) + ' · t = ' + fmtN(r.t, 1) : 't = ' + fmtN(r.t, 1),
+               r.total < 0 ? 'down' : r.total > 0 ? 'up' : '');
+      div.appendChild(dl);
+      if (r.texto) div.appendChild(el('p', 'note verdict ' + (r.veredito === 'passou' ? 'pos' : r.veredito === 'nao_aprovado' ? 'neg' : ''), r.texto));
+      if (r.modo === 'testador') div.appendChild(el('p', 'note small', 'No testador, confira se a modelagem foi "Todos os ticks baseados em ticks reais". Cada teste novo substitui este relatório.'));
+      box.appendChild(div);
+    });
+  }
+
+  function runLab() {
+    if (scalp.labBusy) return;
+    scalp.labBusy = true;
+    var btn = $('lab-run'), sum = $('lab-sum');
+    btn.disabled = true; btn.textContent = 'Testando…';
+    getJson('/api/scalp/lab').then(function (d) {
+      scalp.lab = d;
+      renderLab(d);
+    }).catch(function (e) {
+      sum.hidden = false; sum.className = 'note verdict neg'; sum.textContent = 'Não deu para rodar: ' + e.message;
+      $('lab-tbl').hidden = true;
+    }).then(function () { scalp.labBusy = false; btn.disabled = false; btn.textContent = 'Rodar o laboratório de novo'; });
+  }
+
+  function renderLab(d) {
+    var sum = $('lab-sum'), tbl = $('lab-tbl'), tb = clear(tbl.tBodies[0]);
+    sum.hidden = false;
+    if (!d.ok) { sum.className = 'note verdict neg'; sum.textContent = d.motivo || 'Sem dados.'; tbl.hidden = true; return; }
+    var per = new Date(d.de * 1000).toLocaleDateString('pt-BR') + ' a ' + new Date(d.ate * 1000).toLocaleDateString('pt-BR');
+    sum.className = 'note verdict ' + (d.candidatas ? 'pos' : 'neg');
+    sum.textContent = (d.candidatas === 1 ? '1 combinação passou nos critérios' :
+                       d.candidatas ? d.candidatas + ' combinações passaram nos critérios' : 'Nenhuma combinação passou nos critérios') +
+      ' de ' + per + ' (' + d.dias + ' dias, ' + d.symbol + '). Entradas sorteadas com stop de US$ 8 dariam ' +
+      usdS(porLote(d.aleatorio && d.aleatorio['8'] && d.aleatorio['8'].media, d.contrato)) + ' por operação.' +
+      (d.candidatas ? ' Candidata não é aprovada: teste na demo antes.' : '');
+    var desc = {};
+    (d.regras || []).forEach(function (r) { desc[r.id] = r.descricao; });
+    d.linhas.forEach(function (x, i) {
+      if (!i || d.linhas[i - 1].regra !== x.regra) {           // uma linha de titulo por regra
+        var g = el('tr', 'grp'), td = el('td', '', x.nome);
+        td.colSpan = 5;
+        if (x.regra === d.padrao_regra) td.appendChild(el('i', '', 'padrão do robô'));
+        if (desc[x.regra]) td.appendChild(el('small', '', desc[x.regra]));
+        g.appendChild(td);
+        tb.appendChild(g);
+      }
+      var tr = el('tr', x.robo ? 'robo' : ''), m = porLote(x.media, d.contrato);
+      tr.appendChild(el('td', '', fmtN(x.stop, 0) + (x.robo ? ' ★' : '')));
+      tr.appendChild(el('td', 'num', String(x.n)));
+      tr.appendChild(el('td', 'num', pct(x.acerto)));
+      tr.appendChild(el('td', 'num ' + (m < 0 ? 'down' : m > 0 ? 'up' : ''), usdS(m)));
+      var v = el('td', 'ver' + (x.veredito === 'candidata' ? ' cand' : ''),
+                 x.veredito === 'candidata' ? 'Candidata' : x.veredito === 'poucos' ? 'Poucos dados' : 'Sem vantagem');
+      if (x.curto) v.appendChild(el('small', '', x.curto));
+      v.title = x.texto;
+      tr.appendChild(v);
+      tb.appendChild(tr);
+    });
+    tbl.hidden = false;
+  }
+
   // ------------------------------------------------------------------- abas
   function selectTab(name) {
     if (TABS.indexOf(name) < 0) name = 'scen';
@@ -1772,6 +1934,7 @@
     TABS.forEach(function (t) { $('pane-' + t).hidden = t !== name; });
     if (name === 'alerts') { state.unread = 0; renderAlertsPanel(); }
     if (name === 'mt5') loadCelular();
+    if (name === 'scalp') loadScalp(true);
   }
 
   // -------------------------------------------------------------------- dados
@@ -2042,6 +2205,7 @@
       postJson('/api/mt5/install').then(function (r) { out.textContent = r.text; })
         .catch(function (e) { out.textContent = 'Não foi possível copiar: ' + e.message; });
     });
+    $('lab-run').addEventListener('click', runLab);
     $('diag-run').addEventListener('click', function () {
       var pre = $('diag-out'), btn = $('diag-run');
       pre.hidden = false; pre.textContent = 'Rodando o diagnóstico (até 30 segundos)…'; btn.disabled = true;
@@ -2053,6 +2217,7 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) loadData(false); });
     setInterval(function () { if (!document.hidden) renderCalendar(); }, 60000);   // contagem regressiva da agenda
     setInterval(pollQuote, 1000);                                                  // rotina de mercado: cotacao a cada tick
+    setInterval(function () { if (!document.hidden && S.tab === 'scalp') loadScalp(false); }, 15000);   // aba Scalp aberta: a cada minuto
     setInterval(loadNews, 30000);                                                  // painel de noticias (o servidor verifica a cada 5 min)
     setInterval(loadAlerts, 5000);                                                 // alertas novos, mesmo com a aba em segundo plano
     setInterval(function () { if (!document.hidden && state.news) renderNewsPanel(); }, 10000);   // contagem da proxima verificacao

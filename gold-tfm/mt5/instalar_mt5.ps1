@@ -3,9 +3,10 @@
 # O que faz:
 #   1. Encontra o MetaTrader 5 (de preferencia o da ActivTrades).
 #   2. Se ele estiver aberto, pede licenca e fecha o programa (as posicoes continuam abertas na corretora).
-#   3. Copia e compila o robo OURO_StopAlvo (stop e alvo automaticos) e o script OURO_Remover_Marcacoes.
+#   3. Copia e compila o robo OURO_StopAlvo (stop e alvo automaticos), o script OURO_Remover_Marcacoes e o robo
+#      de scalp OURO_Scalper8 (so Testador de Estrategia e conta demo; fica instalado, mas desligado).
 #   4. Tira as marcacoes do Gold TFM dos graficos e modelos salvos, com copia de seguranca da pasta Profiles.
-#   5. Abre o MetaTrader 5 com o Algo Trading ligado e o robo num grafico do ouro.
+#   5. Abre o MetaTrader 5 com o Algo Trading ligado e o robo de stop e alvo num grafico do ouro.
 # O que nao faz: nao envia ordens, nao abre nem fecha posicoes, nao pede nem le senha.
 param(
     [string]$Simbolo = 'GOLD',        # nome do ouro na ActivTrades
@@ -103,7 +104,7 @@ try {
 
     # ------------------------------------------------------------------ 1. arquivos e MetaTrader 5
     Titulo '1. Conferindo os arquivos e procurando o MetaTrader 5'
-    $fontes = [ordered]@{ 'OURO_StopAlvo.mq5' = 'Experts'; 'OURO_Remover_Marcacoes.mq5' = 'Scripts' }
+    $fontes = [ordered]@{ 'OURO_StopAlvo.mq5' = 'Experts'; 'OURO_Remover_Marcacoes.mq5' = 'Scripts'; 'OURO_Scalper8.mq5' = 'Experts' }
     foreach ($nome in $fontes.Keys) {
         if (-not (Test-Path -LiteralPath (Join-Path $aqui $nome))) {
             throw "Falta o arquivo $nome ao lado do instalador. Extraia o .zip inteiro (botao direito > Extrair tudo) e rode o INSTALAR_NO_MT5.bat de dentro da pasta extraida."
@@ -146,7 +147,7 @@ try {
     }
 
     # ------------------------------------------------------------------ 3. copiar e compilar
-    Titulo '3. Copiando e compilando o robo e o script'
+    Titulo '3. Copiando e compilando os robos e o script'
     $compilarAMao = @()
     foreach ($nome in $fontes.Keys) {
         $pasta = Join-Path $escolhido.MQL5 $fontes[$nome]
@@ -259,8 +260,15 @@ try {
         Write-Host '  - Toda posicao nova no ouro recebe stop e alvo de US$ 15 no preco, em cerca de 1 segundo.'
         Write-Host '  - Faca o primeiro teste com 0,01 lote. Em Ferramentas > Experts aparece o que o robo fez.'
     }
+    if ($compilarAMao -notcontains 'OURO_Scalper8.mq5') {
+        Write-Host '  - O robo de scalp OURO_Scalper8 foi instalado DESLIGADO: ele so funciona no Testador de Estrategia'
+        Write-Host '    (Ctrl+R) e em conta demo; em conta real ele nao abre nada. Veja o LEIA-ME-MT5.txt.'
+    }
     if ($compilarAMao.Count -gt 0) {
-        Aviso ('Compile a mao: aperte F4 no MetaTrader 5, abra {0} e aperte F7. Depois arraste o robo para o grafico do ouro.' -f ($compilarAMao -join ' e '))
+        Aviso ('Compile a mao: aperte F4 no MetaTrader 5, abra {0} e aperte F7.' -f ($compilarAMao -join ' e '))
+        if ($compilarAMao -contains 'OURO_StopAlvo.mq5') {
+            Write-Host '    Depois arraste o robo OURO_StopAlvo para o grafico do ouro.'
+        }
     }
     Write-Host '  - O CONFIGURAR_MT5.bat do Gold TFM 1.10 ou mais novo nao coloca marcacoes; o das versoes anteriores colocava.'
     Write-Host "  - Se algo der errado, mande o arquivo instalar_mt5.log (nesta pasta)."

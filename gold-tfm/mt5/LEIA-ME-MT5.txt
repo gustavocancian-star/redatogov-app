@@ -5,6 +5,8 @@ O QUE TEM AQUI
   INSTALAR_NO_MT5.bat ......... instala tudo com dois cliques
   OURO_StopAlvo.mq5 ........... robo: coloca stop e alvo automaticos (US$ 15)
   OURO_Remover_Marcacoes.mq5 .. script: tira as marcacoes dos graficos
+  OURO_Scalper8.mq5 ........... robo de scalp de US$ 8: SO Testador de
+                                Estrategia e conta DEMO (veja abaixo)
   instalar_mt5.ps1 ............ o instalador em si (usado pelo .bat)
 
 
@@ -18,7 +20,8 @@ INSTALAR (com dois cliques)
    programa: responda S. As suas posicoes continuam abertas na corretora; so o
    programa fecha por alguns segundos.
 4. Ele faz sozinho:
-   - copia e compila o robo e o script;
+   - copia e compila os robos e o script (o robo de scalp fica instalado,
+     mas desligado: ele nao vai para nenhum grafico);
    - tira as marcacoes do Gold TFM de todos os graficos e modelos (guarda antes
      uma copia de seguranca: pasta MQL5\Profiles-copia-GoldTFM-DATA);
    - abre o MetaTrader 5 com o Algo Trading ligado e o robo num grafico GOLD M5.
@@ -67,12 +70,67 @@ MARCACOES
   pasta MQL5\Profiles-copia-GoldTFM-DATA para MQL5\Profiles.
 
 
+ROBO DE SCALP DE US$ 8 (OURO_Scalper8) - SO PARA TESTE
+------------------------------------------------------
+NAO APROVADO. No estudo do Gold TFM (candles de 1 minuto de servidores MT5,
+de jan/2024 a dez/2026) nenhuma regra de scalp deu lucro depois do spread.
+O relatorio completo esta no arquivo ESTUDO_SCALP_8.md, na pasta do Gold TFM.
+O robo existe para voce TESTAR, nao para ganhar dinheiro.
+
+- So funciona no Testador de Estrategia e em conta DEMO. Em conta real, de
+  torneio ou nao identificada, ele mostra um alerta e nao abre nada. Nao existe
+  parametro que libere conta real.
+- Uma posicao por vez, lote fixo (padrao: o lote minimo), stop e alvo enviados
+  junto com a ordem. Sem martingale, sem grade, sem aumentar o lote depois de
+  perda.
+- Para o dia depois de 10 operacoes ou de 3 operacoes no prejuizo (ajustavel).
+  Nao entra com spread acima de 0,60, nos primeiros 15 minutos da sessao nem
+  nos 30 minutos antes da pausa; fecha a posicao 5 minutos antes da pausa e
+  depois de 60 minutos.
+- Regra padrao: "Rompimento contrariado" com alvo de US$ 8 e stop de US$ 12
+  (as outras 5 regras estao na aba Entradas).
+
+TESTAR NO TESTADOR DE ESTRATEGIA (comece por aqui)
+1. No MetaTrader 5: Exibir > Testador de Estrategia (Ctrl+R).
+2. Expert: OURO_Scalper8. Simbolo: GOLD. Periodo: M1.
+3. Modelagem: "Todos os ticks baseados em ticks reais".
+4. Datas: os ultimos 3 meses, por exemplo. Deposito e alavancagem: os de
+   uma conta demo comum.
+5. Clique em Iniciar. No fim, veja a aba Backtest (resultado) e a aba
+   Grafico.
+6. Cada teste grava o relatorio OURO_Scalper8_testador.csv na pasta comum do
+   MetaTrader 5 (Common\Files). A aba Scalp do painel do Gold TFM mostra esse
+   relatorio sozinha.
+Dica: antes de olhar o resultado, decida o que conta como "bom". Testar
+muitas combinacoes ate uma dar lucro engana: alguma sempre da, por acaso.
+
+TESTAR NA CONTA DEMO (depois do Testador)
+1. Entre numa conta DEMO da ActivTrades (Arquivo > Abrir uma conta).
+2. Arraste o OURO_Scalper8 (Navegador > Experts) para um grafico GOLD M1.
+3. Na aba Comum, marque "Permitir Algo Trading"; ligue o botao Algo Trading.
+4. No canto de cima a esquerda do grafico aparece o que o robo esta fazendo.
+5. A aba Scalp do painel mostra o resultado da demo e so da um veredito com
+   pelo menos 200 operacoes: media positiva e t >= 2. Mesmo que passe, o robo
+   continua travado fora da demo.
+- O OURO_StopAlvo nao mexe nas posicoes do OURO_Scalper8: no padrao, ele so
+  cuida das ordens abertas a mao.
+
+SCALPS DE US$ 8 FEITOS A MAO
+Se voce quer que as suas ordens manuais ja saiam com alvo de US$ 8, use o
+OURO_StopAlvo: dois cliques no nome do robo no grafico > Entradas >
+"Alvo (TP): distancia" = 8. O stop continua no valor que voce escolher
+(padrao 15).
+Lembre: com alvo menor que o stop, acertar mais da metade das vezes ainda
+pode dar prejuizo.
+
+
 SE PREFERIR INSTALAR A MAO
 --------------------------
 1. MetaTrader 5: Arquivo > Abrir pasta de dados > MQL5.
-2. Copie OURO_StopAlvo.mq5 para MQL5\Experts e OURO_Remover_Marcacoes.mq5
-   para MQL5\Scripts.
+2. Copie OURO_StopAlvo.mq5 e OURO_Scalper8.mq5 para MQL5\Experts e
+   OURO_Remover_Marcacoes.mq5 para MQL5\Scripts.
 3. Aperte F4, abra cada arquivo e aperte F7 (Compilar): deve dar "0 errors".
 4. Navegador > botao direito > Atualizar. Arraste o script para um grafico.
-5. Arraste o robo para UM grafico do ouro, marque "Permitir Algo Trading" na
-   aba Comum e ligue o botao Algo Trading.
+5. Arraste o OURO_StopAlvo para UM grafico do ouro, marque "Permitir Algo
+   Trading" na aba Comum e ligue o botao Algo Trading. O OURO_Scalper8 nao vai
+   para grafico de conta real: use-o no Testador ou na conta demo.

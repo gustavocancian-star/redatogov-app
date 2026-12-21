@@ -34,6 +34,12 @@ atalho **Gold TFM**. Se algo não conectar, dê dois cliques em **`DIAGNOSTICO.b
 > custo (os números estão em "O que o histórico mostrou"). Use-o para organizar a leitura do
 > mercado e controlar o risco, não como previsão.
 
+**Novo na 2.0: scalps de US$ 8.** A aba **Scalp** mostra quanto o ouro está andando agora, quanto
+o spread come de cada operação e um laboratório que testa regras de scalp nos candles do seu
+MetaTrader 5. O robô `OURO_Scalper8` executa essas regras, mas **só no Testador de Estratégia e em
+conta demo**. O estudo com quase três anos de candles de 1 minuto **não aprovou nenhuma regra**
+(veja "Scalps de US$ 8" e o `ESTUDO_SCALP_8.md`).
+
 ## Como instalar
 
 ### Windows (recomendado)
@@ -142,15 +148,20 @@ MetaTrader 5 — é a conferência de que os preços batem. O relatório fica em
 
 ### O que o programa nunca faz
 
-- Não envia, altera nem cancela ordens; não abre nem fecha posições; não liga robôs.
-- Não lê saldo, posições nem histórico da conta; não pede nem guarda senha.
+- O painel não envia, altera nem cancela ordens; não abre nem fecha posições; não liga robôs.
+- Não lê saldo, posições nem histórico da conta; não pede nem guarda senha. Da conta, ele só lê o
+  relatório que o robô de scalp grava com as operações dele (arquivo na pasta comum do MT5).
 - Não altera nenhuma configuração financeira da conta.
 - Um teste automático (`tests/test_safety.py`) falha se qualquer função de negociação aparecer
-  no código, em Python ou em MQL5.
-- **Única exceção, pedida por você e opcional:** o robô `OURO_StopAlvo` (pasta `mt5`, fora do
-  painel) coloca stop e alvo nas posições que **você** abre (veja "Stop e alvo automáticos").
-  Ele nunca abre, fecha ou aumenta posições; os testes conferem que ele só consegue alterar stop e
-  alvo.
+  no código, em Python ou em MQL5, fora das duas exceções abaixo.
+- **Duas exceções, pedidas por você, ambas na pasta `mt5`, fora do painel:**
+  - o robô `OURO_StopAlvo` coloca stop e alvo nas posições que **você** abre (veja "Stop e alvo
+    automáticos"). Ele nunca abre, fecha ou aumenta posições; os testes conferem que ele só
+    consegue alterar stop e alvo;
+  - o robô `OURO_Scalper8` abre e fecha as próprias posições **só no Testador de Estratégia e em
+    conta demo** (veja "Scalps de US$ 8"). Em conta real, de torneio ou não identificada, ele não
+    abre nada, e nenhum parâmetro muda isso; os testes conferem a trava. O instalador não o coloca
+    em gráfico nenhum.
 
 Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 
@@ -164,6 +175,8 @@ Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 | `radar_enabled` | `false` desliga as rotinas de mercado e de notícias em segundo plano |
 | `history_enabled` | `false` desliga o histórico das marcações da IA (registro e avaliação) |
 | `hosts_permitidos` | outros nomes de endereço aceitos pelo painel (ex.: `["192.168.0.10"]`); por padrão, só este computador e o Tailscale (`.ts.net`) |
+| `mt5_common_files` | pasta `Common\Files` do MetaTrader 5, onde o robô de scalp grava o relatório, se a detecção automática errar |
+| `scalp_candles_lab` | quantos candles de 1 minuto o laboratório da aba Scalp usa (padrão 100000, cerca de 70 dias; de 3000 a 200000) |
 
 ## Organizar o MetaTrader 5
 
@@ -332,13 +345,83 @@ Padrão: **US$ 15 no preço**.
   ganhar US$ 15 por posição, qualquer que seja o lote); colocar só o stop ou só o alvo.
 
 **Instalar:** na pasta `mt5`, dois cliques em **`INSTALAR_NO_MT5.bat`**. Ele pede licença para fechar
-o MetaTrader 5 (as posições continuam abertas na corretora), copia e compila o robô e o script de
-remoção, limpa as marcações antigas (com cópia de segurança) e reabre o MetaTrader 5 com o
+o MetaTrader 5 (as posições continuam abertas na corretora), copia e compila os robôs (o de scalp
+fica instalado, mas desligado) e o script de remoção, limpa as marcações antigas (com cópia de segurança) e reabre o MetaTrader 5 com o
 **Algo Trading** ligado e o robô num gráfico **GOLD M5**. Confira o nome `OURO_StopAlvo` com um
 chapéu azul no canto de cima, à direita, e faça o primeiro teste com **0,01 lote**. O passo a passo
 manual está em `mt5\LEIA-ME-MT5.txt`. O robô e o instalador foram conferidos com um compilador e
 com o PowerShell num MetaTrader 5 simulado, **não num terminal de verdade**: se o MetaEditor apontar
 algum erro, o instalador mostra a mensagem e o registro fica em `mt5\instalar_mt5.log`.
+
+## Scalps de US$ 8: aba Scalp e robô OURO_Scalper8 (só teste)
+
+**Resultado do estudo: NÃO APROVADO.** O estudo testou 54 variantes de 5 famílias de regras de
+scalp, com alvo de US$ 8, em quase três anos de candles de 1 minuto de servidores MetaTrader 5
+(2024 a 2026), com spread e deslizamento. Todas perderam na fase de escolha. A regra escolhida
+perdeu de novo na validação, em 5 dos 6 critérios. Nenhuma variante foi positiva nas três provas
+(escolha, validação e um segundo servidor). Os números estão em **`ESTUDO_SCALP_8.md`**.
+
+Duas lições do estudo:
+
+- **Taxa de acerto alta não é lucro.** Entradas sorteadas com alvo de 8 e stop de 15 acertaram 63%
+  das vezes em 2026 e ainda perderam dinheiro: o alvo é menor que o stop e o spread é pago sempre.
+- **O spread pesa:** com 0,30 de spread, cada operação começa perdendo cerca de 4% do alvo.
+
+### A aba Scalp
+
+Tudo com os candles do **seu** MetaTrader 5 e o spread de cada candle, nada de fora:
+
+- **Agora:** amplitude dos últimos 30 minutos, spread e quanto ele come do alvo.
+- **Por hora do dia:** os minutos que o ouro leva, na mediana, para andar US$ 8. Em 2026 isso foi de
+  6 a 9 minutos na abertura de Nova York e de 10 a 24 minutos de madrugada.
+- **Entradas ao acaso:** o que comprar ou vender por sorteio teria dado nos últimos 30 dias. É o
+  custo de operar sem vantagem nenhuma.
+- **Laboratório do robô:** as 6 regras do robô, com stops de 5, 8 e 12, nos últimos ~70 dias. Uma
+  regra só vira "candidata" com evidência forte: t ≥ 3, fator de lucro ≥ 1,10, lucro também com
+  spread maior e acima das entradas sorteadas. Candidata não é aprovada: é a próxima a testar na
+  demo.
+- **Relatório do robô:** o resultado do `OURO_Scalper8` no Testador e na demo, lido do arquivo que o
+  próprio robô grava.
+
+### O robô OURO_Scalper8
+
+- **Só funciona no Testador de Estratégia e em conta demo.** Em conta real, de torneio ou não
+  identificada, ele mostra um alerta e não abre nada. Não existe parâmetro que libere conta real.
+- Uma posição por vez, lote fixo (padrão: o lote mínimo), stop e alvo enviados junto com a ordem.
+  Sem martingale, sem grade, sem aumentar o lote depois de perda.
+- Limites por dia: 10 operações e 3 operações no prejuízo (ajustáveis), além de uma perda máxima
+  opcional.
+- Não entra com spread acima de 0,60, nos primeiros 15 minutos da sessão nem nos 30 minutos antes
+  da pausa. Fecha a posição 5 minutos antes da pausa e depois de 60 minutos.
+- Regra padrão: **rompimento contrariado**, com alvo de US$ 8 e stop de US$ 12. Foi a que mais se
+  destacou nos últimos meses, mas não passou no critério (veja o estudo). As outras 5 regras estão
+  na aba **Entradas** do robô.
+- As contas da regra são as mesmas do laboratório do painel: um teste compila a lógica do robô e
+  confere, candle a candle, que ele decide igual ao painel.
+
+**Testar no Testador de Estratégia (comece por aqui).** No MetaTrader 5:
+
+1. **Exibir → Testador de Estratégia** (Ctrl+R).
+2. Expert **OURO_Scalper8**, símbolo **GOLD**, período **M1**, modelagem **Todos os ticks
+   baseados em ticks reais**.
+3. Escolha as datas (por exemplo, os últimos 3 meses) e clique em **Iniciar**.
+
+O relatório vai para a aba Scalp sozinho. Antes de olhar o resultado, decida o que conta como
+"bom": testar combinações até uma dar lucro engana, porque alguma sempre dá, por acaso.
+
+**Testar na conta demo (depois do Testador).**
+
+1. Entre numa conta **demo**.
+2. Arraste o `OURO_Scalper8` (Navegador → Experts) para um gráfico do ouro.
+3. Marque **Permitir Algo Trading** e ligue o botão **Algo Trading**.
+
+A aba Scalp só dá veredito com **pelo menos 200 operações**: resultado médio positivo e t ≥ 2. Mesmo
+que passe, o robô continua travado fora da demo; usar dinheiro real seria outra decisão, sua.
+
+**Scalps de US$ 8 feitos à mão.** Para que as suas ordens manuais já saiam com alvo de US$ 8, use o
+`OURO_StopAlvo` com **Alvo (TP): distância = 8** (dois cliques no nome do robô no gráfico →
+Entradas). O stop fica no valor que você escolher (padrão 15). No padrão, o `OURO_StopAlvo` não mexe
+nas posições do `OURO_Scalper8`: ele só cuida das ordens abertas à mão.
 
 ## O que aparece na tela
 
@@ -396,6 +479,11 @@ notificações do navegador e o som.
 
 **Aba Risco.** O plano do TimesFM, o tamanho da posição pelo risco e o histórico (backtest)
 desse plano.
+
+**Aba Scalp.** Quanto o ouro está andando agora, o spread e quanto ele come do alvo de US$ 8, os
+minutos que o ouro leva para andar US$ 8 em cada hora do dia (no seu horário), o que entradas
+sorteadas dariam, o laboratório das regras do robô e o relatório do robô `OURO_Scalper8` (veja
+"Scalps de US$ 8").
 
 **Aba MT5.** Estado da conexão, terminal, corretora, tipo de conta, símbolo e especificação,
 cotação, spread, relógio do servidor, conferência com a referência externa, o papel de cada
@@ -769,8 +857,11 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 - **O que não foi testado no MetaTrader 5 de verdade:** esta versão foi desenvolvida num
   ambiente sem Windows e sem MetaTrader 5. A leitura do terminal foi testada com um **terminal
   simulado** que imita o pacote oficial (25 testes); a conexão com o seu terminal, os arquivos
-  MQL5, o robô de stop e alvo, os instaladores e o acesso pelo celular (Tailscale) ainda precisam
-  ser conferidos no seu computador — o `DIAGNOSTICO.bat` existe para isso.
+  MQL5, os robôs de stop e alvo e de scalp, os instaladores e o acesso pelo celular (Tailscale)
+  ainda precisam ser conferidos no seu computador — o `DIAGNOSTICO.bat` existe para isso.
+- **Scalps de US$ 8:** o estudo usou candles de outros servidores MT5, não da ActivTrades, e
+  candles de 1 minuto não mostram a ordem dos preços dentro do minuto. Quem decide é o Testador de
+  Estratégia com os ticks reais da sua corretora, seguido da conta demo.
 - **Volume no MetaTrader 5 é volume em ticks** (número de mudanças de preço), não volume
   financeiro: o ouro à vista não tem volume consolidado.
 - **Referência externa (Yahoo):** os candles chegam com cerca de 10 minutos de atraso e os
@@ -801,15 +892,16 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 | `news.py` | monitor de notícias e de macro (fontes, classificação, reação do preço) |
 | `marketcal.py` | calendário de pregão do ouro |
 | `mt5feed.py` | leitura do MetaTrader 5: candles, cotação, ticks e saúde da conexão (somente leitura) |
+| `scalp.py`, `ESTUDO_SCALP_8.md` | aba Scalp: velocidade do ouro, entradas sorteadas, laboratório das regras do robô e leitura do relatório dele; o estudo completo dos scalps de US$ 8 |
 | `mt5bridge.py` | instala os arquivos MQL5 dos gráficos (OURO_Configurar e OURO_Medias) na pasta do MetaTrader 5 |
-| `mt5/` | `OURO_Configurar.mq5` e `OURO_Medias.mq5`; `CONFIGURAR_GRAFICOS.bat` e `configurar_graficos.ps1` (só os gráficos, sem o painel) e o `LEIA-ME.txt` desse pacote; `OURO_StopAlvo.mq5` (stop e alvo automáticos), `OURO_Remover_Marcacoes.mq5`, `INSTALAR_NO_MT5.bat`, `instalar_mt5.ps1` e `LEIA-ME-MT5.txt` |
+| `mt5/` | `OURO_Configurar.mq5` e `OURO_Medias.mq5`; `CONFIGURAR_GRAFICOS.bat` e `configurar_graficos.ps1` (só os gráficos, sem o painel) e o `LEIA-ME.txt` desse pacote; `OURO_StopAlvo.mq5` (stop e alvo automáticos), `OURO_Scalper8.mq5` (scalp de US$ 8, só testador e demo), `OURO_Remover_Marcacoes.mq5`, `INSTALAR_NO_MT5.bat`, `instalar_mt5.ps1` e `LEIA-ME-MT5.txt` |
 | `configurar_mt5.py`, `CONFIGURAR_MT5.bat` | monta os gráficos no MetaTrader 5 com um duplo clique (sem marcações: elas ficam no painel) |
 | `diagnostico.py`, `DIAGNOSTICO.bat` | relatório do ambiente e da conexão com o MetaTrader 5 |
 | `indicators.py` | EMA 20/50/200, RSI 14, ATR 14 e divergências de RSI |
 | `spotfeed.py` | referência externa de preço: validação do MT5 e basis da fonte Yahoo |
 | `config.exemplo.json` | modelo de configuração opcional |
 | `static/` | página, estilos, script e a biblioteca de gráficos |
-| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (instalador dos `.mq5` e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`; o robô de stop e alvo, com `mql5_shim_negociacao.h`, que só tem a alteração de stop e alvo), `test_instalar_mt5.py` (o `INSTALAR_NO_MT5` no PowerShell, num MetaTrader 5 simulado), `test_celular.py` (endereços aceitos, tela inicial e o script do Tailscale), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação; no robô, só stop e alvo) |
+| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (instalador dos `.mq5` e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`; o robô de stop e alvo, com `mql5_shim_negociacao.h`, que só tem a alteração de stop e alvo; o robô de scalp, com `mql5_shim_robo.h`, que só tem comprar e vender a mercado e fechar a própria posição), `test_scalp.py` (simulação das operações, laboratório, relatório do robô e o robô decidindo igual ao painel, candle a candle), `test_instalar_mt5.py` (o `INSTALAR_NO_MT5` no PowerShell, num MetaTrader 5 simulado), `test_celular.py` (endereços aceitos, tela inicial e o script do Tailscale), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação; no robô de stop e alvo, só stop e alvo; no de scalp, a trava de testador e demo) |
 
 Variáveis de ambiente: `PORT` (8765), `HOST` (127.0.0.1), `OPEN_BROWSER` (1), `TFM_CONTEXT` (1024),
 `GOLD_TFM_RADAR` (`0` desliga o monitor de notícias e os alertas).

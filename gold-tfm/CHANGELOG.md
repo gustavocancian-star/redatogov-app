@@ -1,5 +1,62 @@
 # Novidades do Gold TFM
 
+## 2.0.0 — 21/12/2026 — Scalps de US$ 8: estudo, aba Scalp e robô de teste
+
+**Antes de tudo, o resultado:** o estudo dos scalps de US$ 8 **não aprovou nenhuma regra**. Foram
+54 variantes de regras simples, testadas em quase três anos de candles de 1 minuto de servidores
+MetaTrader 5, com spread e deslizamento. Nenhuma deu lucro de forma consistente. O robô desta versão
+serve para **testar** no Testador de Estratégia e na conta demo. Em conta real ele não abre nada.
+
+### Novo
+
+- **Estudo completo** em `ESTUDO_SCALP_8.md`, com plano escrito antes dos testes, duas fases
+  (escolha e validação) e seis critérios de aprovação.
+  - A regra escolhida perdeu na validação: −US$ 0,14 por operação, 350 operações, 5 dos 6 critérios
+    reprovados.
+  - Entradas sorteadas com alvo de 8 e stop de 15 acertaram 63% das vezes em 2026 e ainda assim
+    perderam: **taxa de acerto alta não é lucro**.
+- **Aba Scalp** no painel, sempre com os candles do seu MetaTrader 5 e o spread de cada candle:
+  - quanto o ouro está andando agora e quanto o spread come do alvo de US$ 8;
+  - os minutos que o ouro leva para andar US$ 8 em cada hora do dia, no seu horário;
+  - o que entradas sorteadas teriam dado nos últimos 30 dias (o custo de operar sem vantagem);
+  - **laboratório do robô:** as 6 regras, com stops de 5, 8 e 12, nos últimos ~70 dias. Uma regra
+    só vira "candidata" com evidência forte (t ≥ 3, fator de lucro ≥ 1,10, lucro com spread maior e
+    melhor que o acaso). Candidata não é aprovada: é a próxima a testar na demo;
+  - **relatório do robô:** o resultado no Testador e na demo, lido do arquivo que o próprio robô
+    grava. Na demo, o veredito só sai com pelo menos 200 operações.
+- **Robô `OURO_Scalper8`** (pasta `mt5`), alvo de US$ 8 com 6 regras de entrada (padrão:
+  rompimento contrariado, stop de US$ 12):
+  - **só opera no Testador de Estratégia e em conta demo.** Em conta real, de torneio ou não
+    identificada, mostra um alerta e não abre nada; nenhum parâmetro muda isso. A conta é conferida
+    ao ligar, a cada tick e de novo logo antes de cada ordem;
+  - uma posição por vez, lote fixo (padrão: o lote mínimo), stop e alvo enviados junto com a ordem;
+  - limites por dia (10 operações, 3 no prejuízo, perda máxima opcional), filtro de spread e de
+    horário, saída depois de 60 minutos e antes da pausa diária;
+  - sem martingale, sem grade e sem aumentar o lote depois de perda.
+
+### Mudou
+
+- **O `INSTALAR_NO_MT5.bat` também copia e compila o `OURO_Scalper8`**, mas não o coloca em
+  gráfico nenhum. O único robô que ele liga continua sendo o `OURO_StopAlvo`.
+- O painel passa a ler o spread de cada candle de 1 minuto do MetaTrader 5, usado no laboratório.
+- As abas cabem numa linha só também no celular, agora que são seis.
+
+### Testes
+
+- Novos testes conferem:
+  - que o robô **decide igual ao painel, candle a candle**: a lógica do robô é compilada à parte e
+    comparada com a do laboratório;
+  - a trava de conta: o teste reprova o robô se alguém liberar conta real, criar um parâmetro para
+    isso, tirar a segunda trava, usar ordem pendente, aumentar o lote ou abrir mais de uma posição;
+  - que o robô de scalp nem consegue chamar ordens pendentes, `OrderSend`, mudança de stop de outra
+    posição, leitura de saldo ou internet;
+  - que, num preço sorteado sem tendência, o laboratório não acha vantagem nenhuma (se um erro
+    deixasse a simulação "ver" o candle seguinte, este teste reprovaria).
+- 202 testes automáticos passando, nos Pythons 3.12 e 3.13.
+- **Ainda não conferido num MetaTrader 5 de verdade:** o robô passou pela checagem de sintaxe com
+  um compilador C++ e o instalador pelo PowerShell num MT5 simulado. Se o MetaEditor apontar algum
+  erro, o instalador mostra a mensagem.
+
 ## 1.10.1 — 21/12/2026 — Instalação mais segura
 
 - **O instalador espera você fechar o Gold TFM aberto.** Antes, com a janela preta aberta, a versão

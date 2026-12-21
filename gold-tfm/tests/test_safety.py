@@ -1,7 +1,11 @@
 """Garantia de somente leitura: nenhum arquivo do programa pode conter funcao de negociacao.
 
-Unica excecao, pedida pelo usuario: o robo OURO_StopAlvo.mq5 (MetaTrader 5) coloca stop e alvo nas posicoes
-abertas a mao. Ele so pode MODIFICAR stop e alvo; nunca abre, fecha, compra ou vende (conferido abaixo).
+Duas excecoes, pedidas pelo usuario, ambas no MetaTrader 5 (conferidas abaixo):
+- o robo OURO_StopAlvo.mq5 coloca stop e alvo nas posicoes abertas a mao. Ele so pode MODIFICAR stop e alvo;
+  nunca abre, fecha, compra ou vende;
+- o robo OURO_Scalper8.mq5 (scalp de US$ 8) so opera no Testador de Estrategia e em conta DEMO. Em conta real,
+  de torneio ou nao identificada ele nao abre nada, e nao existe parametro que libere conta real.
+O painel (Python) continua so lendo: nenhuma ordem sai dele.
 
     python tests/test_safety.py
 """
@@ -59,10 +63,11 @@ def test_chamadas_ao_metatrader5_sao_so_de_leitura():
 def test_arquivos_do_metatrader_nao_negociam():
     files = sources(".mq5")
     assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Medias.mq5",
-                                                     "OURO_Remover_Marcacoes.mq5", "OURO_StopAlvo.mq5"]
+                                                     "OURO_Remover_Marcacoes.mq5", "OURO_Scalper8.mq5",
+                                                     "OURO_StopAlvo.mq5"]
     for path in files:
-        if os.path.basename(path) == "OURO_StopAlvo.mq5":
-            continue                                    # conferido em test_robo_de_stop_e_alvo_so_altera_stop_e_alvo
+        if os.path.basename(path) in ("OURO_StopAlvo.mq5", "OURO_Scalper8.mq5"):
+            continue                                    # conferidos nos testes dos robos, logo abaixo
         raw = open(path, "rb").read()
         assert all(b < 128 for b in raw), "%s deve ser ASCII puro" % os.path.basename(path)
         text = raw.decode("ascii")
@@ -117,6 +122,79 @@ def test_robo_de_stop_e_alvo_so_altera_stop_e_alvo():
     assert "NUNCA faz" in text and "Abrir, fechar, aumentar ou inverter posicoes." in text
 
 
+def _codigo(text):
+    code = re.sub(r"//[^\n]*", "", text)
+    code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
+    return re.sub(r"'(?:\\.|[^'\\])*'", "''", code)
+
+
+def _funcao(code, assinatura):
+    """Corpo de uma funcao do .mq5 (da assinatura ate a chave que fecha)."""
+    ini = code.index(assinatura)
+    abre = code.index("{", ini)
+    nivel, i = 0, abre
+    while True:
+        nivel += {"{": 1, "}": -1}.get(code[i], 0)
+        if nivel == 0:
+            return code[abre:i + 1]
+        i += 1
+
+
+def test_robo_de_scalp_so_no_testador_ou_demo():
+    path = os.path.join(ROOT, "mt5", "OURO_Scalper8.mq5")
+    raw = open(path, "rb").read()
+    assert all(b < 128 for b in raw), "OURO_Scalper8.mq5 deve ser ASCII puro"
+    text = raw.decode("ascii").replace("\r\n", "\n")
+    code = _codigo(text)
+    for a, b in ("{}", "()", "[]"):
+        assert code.count(a) == code.count(b), "%s e %s desbalanceados" % (a, b)
+    # a trava: testador ou conta DEMO com login identificado; nada mais libera
+    trava = _funcao(code, "bool ContaPermitida()")
+    assert "if(NoTestador())" in trava and "return login > 0 && modo == ACCOUNT_TRADE_MODE_DEMO;" in trava
+    assert "MQLInfoInteger(MQL_TESTER) != 0 || MQLInfoInteger(MQL_OPTIMIZATION) != 0" in _funcao(code, "bool NoTestador()")
+    assert "ACCOUNT_TRADE_MODE_REAL" not in code and "ACCOUNT_TRADE_MODE_CONTEST" not in code
+    inputs = re.findall(r"^input\s+(\w+)\s+(\w+)", code, re.M)
+    assert len(inputs) == 18
+    for tipo, nome in inputs:
+        assert not re.search(r"real|conta|demo|liberar|permit|senha|login|servidor", nome, re.I), nome
+        assert tipo != "bool" or nome == "FiltroTendencia", nome       # nenhuma chave liga/desliga alem do filtro
+    ini = _funcao(code, "int OnInit()")
+    assert ini.index("if(!ContaPermitida())") < ini.index("return INIT_FAILED;") < ini.index("iMA(")
+    tick = _funcao(code, "void OnTick()")
+    assert tick.lstrip("{ \n").startswith("if(!ContaPermitida())") and "return;" in tick.split("ulong ticket")[0]
+    entrar = _funcao(code, "void Entrar(const int lado)")
+    assert entrar.lstrip("{ \n").startswith("if(!ContaPermitida())")   # segunda trava antes da ordem
+    # da biblioteca de negociacao: comprar, vender, fechar a propria posicao e ler o resultado; mais nada
+    assert set(re.findall(r"g_trade\.(\w+)\(", code)) == {"Buy", "Sell", "PositionClose", "ResultRetcode",
+                                                           "ResultRetcodeDescription", "SetExpertMagicNumber",
+                                                           "SetDeviationInPoints", "SetTypeFillingBySymbol"}
+    assert code.count("g_trade.Buy(") == 1 and code.count("g_trade.Sell(") == 1 and code.count("g_trade.PositionClose(") == 1
+    assert "g_trade.Buy(lote, _Symbol, 0.0, sl, tp," in entrar and "g_trade.Sell(lote, _Symbol, 0.0, sl, tp," in entrar
+    for word in ("OrderSend", "OrderSendAsync", "PositionOpen", "PositionCloseBy", "PositionModify", "OrderOpen",
+                 "OrderDelete", "OrderModify", "BuyLimit", "SellLimit", "BuyStop", "SellStop", "AccountInfoDouble",
+                 "ACCOUNT_BALANCE", "ACCOUNT_EQUITY", "#import", "WebRequest", "ShellExecute", "TerminalClose",
+                 "ChartClose", "ObjectCreate", "OnTimer", "EventSetTimer", "GlobalVariableSet"):
+        assert word not in code, "OURO_Scalper8.mq5 contem %s" % word
+    # risco: lote minimo por padrao, uma posicao por vez, lote fixo (sem martingale, grade ou aumento depois de perda)
+    assert "input double Lote                = 0.0;" in text
+    assert "double lote = Lote > 0 ? Lote : minimo;" in code
+    assert re.findall(r"\blote\s*(?:\*=|\+=|=\s*lote\s*[*+])", code, re.I) == []
+    assert "if(ticket > 0)\n      CuidarDaPosicao(ticket);" in code
+    espera = "if(MinhaPosicao() > 0)\n     {\n      Mostrar();\n      return;\n     }"
+    assert espera in tick and tick.index(espera) < tick.index("Entrar(lado);")   # com posicao aberta, nao entra de novo
+    assert len(re.findall(r"\bEntrar\(", code)) == 2                               # a funcao e uma unica chamada
+    for limite in ("input int    MaxOperacoesDia     = 10;", "input int    MaxPerdasDia        = 3;",
+                   "input double SpreadMaximo        = 0.60;"):
+        assert limite in text, limite
+    # arquivos: so o proprio relatorio, na pasta comum; so apaga o do testador ao comecar um teste novo
+    assert re.findall(r"FileOpen\(([^,]+),", code) == ["g_arquivo"] and "FILE_COMMON | FILE_SHARE_READ" in code
+    assert re.findall(r"FileDelete\(([^)]*)\)", code) == ["g_arquivo, FILE_COMMON"]
+    rel = _funcao(code, "void AbrirRelatorio()")
+    assert rel.index("if(NoTestador())") < rel.index("FileDelete(") < rel.index("else")
+    assert 'g_arquivo = "OURO_Scalper8_testador.csv";' in text
+    assert "SO FUNCIONA NO TESTADOR DE ESTRATEGIA E EM CONTA DEMO" in text and "NAO APROVADO" in text
+
+
 def test_instalador_do_mt5_so_liga_o_robo_de_stop_e_alvo():
     text = open(os.path.join(ROOT, "mt5", "instalar_mt5.ps1"), encoding="utf-8-sig").read()
     # fecha o terminal so com o pedido educado (o mesmo do botao fechar), depois de perguntar
@@ -128,6 +206,8 @@ def test_instalador_do_mt5_so_liga_o_robo_de_stop_e_alvo():
     assert "'[Experts]', 'AllowLiveTrading=1', 'Enabled=1'" in text
     assert "'[StartUp]', 'Expert=OURO_StopAlvo', \"Symbol=$Simbolo\", \"Period=$Periodo\"" in text
     assert len(re.findall(r"Expert=", text)) == 1 and "Script=" not in text
+    # o robo de scalp so e copiado e compilado: nunca vai para um grafico pelo instalador
+    assert "'OURO_Scalper8.mq5' = 'Experts'" in text and "Expert=OURO_Scalper8" not in text
 
 
 def test_configurador_nao_forca_o_terminal_nem_liga_robos():

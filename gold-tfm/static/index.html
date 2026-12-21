@@ -141,6 +141,7 @@
       <button role="tab" data-tab="news" id="tab-news" aria-controls="pane-news">Notícias<span class="count" id="news-count" hidden></span></button>
       <button role="tab" data-tab="alerts" id="tab-alerts" aria-controls="pane-alerts">Alertas<span class="count" id="alerts-count" hidden></span></button>
       <button role="tab" data-tab="model" id="tab-model" aria-controls="pane-model">Risco</button>
+      <button role="tab" data-tab="scalp" id="tab-scalp" aria-controls="pane-scalp">Scalp</button>
       <button role="tab" data-tab="mt5" id="tab-mt5" aria-controls="pane-mt5">MT5</button>
     </div>
 
@@ -286,6 +287,53 @@
         <button class="btn" id="diag-run" type="button">Rodar diagnóstico agora</button>
         <pre class="diag" id="diag-out" hidden></pre>
       </section>
+    </div>
+
+    <div class="pane" id="pane-scalp" role="tabpanel" aria-labelledby="tab-scalp" hidden>
+      <section class="card" id="card-scalp-now">
+        <h2>Scalp de US$ 8 <small>agora, com os candles da corretora</small></h2>
+        <div class="sig-head"><span class="badge" id="sc-badge">—</span><span class="sig-strength" id="sc-head">Carregando…</span></div>
+        <dl class="rows" id="sc-rows"></dl>
+        <div class="hours" id="sc-hours" aria-label="Minutos para o ouro andar US$ 8, por hora"></div>
+        <p class="note small" id="sc-hours-note"></p>
+      </section>
+      <section class="card">
+        <h2>Entradas ao acaso <small>o custo de cada operação</small></h2>
+        <table class="tbl" id="sc-rand"><thead><tr><th>Alvo / stop</th><th class="num">Acerto</th><th class="num">Média</th><th class="num">Duração</th></tr></thead><tbody></tbody></table>
+        <p class="note" id="sc-rand-note">Compra ou venda sorteada, em qualquer minuto dos últimos 30 dias, com o spread de cada candle.</p>
+      </section>
+      <section class="card" id="card-lab">
+        <h2>Laboratório do robô <small>regras testadas nos seus candles</small></h2>
+        <p class="note">Testa as 6 regras do robô OURO_Scalper8, com stops de US$ 5, 8 e 12, nos últimos ~70 dias de candles de 1 minuto do seu MetaTrader 5, com o spread de cada candle. Leva alguns segundos.</p>
+        <div class="alert-ctl"><button class="btn primary" id="lab-run" type="button">Rodar o laboratório</button></div>
+        <p class="note verdict" id="lab-sum" hidden></p>
+        <div class="tbl-wrap"><table class="tbl" id="lab-tbl" hidden><thead><tr><th>Stop US$</th><th class="num">Oper.</th><th class="num">Acerto</th><th class="num">Média</th><th>Veredito</th></tr></thead><tbody></tbody></table></div>
+        <details class="mini">
+          <summary>Como o laboratório julga</summary>
+          <ul class="plain">
+            <li>Resultado em US$ por operação com 0,01 lote, já descontado o spread do candle e US$ 0,05 de deslizamento nas saídas por stop e a mercado.</li>
+            <li><b>Candidata</b> só com evidência forte: média positiva com t ≥ 3, fator de lucro ≥ 1,10, ainda positiva com spread US$ 0,20 maior e acima do que entradas sorteadas dariam. Como são 18 combinações, com uma exigência menor uma delas passaria por sorte cerca de 1 vez em 3.</li>
+            <li>Candidata não é aprovada: é a próxima a testar na conta demo, com operações novas.</li>
+            <li>No estudo completo (2024 a 2026, ESTUDO_SCALP_8.md) nenhuma regra deu lucro de forma consistente depois do spread.</li>
+          </ul>
+        </details>
+      </section>
+      <section class="card" id="card-robo">
+        <h2>Robô OURO_Scalper8 <small>testador e conta demo</small></h2>
+        <div id="robo-list"></div>
+        <p class="note" id="robo-empty">Ainda não há relatório do robô. Quando ele operar no Testador de Estratégia ou numa conta demo, o resultado aparece aqui sozinho.</p>
+        <details class="mini">
+          <summary>Como testar o robô (passo a passo)</summary>
+          <ol class="plain">
+            <li>Dê dois cliques em <b>INSTALAR_NO_MT5.bat</b> (pasta <b>mt5</b> do Gold TFM): ele copia e compila o robô.</li>
+            <li><b>Testador:</b> no MetaTrader 5, menu <b>Exibir → Testador de Estratégia</b> (Ctrl+R). Escolha <b>OURO_Scalper8</b>, o símbolo do ouro, período M1 e a modelagem <b>Todos os ticks baseados em ticks reais</b>. Clique em <b>Iniciar</b>.</li>
+            <li><b>Demo:</b> entre numa conta <b>demo</b>, abra um gráfico do ouro, arraste o <b>OURO_Scalper8</b> para ele e ligue o botão <b>Algo Trading</b>.</li>
+            <li>Na conta real o robô não opera: ele avisa e não abre nada. Não há opção para mudar isso.</li>
+            <li>Critério da demo: pelo menos 200 operações, com resultado médio positivo e t ≥ 2. Antes disso, não tire conclusão.</li>
+          </ol>
+        </details>
+      </section>
+      <p class="note small" id="sc-updated"></p>
     </div>
 
     <div class="pane" id="pane-model" role="tabpanel" aria-labelledby="tab-model" hidden>

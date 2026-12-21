@@ -1,5 +1,6 @@
-"""Testes do instalador do MetaTrader 5 (mt5/instalar_mt5.ps1): copia e compila o robo de stop e alvo e o script
-de remocao, tira as marcacoes antigas dos graficos e modelos salvos (com copia) e abre o MT5 com o robo.
+"""Testes do instalador do MetaTrader 5 (mt5/instalar_mt5.ps1): copia e compila o robo de stop e alvo, o script
+de remocao e o robo de scalp (que fica desligado), tira as marcacoes antigas dos graficos e modelos salvos (com
+copia) e abre o MT5 so com o robo de stop e alvo.
 
 Roda o script de verdade no PowerShell (pwsh), numa pasta que imita a do Windows: terminal e MetaEditor de mentira
 (guardam os argumentos recebidos) e graficos salvos no formato do MetaTrader 5 (UTF-16 com BOM). Sem pwsh, pulado.
@@ -16,7 +17,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PWSH = shutil.which("pwsh") or next((p for p in ("/opt/pwsh-tool/pwsh",) if os.path.exists(p)), None)
-FONTES = ("instalar_mt5.ps1", "OURO_StopAlvo.mq5", "OURO_Remover_Marcacoes.mq5")
+FONTES = ("instalar_mt5.ps1", "OURO_StopAlvo.mq5", "OURO_Remover_Marcacoes.mq5", "OURO_Scalper8.mq5")
 
 EDITOR = """#!/bin/sh
 for a in "$@"; do case "$a" in /compile:*) src="${a#/compile:}";; esac; done
@@ -116,11 +117,13 @@ def test_instala_limpa_as_marcacoes_e_abre_o_mt5_com_o_robo():
     r = rodar(base, pacote)
     assert r.returncode == 0, r.stdout + r.stderr
     # robo e script copiados e compilados no lugar certo
-    for pasta, nome in (("Experts", "OURO_StopAlvo"), ("Scripts", "OURO_Remover_Marcacoes")):
+    for pasta, nome in (("Experts", "OURO_StopAlvo"), ("Scripts", "OURO_Remover_Marcacoes"), ("Experts", "OURO_Scalper8")):
         for ext in (".mq5", ".ex5"):
             assert os.path.exists(os.path.join(dados, "MQL5", pasta, nome + ext)), nome + ext
     args = open(os.path.join(inst, "editor-args.txt")).read().split("\n")
-    assert any(a.startswith("/compile:") and a.endswith("OURO_StopAlvo.mq5") for a in args) and "/log" in args
+    for nome in ("OURO_StopAlvo.mq5", "OURO_Remover_Marcacoes.mq5", "OURO_Scalper8.mq5"):
+        assert any(a.startswith("/compile:") and a.endswith(nome) for a in args), nome
+    assert "/log" in args
     assert ("/inc:" + os.path.join(dados, "MQL5")) in args
     # marcacoes fora dos graficos e do modelo; medias e o desenho do usuario ficam; UTF-16 com BOM preservado
     for arq in (os.path.join(dados, "MQL5", "Profiles", "Charts", "Default", "chart01.chr"),
@@ -133,8 +136,9 @@ def test_instala_limpa_as_marcacoes_e_abre_o_mt5_com_o_robo():
     assert copia and "OURO_Marcacoes" in ler16(copia[0])                    # a copia de seguranca tem o original
     # o MT5 abre com o Algo Trading ligado e SO o robo de stop e alvo num grafico GOLD M5
     ini = ler16(os.path.join(dados, "GoldTFM-inicio.ini")).split("\r\n")
-    assert ini[:7] == ["[Experts]", "AllowLiveTrading=1", "Enabled=1", "[StartUp]", "Expert=OURO_StopAlvo", "Symbol=GOLD",
-                       "Period=M5"]
+    assert ini == ["[Experts]", "AllowLiveTrading=1", "Enabled=1", "[StartUp]", "Expert=OURO_StopAlvo", "Symbol=GOLD",
+                   "Period=M5", ""]
+    assert "OURO_Scalper8 foi instalado DESLIGADO" in r.stdout                # o robo de scalp nao vai para grafico nenhum
     assert open(os.path.join(inst, "terminal-args.txt")).read().strip() == "/config:" + os.path.join(dados, "GoldTFM-inicio.ini")
     assert "Marcacoes retiradas: 2 indicador(es) e 2 desenho(s)" in r.stdout
     # de novo: nada a limpar e o robo ja esta num grafico -> nao abre um segundo
@@ -151,6 +155,8 @@ def test_falhas_explicadas():
     base, inst, dados, pacote = ambiente(editor=False)                     # sem MetaEditor: compilar a mao, sem robo no grafico
     r = rodar(base, pacote, "-NaoAbrirMT5")
     assert r.returncode == 0 and "nao consegui compilar sozinho" in r.stdout and "Compile a mao" in r.stdout
+    assert "OURO_StopAlvo.mq5 e OURO_Remover_Marcacoes.mq5 e OURO_Scalper8.mq5" in r.stdout
+    assert "Depois arraste o robo OURO_StopAlvo para o grafico do ouro." in r.stdout
     assert "Expert=" not in ler16(os.path.join(dados, "GoldTFM-inicio.ini"))
     os.remove(os.path.join(pacote, "OURO_StopAlvo.mq5"))                   # zip nao extraido
     r = rodar(base, pacote)

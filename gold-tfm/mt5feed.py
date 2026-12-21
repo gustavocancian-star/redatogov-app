@@ -391,8 +391,10 @@ class Mt5Feed:
 
     # --------------------------------------------------------------- dados
 
-    def rates(self, tf, count=None):
-        """Barras [t, o, h, l, c]. Intraday: t em UTC real. Diario: meia-noite UTC do dia do servidor."""
+    def rates(self, tf, count=None, spread=False):
+        """Barras [t, o, h, l, c, volume]. Intraday: t em UTC real. Diario: meia-noite UTC do dia do servidor.
+
+        spread=True acrescenta o spread do candle em US$ (o campo `spread` do MT5, em pontos, vezes o ponto)."""
         if tf not in TF_NAMES:
             raise ValueError("timeframe sem suporte no MT5: %s" % tf)
         with self.lock:
@@ -413,12 +415,16 @@ class Mt5Feed:
                 raise Mt5Error("o MetaTrader 5 não devolveu candles de %s: %s" % (self.symbol, why))
             self._sample_tick()
             off = self.offset_s or 0
+            point = self.spec.get("point") or 0.0
         out = []
         for x in r:
             t = int(x["time"])
             t = t - t % 86400 if tf == "1d" else t - off
-            out.append([t, float(x["open"]), float(x["high"]), float(x["low"]), float(x["close"]),
-                        float(x["tick_volume"])])   # volume de ticks: o MT5 nao traz volume financeiro em CFD
+            row = [t, float(x["open"]), float(x["high"]), float(x["low"]), float(x["close"]),
+                   float(x["tick_volume"])]   # volume de ticks: o MT5 nao traz volume financeiro em CFD
+            if spread:
+                row.append(round(float(x["spread"]) * point, 6) if point else None)
+            out.append(row)
         return merge_weekend(out) if tf == "1d" else out
 
     def _digits(self):

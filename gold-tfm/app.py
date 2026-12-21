@@ -37,6 +37,7 @@ import historico
 import indicators
 import mt5bridge
 import news as newsmod
+import scalp
 import scenario
 import structure
 from marketcal import ET, day_start, market_open, trading_day
@@ -1342,6 +1343,70 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; cha
         ".png": "image/png", ".webmanifest": "application/manifest+json; charset=utf-8"}
 
 
+# ------------------------------------------------------------------ scalp de US$ 8 (so MT5, so leitura)
+
+SCALP_CANDLES_AGORA = 45000          # ~30 dias de M1
+
+
+def pasta_relatorios_robo():
+    """Common\\Files do MetaTrader 5, onde o robo OURO_Scalper8 grava o relatorio (o painel so le o arquivo)."""
+    if CONFIG.get("mt5_common_files"):
+        return CONFIG["mt5_common_files"]
+    base = MT5.terminal.get("commondata_path") if MT5.connected and MT5.terminal else None
+    if base:
+        return os.path.join(base, "Files")
+    appdata = os.environ.get("APPDATA")
+    return os.path.join(appdata, "MetaQuotes", "Terminal", "Common", "Files") if appdata else None
+
+
+def _m1_com_spread(count):
+    rows = MT5.rates("1m", count=count, spread=True)
+    return rows, [r[6] for r in rows]
+
+
+def api_scalp():
+    """Velocidade do ouro agora, spread e o que entradas sorteadas dariam, com os candles da corretora."""
+    pasta = pasta_relatorios_robo()
+    base = {"robo": scalp.relatorios_do_robo(pasta), "pasta_robo": pasta, "padrao": scalp.ROBO,
+            "regras": [{"id": i, "nome": n, "descricao": d} for i, n, d in scalp.REGRAS]}
+    try:
+        resolve_source("mt5")                   # sem o MT5 nao ha conta nenhuma: nada substitui a corretora
+        q = MT5.quote()
+    except RuntimeError as e:                   # o relatorio do robo continua visivel
+        return dict(base, symbol=None, agora={"ok": False, "motivo": str(e)})
+
+    def calc():
+        rows, sp = _m1_com_spread(SCALP_CANDLES_AGORA)
+        return scalp.agora(rows, sp, spread_atual=q.get("spread"))
+
+    ag = cached(("scalp_agora", MT5.symbol, int(time.time() // 60)), 120, calc)
+    if q.get("spread"):
+        ag = dict(ag, spread=q["spread"], custo_pct=round(100.0 * q["spread"] / scalp.ALVO, 1))
+    return dict(base, symbol=MT5.symbol, agora=ag, contrato=MT5.spec.get("contract_size") or 100.0)
+
+
+def candles_do_laboratorio():
+    """Quantos candles M1 o laboratorio usa (config "scalp_candles_lab"; padrao 100 mil, cerca de 70 dias)."""
+    try:
+        n = int(CONFIG.get("scalp_candles_lab") or scalp.CANDLES_LAB)
+    except (TypeError, ValueError):
+        n = scalp.CANDLES_LAB
+    return max(scalp.AQUECIMENTO + 2000, min(n, 200000))
+
+
+def api_scalp_lab():
+    """As regras do robo nos ultimos ~70 dias de M1 da corretora (demora alguns segundos; guardado por 15 min)."""
+    resolve_source("mt5")
+    count = candles_do_laboratorio()
+
+    def calc():
+        rows, sp = _m1_com_spread(count)
+        return scalp.laboratorio(rows, sp)
+
+    out = cached(("scalp_lab", MT5.symbol, count, int(time.time() // 900)), 900, calc)
+    return dict(out, symbol=MT5.symbol, contrato=MT5.spec.get("contract_size") or 100.0)
+
+
 def endereco_celular():
     """Endereco do painel no celular, gravado pelo CELULAR_LIGAR.bat (None se o acesso nao foi ligado)."""
     try:
@@ -1424,6 +1489,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(api_quote(params(qs)))
             if url.path == "/api/diagnostic":
                 return self.send_json(api_diagnostic())
+            if url.path == "/api/scalp":
+                return self.send_json(api_scalp())
+            if url.path == "/api/scalp/lab":
+                return self.send_json(api_scalp_lab())
             if url.path == "/api/news":
                 return self.send_json(api_news(qs))
             if url.path == "/api/alerts":
