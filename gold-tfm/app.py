@@ -1333,7 +1333,41 @@ def api_calendar():
 
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
-        ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8"}
+        ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
+        ".png": "image/png", ".webmanifest": "application/manifest+json; charset=utf-8"}
+
+
+def endereco_celular():
+    """Endereco do painel no celular, gravado pelo CELULAR_LIGAR.bat (None se o acesso nao foi ligado)."""
+    try:
+        with open(os.path.join(ROOT, "endereco_celular.txt"), encoding="ascii") as f:
+            url = f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return url if url.startswith("https://") and url.endswith(".ts.net") and " " not in url else None
+
+
+def host_permitido(host_header):
+    """O painel so responde a pedidos enderecados a este computador ou ao endereco do Tailscale (*.ts.net).
+
+    Protege contra "DNS rebinding": um site malicioso aberto neste computador nao consegue ler o painel
+    fazendo o proprio nome apontar para 127.0.0.1, porque o navegador continua mandando o nome do site no
+    cabecalho Host. O acesso pelo celular passa pelo Tailscale ("tailscale serve"), que chega aqui com o nome
+    do computador na rede do Tailscale (algo como meu-pc.tail1234.ts.net). Outros nomes: "hosts_permitidos"
+    no config.json.
+    """
+    if not host_header:
+        return True                                   # sem cabecalho Host (HTTP/1.0): nao e um navegador
+    host = host_header.strip().lower()
+    if host.startswith("["):                          # [::1]:8765
+        host = host[1:host.index("]")] if "]" in host else host[1:]
+    elif host.count(":") == 1:                        # 127.0.0.1:8765
+        host = host.split(":")[0]
+    host = host.rstrip(".")
+    if host in ("127.0.0.1", "localhost", "::1") or host.endswith(".ts.net"):
+        return True
+    extra = CONFIG.get("hosts_permitidos") or []
+    return isinstance(extra, list) and host in [str(h).strip().lower().rstrip(".") for h in extra]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1360,7 +1394,18 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(obj, ensure_ascii=False, allow_nan=False, default=float).encode()
         self.reply(code, "application/json; charset=utf-8", body)
 
+    def recusar_host(self):
+        """-> True (e responde 403) se o pedido veio enderecado a um nome que o painel nao aceita."""
+        if host_permitido(self.headers.get("Host")):
+            return False
+        self.reply(403, "text/plain; charset=utf-8",
+                   "Endereço não permitido. Abra o Gold TFM pelo endereço deste computador (127.0.0.1) ou pelo "
+                   "endereço do Tailscale (.ts.net). Outros nomes: hosts_permitidos no config.json.".encode("utf-8"))
+        return True
+
     def do_GET(self):  # noqa: N802
+        if self.recusar_host():
+            return
         url = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(url.query)
         try:
@@ -1398,7 +1443,8 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             if url.path == "/api/status":
                 return self.send_json({"ready": MODEL.ready.is_set(), "error": MODEL.error, "model": MODEL_ID,
-                                       "mt5": MT5.state(), "health": mt5_health(), "radar": radar_state()})
+                                       "mt5": MT5.state(), "health": mt5_health(), "radar": radar_state(),
+                                       "celular": endereco_celular()})
         except SourceDown as e:    # a corretora nao esta disponivel: o painel explica e suspende a analise
             return self.send_json(dict(e.extra, error=str(e), radar=radar_state()), 503)
         except RuntimeError as e:  # erros esperados (dados insuficientes, modelo carregando)
@@ -1411,16 +1457,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "%s: %s" % (e.__class__.__name__, e)}, 500)
         rel = {"/": "index.html", "": "index.html", "/historico": "historico.html",
                "/historico/": "historico.html"}.get(url.path) or url.path.lstrip("/")
+        if os.path.splitext(rel)[1] == ".webmanifest" or rel.endswith(".png"):
+            cache = "max-age=86400"                    # icones e manifesto do "adicionar a tela inicial"
+        else:
+            cache = "no-cache"
         path = os.path.normpath(os.path.join(STATIC, rel))
         if not path.startswith(STATIC + os.sep) or not os.path.isfile(path):
             return self.reply(404, "text/plain; charset=utf-8", b"nao encontrado")
         with open(path, "rb") as f:
             body = f.read()
-        self.reply(200, MIME.get(os.path.splitext(path)[1], "application/octet-stream"), body, cache="no-cache")
+        self.reply(200, MIME.get(os.path.splitext(path)[1], "application/octet-stream"), body, cache=cache)
 
 
     def do_POST(self):  # noqa: N802
         """Acoes pedidas pelo usuario na aba MT5. So aceita chamadas da propria pagina."""
+        if self.recusar_host():
+            return
         url = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(url.query)
         if self.headers.get("X-Requested-With") != "goldtfm":

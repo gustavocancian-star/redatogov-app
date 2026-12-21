@@ -1751,6 +1751,16 @@
     }).catch(function () { /* o proximo ciclo tenta de novo */ });
   }
 
+  // ------------------------------------------------------------------- celular (Tailscale)
+  function loadCelular() {
+    // direto, sem getJson: o status traz o erro do modelo (quando houver), e o endereco nao depende dele
+    fetch('/api/status', { cache: 'no-store' }).then(function (res) { return res.json(); }).then(function (r) {
+      var url = r && r.celular;
+      $('cel-on').hidden = !url;
+      if (url) { $('cel-url').textContent = url; $('cel-url').href = url; }
+    }).catch(function () { /* sem o endereco, o cartao so mostra o passo a passo */ });
+  }
+
   // ------------------------------------------------------------------- abas
   function selectTab(name) {
     if (TABS.indexOf(name) < 0) name = 'scen';
@@ -1761,6 +1771,7 @@
     });
     TABS.forEach(function (t) { $('pane-' + t).hidden = t !== name; });
     if (name === 'alerts') { state.unread = 0; renderAlertsPanel(); }
+    if (name === 'mt5') loadCelular();
   }
 
   // -------------------------------------------------------------------- dados
@@ -2015,6 +2026,15 @@
     // tela de "MetaTrader 5 nao conectado"
     $('off-yahoo').addEventListener('click', function () { S.src = 'yahoo'; hideOffline(); changed(true); });
     $('off-mt5tab').addEventListener('click', function () { selectTab('mt5'); });
+    $('cel-copy').addEventListener('click', function () {
+      var url = $('cel-url').textContent, btn = $('cel-copy');
+      var ok = function () { btn.textContent = 'Copiado'; setTimeout(function () { btn.textContent = 'Copiar'; }, 2000); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(ok).catch(function () { window.prompt('Copie o endereço:', url); });
+      } else {
+        window.prompt('Copie o endereço:', url);
+      }
+    });
     // aba MT5: copiar arquivos e diagnostico (as marcacoes ficam so no painel)
     $('mt5-install').addEventListener('click', function () {
       var out = $('mt5-install-out');

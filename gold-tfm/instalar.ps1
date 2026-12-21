@@ -176,6 +176,12 @@ try {
         $cfg.Description = 'Monta os gráficos do ouro no MetaTrader 5 (não negocia)'
         $cfg.Save()
         Ok "Atalho 'Configurar MetaTrader 5 (Gold TFM)' criado em $desk"
+        $cel = $ws.CreateShortcut((Join-Path $desk 'Gold TFM no celular.lnk'))
+        $cel.TargetPath = (Join-Path $Dest 'CELULAR_LIGAR.bat')
+        $cel.WorkingDirectory = $Dest
+        $cel.Description = 'Abre o painel no celular pelo Tailscale (só os seus aparelhos acessam)'
+        $cel.Save()
+        Ok "Atalho 'Gold TFM no celular' criado em $desk"
     } catch {
         Warn "Não consegui criar o atalho ($($_.Exception.Message)). Para abrir, use $run"
     }
