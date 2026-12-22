@@ -4,6 +4,8 @@
 """
 import os
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 
 import numpy as np
@@ -249,6 +251,71 @@ def test_periodos_de_1_e_5_minutos():
     assert len(h4) == 12 and all(b - a >= 14400 for a, b in zip(h4, h4[1:]))
     assert app.cluster_key(t0, "5m") == app.cluster_key(t0, "15m") != app.cluster_key(t0, "1h")
     assert set(app.BT_MT5_COUNT) == set(app.TIMEFRAMES) == set(app.BT_RANGES)
+
+
+def test_agenda_fora_do_ar_nao_atrasa_as_analises():
+    """Uma busca por hora (dois minutos depois de uma falha) e uma rotina por vez; as outras usam o que ja havia."""
+    chamadas, solta, dentro = [], threading.Event(), threading.Event()
+    boa = [{"country": "USD", "impact": "High", "title": "CPI", "date": "2026-12-23T08:30:00-05:00"},
+           {"country": "USD", "impact": "Low", "title": "pouco impacto", "date": "2026-12-23T08:30:00-05:00"},
+           {"country": "EUR", "impact": "High", "title": "outro pais", "date": "2026-12-23T08:30:00-05:00"},
+           {"country": "USD", "impact": "High", "title": "sem data"}]
+
+    def responde(url, timeout):
+        chamadas.append(url)
+        if resposta is None:
+            raise OSError("sem rede")
+        if resposta == "lenta":
+            dentro.set()
+            solta.wait(10)
+            return boa
+        return resposta
+
+    def envelhece(seg):
+        """Finge que a ultima busca foi ha mais `seg` segundos."""
+        with app._cache_lock:
+            t, v = app._cache[("calendar",)]
+            app._cache[("calendar",)] = (t - seg, v)
+
+    antes, guardado = app.http_json, app._cache.pop(("calendar",), None)
+    app.http_json = responde
+    try:
+        resposta = boa
+        assert [e["title"] for e in app.calendar_events()] == ["CPI"] and app.api_calendar()["error"] is None
+        assert len(chamadas) == 1
+        envelhece(3500)
+        app.calendar_events()
+        assert len(chamadas) == 1                                           # ainda dentro da hora
+        # agenda fora do ar: guarda os eventos conhecidos, informa o erro e so tenta de novo depois de dois minutos
+        resposta = None
+        envelhece(200)
+        assert [e["title"] for e in app.calendar_events()] == ["CPI"] and app.api_calendar()["error"] == "OSError"
+        for _ in range(20):
+            app.calendar_events()
+        assert len(chamadas) == 2, chamadas
+        envelhece(100)
+        app.calendar_events()
+        assert len(chamadas) == 2
+        # site lento: uma rotina espera a resposta, as outras seguem na hora com o que ja havia
+        resposta = "lenta"
+        envelhece(30)
+        busca = threading.Thread(target=app.calendar_events)
+        busca.start()
+        assert dentro.wait(5)
+        t0 = time.time()
+        for _ in range(20):
+            assert [e["title"] for e in app.calendar_events()] == ["CPI"]
+        assert time.time() - t0 < 1.0 and len(chamadas) == 3
+        solta.set()
+        busca.join(5)
+        assert not busca.is_alive() and app.api_calendar()["error"] is None and len(chamadas) == 3
+    finally:
+        solta.set()
+        app.http_json = antes
+        with app._cache_lock:
+            app._cache.pop(("calendar",), None)
+            if guardado:
+                app._cache[("calendar",)] = guardado
 
 
 def test_parametros_invalidos_caem_no_padrao():
