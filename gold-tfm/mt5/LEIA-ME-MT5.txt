@@ -77,8 +77,9 @@ de jan/2024 a dez/2026) nenhuma regra de scalp deu lucro depois do spread.
 O relatorio completo esta no arquivo ESTUDO_SCALP_8.md, na pasta do Gold TFM.
 O robo existe para voce TESTAR, nao para ganhar dinheiro.
 
-- So funciona no Testador de Estrategia e em conta DEMO. Em conta real, de
-  torneio ou nao identificada, ele mostra um alerta e nao abre nada. Nao existe
+- So funciona no Testador de Estrategia e em conta DEMO. Em conta real ou de
+  torneio, ele mostra um alerta e nao abre nada. Enquanto o MetaTrader 5 ainda
+  nao identificou a conta, ele espera, tambem sem abrir nada. Nao existe
   parametro que libere conta real.
 - Uma posicao por vez, lote fixo (padrao: o lote minimo), stop e alvo enviados
   junto com a ordem. Sem martingale, sem grade, sem aumentar o lote depois de
@@ -105,13 +106,27 @@ Dica: antes de olhar o resultado, decida o que conta como "bom". Testar
 muitas combinacoes ate uma dar lucro engana: alguma sempre da, por acaso.
 
 TESTAR NA CONTA DEMO (depois do Testador)
-1. Entre numa conta DEMO da ActivTrades (Arquivo > Abrir uma conta).
+1. Entre numa conta DEMO do MetaTrader 5 da ActivTrades (Arquivo > Abrir uma
+   conta). A conta ActivTrader, do aplicativo, e outro sistema: nao aceita
+   robos.
 2. Arraste o OURO_Scalper8 (Navegador > Experts) para um grafico GOLD M1.
 3. Na aba Comum, marque "Permitir Algo Trading"; ligue o botao Algo Trading.
 4. No canto de cima a esquerda do grafico aparece o que o robo esta fazendo.
-5. A aba Scalp do painel mostra o resultado da demo e so da um veredito com
-   pelo menos 200 operacoes: media positiva e t >= 2. Mesmo que passe, o robo
-   continua travado fora da demo.
+   "Aguardando o MetaTrader 5 conectar" e normal logo depois de abrir.
+5. Deixe o computador ligado, com o MetaTrader 5 aberto: o robo so trabalha
+   assim.
+6. A aba Scalp do painel mostra o resultado da demo e so da um veredito com
+   pelo menos 200 operacoes: media positiva e t >= 2. A regra padrao faz
+   cerca de 50 por mes: sao uns 4 meses. Entram tambem as operacoes que a
+   corretora encerrou com o computador desligado e as que voce fechou a mao.
+   Mesmo que passe, o robo continua travado fora da demo.
+7. A conta demo da ActivTrades vence em 30 dias. Quando vencer, abra outra,
+   entre nela e confira se o botao Algo Trading continua ligado. O painel
+   soma as contas demo, desde que os ajustes do robo sejam os mesmos. Mudar
+   um ajuste comeca outra contagem.
+- Voce opera a mao, na conta real, neste mesmo MetaTrader 5? Ele fica
+  conectado a uma conta por vez. Para a demo, instale um segundo MetaTrader 5
+  em outra pasta e copie o robo para ele (veja SE PREFERIR INSTALAR A MAO).
 - O OURO_StopAlvo nao mexe nas posicoes do OURO_Scalper8: no padrao, ele so
   cuida das ordens abertas a mao.
 

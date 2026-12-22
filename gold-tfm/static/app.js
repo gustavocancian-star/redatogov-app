@@ -1845,29 +1845,33 @@
   }
 
   function renderRobo(d) {
-    var box = clear($('robo-list')), reps = d.robo || [], contrato = d.contrato;
+    var box = clear($('robo-list')), reps = d.robo || [];
+    var demos = reps.filter(function (r) { return r.modo === 'demo'; }).length;
     $('robo-empty').hidden = reps.length > 0;
     if (!reps.length && d.pasta_robo) {
       $('robo-empty').textContent = 'Ainda não há relatório do robô (procurado em ' + d.pasta_robo + '). Quando ele operar no Testador de Estratégia ou numa conta demo, o resultado aparece aqui sozinho.';
     }
+    if (demos > 1) {
+      box.appendChild(el('p', 'note', 'Há ' + demos + ' testes na demo, um para cada combinação de ajustes. Quanto mais combinações você testar, maior a chance de uma delas passar só por sorte.'));
+    }
     reps.forEach(function (r) {
-      var div = el('div', 'robo-rep'), dl = el('dl', 'rows');
-      div.appendChild(el('h3', '', (r.modo === 'testador' ? 'Testador de Estratégia' : 'Conta demo') + ' · ' + r.arquivo));
-      if (!r.n) {
-        div.appendChild(el('p', 'note', 'Nenhuma operação encerrada ainda.'));
-        box.appendChild(div);
-        return;
-      }
+      var div = el('div', 'robo-rep'), dl = el('dl', 'rows'), testador = r.modo === 'testador';
+      var aMao = r.motivos ? r.motivos['a mao'] : 0;
+      div.appendChild(el('h3', '', (testador ? 'Testador de Estratégia' : 'Conta demo') + ' · ' + r.regra));
+      if (num(r.alvo) && num(r.stop)) scalpRow(dl, 'Alvo e stop', usd(r.alvo) + ' e ' + usd(r.stop));
+      if (r.contas > 1) scalpRow(dl, 'Contas demo somadas', String(r.contas), 'todas com os mesmos ajustes');
       scalpRow(dl, 'Período', (r.de || '').slice(0, 16) + ' → ' + (r.ate || '').slice(0, 16));
       scalpRow(dl, 'Operações', String(r.n), r.motivos ? r.motivos.alvo + ' no alvo, ' + r.motivos.stop + ' no stop, ' +
-               r.motivos['a mercado'] + ' a mercado' : '');
+               r.motivos['a mercado'] + ' a mercado' + (aMao ? ', ' + aMao + (aMao === 1 ? ' fechada' : ' fechadas') + ' à mão' : '') : '');
       scalpRow(dl, 'Acerto', pct(r.acerto));
       scalpRow(dl, 'Resultado médio', usdS(r.media), 'na moeda da conta, com o lote usado', r.media < 0 ? 'down' : r.media > 0 ? 'up' : '');
       scalpRow(dl, 'Resultado total', usdS(r.total), num(r.fl) ? 'fator de lucro ' + fmtN(r.fl, 2) + ' · t = ' + fmtN(r.t, 1) : 't = ' + fmtN(r.t, 1),
                r.total < 0 ? 'down' : r.total > 0 ? 'up' : '');
       div.appendChild(dl);
       if (r.texto) div.appendChild(el('p', 'note verdict ' + (r.veredito === 'passou' ? 'pos' : r.veredito === 'nao_aprovado' ? 'neg' : ''), r.texto));
-      if (r.modo === 'testador') div.appendChild(el('p', 'note small', 'No testador, confira se a modelagem foi "Todos os ticks baseados em ticks reais". Cada teste novo substitui este relatório.'));
+      if (aMao) div.appendChild(el('p', 'note small', 'O que você fecha à mão entra no resultado, mas não é decisão do robô. Para julgar a regra, deixe-o trabalhar sozinho.'));
+      if (demos > 1 && !testador && r.ajustes) div.appendChild(el('p', 'note small', 'Ajustes: ' + r.ajustes));
+      if (testador) div.appendChild(el('p', 'note small', 'No testador, confira se a modelagem foi "Todos os ticks baseados em ticks reais". Cada teste novo substitui este relatório.'));
       box.appendChild(div);
     });
   }

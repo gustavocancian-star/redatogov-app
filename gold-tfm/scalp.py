@@ -376,6 +376,8 @@ def ler_relatorio(path):
     linhas = []
     with open(path, encoding="cp1252", errors="replace", newline="") as f:
         for row in csv.DictReader(f, delimiter=";"):
+            # arquivo comecado pelo robo da 2.0.0: o cabecalho nao tem estas colunas, as linhas novas tem
+            row.update(zip(("alvo", "stop", "ajustes"), row.pop(None, None) or ()))
             res = _num(row.get("resultado"))
             ent, sai = _num(row.get("preco_entrada")), _num(row.get("preco_saida"))
             if res is None:
@@ -385,7 +387,10 @@ def ler_relatorio(path):
                            "regra": (row.get("regra") or "").strip(), "lado": lado, "resultado": res,
                            "pontos": None if ent is None or sai is None or not ent else
                            (sai - ent if lado == "compra" else ent - sai),
-                           "motivo": (row.get("motivo") or "").strip(), "minutos": _num(row.get("minutos"))})
+                           "motivo": (row.get("motivo") or "").strip(), "minutos": _num(row.get("minutos")),
+                           "conta": (row.get("conta") or "").strip(), "posicao": (row.get("posicao") or "").strip(),
+                           "alvo": _num(row.get("alvo")),
+                           "stop": _num(row.get("stop")), "ajustes": (row.get("ajustes") or "").strip()})
     return linhas
 
 
@@ -402,7 +407,7 @@ def avaliar_robo(linhas, modo):
            "t": round(t, 2), "fl": round(ganhos / perdas, 2) if perdas > 0 else None,
            "de": linhas[0]["saida"], "ate": linhas[-1]["saida"],
            "regras": sorted({x["regra"] for x in linhas if x["regra"]}),
-           "motivos": {k: sum(1 for x in linhas if x["motivo"] == k) for k in ("alvo", "stop", "a mercado")}}
+           "motivos": {k: sum(1 for x in linhas if x["motivo"] == k) for k in ("alvo", "stop", "a mercado", "a mao")}}
     if modo == "demo":
         if n < DEMO_N_MIN:
             out["veredito"], out["texto"] = "poucos", "Ainda poucas operações: %d de %d." % (n, DEMO_N_MIN)
@@ -415,19 +420,36 @@ def avaliar_robo(linhas, modo):
 
 
 def relatorios_do_robo(pasta):
-    """Procura os relatorios do robo (testador e demo) na pasta Common\\Files do MetaTrader 5."""
+    """Procura os relatorios do robo (testador e demo) na pasta Common\\Files do MetaTrader 5.
+
+    A conta demo vence (na ActivTrades, em 30 dias) e em um mes nao da as operacoes do veredito. Por isso as contas
+    demo entram somadas, mas so as operacoes feitas com os mesmos ajustes: outra regra ou outro stop e outro teste."""
     if not pasta or not os.path.isdir(pasta):
         return []
-    out = []
+    grupos, vistas = {}, set()
     for path in sorted(glob.glob(os.path.join(pasta, "OURO_Scalper8_*.csv"))):
         nome = os.path.basename(path)
         modo = "testador" if "_testador" in nome else "demo"
         try:
-            linhas = ler_relatorio(path)
+            linhas, atualizado = ler_relatorio(path), int(os.path.getmtime(path))
         except OSError:
             continue
+        for x in linhas:
+            chave = (path, x["conta"], x["posicao"], x["saida"])
+            if chave in vistas:                                      # robo em dois graficos: a mesma operacao duas vezes
+                continue
+            vistas.add(chave)
+            g = grupos.setdefault((modo, x["regra"], x["alvo"], x["stop"], x["ajustes"]), {"linhas": [], "atualizado": 0})
+            g["linhas"].append(x)
+            g["atualizado"] = max(g["atualizado"], atualizado)
+    out = []
+    for (modo, regra, alvo, stop, ajustes), g in grupos.items():
+        linhas = sorted(g["linhas"], key=lambda x: x["saida"])       # AAAA.MM.DD HH:MM:SS: a ordem do texto e a do tempo
         aval = avaliar_robo(linhas, modo)
-        aval.update({"arquivo": nome, "modo": modo, "atualizado": int(os.path.getmtime(path)),
+        aval.update({"modo": modo, "regra": regra, "alvo": alvo, "stop": stop, "ajustes": ajustes,
+                     "contas": len({x["conta"] for x in linhas}), "atualizado": g["atualizado"],
                      "ultimas": linhas[-8:][::-1]})
         out.append(aval)
+    out.sort(key=lambda r: r["ate"], reverse=True)                   # primeiro o teste que esta em andamento
+    out.sort(key=lambda r: r["modo"] == "testador")                  # e a demo antes do testador
     return out

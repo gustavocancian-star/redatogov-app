@@ -1,5 +1,57 @@
 # Novidades do Gold TFM
 
+## 2.0.1 — 22/12/2026 — Correções nos robôs e no relatório da demo
+
+**Atualize também os robôs:** rode de novo o `INSTALAR_NO_MT5.bat` da pasta `mt5`. As correções
+abaixo só valem depois disso.
+
+### Corrigido
+
+- **O veredito da demo era impossível de alcançar (erro da 2.0.0).** O painel julgava cada conta demo
+  em separado, mas a demo da ActivTrades vence em 30 dias e a regra padrão faz cerca de 50 operações
+  por mês. As 200 operações nunca chegariam. Agora o painel soma as contas demo que usaram os mesmos
+  ajustes: regra, alvo, stop, lote e limites.
+- **O relatório da demo perdia operações (erro da 2.0.0).** Ficavam de fora as que a corretora encerrava
+  com o MetaTrader fechado, as que você fechava à mão e as encerradas com o arquivo aberto no Excel.
+  Agora o relatório sai do histórico da conta demo e se completa sozinho.
+- **`OURO_Scalper8` podia sair do gráfico ao abrir o MetaTrader (erro da 2.0.0).** O MetaTrader inicia
+  os robôs antes de conectar, e o robô recusava a conta ainda sem identificação. Agora ele espera no
+  gráfico, sem abrir nada, e continua sozinho quando a conta conecta.
+- **Trava de conta do `OURO_Scalper8` mais rígida.** Um tipo de conta ainda não carregado vale zero, e
+  zero também quer dizer "demo". Num MetaTrader simulado, com uma conta real nesse estado, o robô da
+  2.0.0 chegou a enviar ordens. Não sabemos se isso acontece no MetaTrader de verdade. Agora ele só
+  aceita a conta conectada, com número, moeda e tipo demo.
+- **`OURO_StopAlvo` podia mexer em posição antiga depois de reiniciar o MetaTrader.** No MetaTrader
+  simulado, quando o programa abria sem conectar na hora, as posições existentes pareciam novas, e o
+  robô colocava de volta o stop ou o alvo que você tinha tirado. Agora ele compara o horário de
+  abertura de cada posição com a última vez em que esteve ligado.
+- **`OURO_StopAlvo` podia deixar posição sem stop** em dois casos: aberta com o Algo Trading
+  desligado, quando ele era ligado pelas propriedades do robô; e aberta pelo celular em outra conta,
+  quando você entrava nela no computador. Agora as duas recebem stop e alvo.
+
+### Mudou
+
+- O relatório do `OURO_Scalper8` grava também o alvo, o stop e os outros ajustes. A aba Scalp mostra
+  esses dados e avisa quando há mais de um teste na demo: quanto mais combinações, maior a chance de
+  uma passar por sorte. Mostra também quantas operações foram fechadas à mão.
+- **Estudo:** nova seção sobre tamanho da conta e spread. Com spread de 0,30 a regra padrão empata;
+  com 0,40 ela perde. Também ficou escrito que falta novembro de 2026 em dois dos três servidores.
+- As instruções da demo explicam o vencimento em 30 dias, o tempo do teste (uns 4 meses) e o que fazer
+  se você também opera à mão no mesmo computador.
+
+### Testes
+
+- **Os robôs agora são executados nos testes**, num MetaTrader 5 simulado, com conta, conexão,
+  posições, histórico e arquivos. Os testes conferem:
+  - que as operações do `OURO_Scalper8` são iguais às da simulação do painel, uma a uma, nas 6 regras;
+  - que nenhuma ordem sai fora do Testador ou de uma demo identificada, com a conta caindo, trocando e
+    voltando em qualquer candle;
+  - que o relatório da demo não perde nem repete operação;
+  - os limites do dia, o relatório lido pelo painel e os reinícios dos dois robôs.
+- Os robôs da 2.0.0 não passam em 8 desses 11 testes.
+- 214 testes automáticos passando, nos Pythons 3.12 e 3.13.
+- **Ainda não conferido num MetaTrader 5 de verdade.**
+
 ## 2.0.0 — 21/12/2026 — Scalps de US$ 8: estudo, aba Scalp e robô de teste
 
 **Antes de tudo, o resultado:** o estudo dos scalps de US$ 8 **não aprovou nenhuma regra**. Foram

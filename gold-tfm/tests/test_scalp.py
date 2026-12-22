@@ -373,10 +373,11 @@ def test_relatorio_do_robo():
         assert [r["modo"] for r in reps] == ["demo", "testador"]
         d = reps[0]
         assert d["n"] == 3 and d["total"] == -2.92 and d["acerto"] == round(2 / 3, 3)
-        assert d["motivos"] == {"alvo": 1, "stop": 1, "a mercado": 1} and d["veredito"] == "poucos"
+        assert d["motivos"] == {"alvo": 1, "stop": 1, "a mercado": 1, "a mao": 0} and d["veredito"] == "poucos"
         assert d["ultimas"][0]["motivo"] == "a mercado" and abs(d["ultimas"][2]["pontos"] - 8.0) < 1e-9
         assert abs(d["ultimas"][1]["pontos"] - (3785.10 - 3797.12)) < 1e-9
         assert "veredito" not in reps[1]                       # o testador nao recebe veredito de demo
+        assert d["contas"] == 1 and d["regra"] == "rompimento contrariado" and d["alvo"] is None    # robo da 2.0.0
         # 260 operacoes: com lucro consistente passa; sem lucro, nao (acertar 55% com alvo 8 e stop 12 ainda perde)
         linhas = [{"resultado": 8.0 if i % 20 < 11 else -12.0, "saida": "", "regra": "x", "motivo": "alvo"} for i in range(260)]
         aval = scalp.avaliar_robo(linhas, "demo")
@@ -384,6 +385,44 @@ def test_relatorio_do_robo():
         linhas = [{"resultado": 8.0 if i % 5 else -12.0, "saida": "", "regra": "x", "motivo": "alvo"} for i in range(250)]
         assert scalp.avaliar_robo(linhas, "demo")["veredito"] == "passou"
         assert scalp.relatorios_do_robo(os.path.join(pasta, "nao_existe")) == []
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def test_relatorio_soma_as_contas_demo_com_os_mesmos_ajustes():
+    """A demo da ActivTrades vence em 30 dias e a regra padrao faz ~50 operacoes por mes: uma conta so nunca chega
+    as 200 do veredito."""
+    novo = CSV.split("\r\n")[0] + ";alvo;stop;ajustes\r\n"
+
+    def linhas(conta, dia, n, stop="12.00", ajustes="lote 0.01 moeda USD", ganha=5):
+        return "".join("2026.%02d.%02d %02d:%02d:00;%s;demo;rompimento contrariado;%d;compra;0.01;4000.00;4008.00;%s;%s;9;8.00;%s;%s\r\n" % (
+            1 + dia // 28, 1 + dia % 28, i // 60, i % 60, conta, i, "8.00" if i % ganha else "-12.05",
+            "alvo" if i % ganha else "stop", stop, ajustes) for i in range(n))
+
+    pasta = tempfile.mkdtemp()
+    try:
+        def grava(nome, texto):
+            with open(os.path.join(pasta, "OURO_Scalper8_%s.csv" % nome), "w", encoding="cp1252", newline="") as f:
+                f.write(texto)
+        for i in range(4):                                     # quatro contas de um mes, da mais nova para a mais velha
+            grava("demo_%d" % (900 - i), novo + linhas(str(900 - i), 28 * i, 55))
+        d, = scalp.relatorios_do_robo(pasta)
+        assert d["n"] == 220 and d["contas"] == 4 and d["veredito"] == "passou"      # 80% no alvo: so para o teste
+        assert d["de"][:10] == "2026.01.01" and d["ate"][:10] == "2026.04.01"        # em ordem de tempo, nao de arquivo
+        # o robo em dois graficos grava a mesma operacao duas vezes: conta uma
+        grava("demo_900", novo + linhas("900", 0, 55) * 2)
+        assert [r["n"] for r in scalp.relatorios_do_robo(pasta)] == [220]
+        # outro stop, outro lote ou outra moeda e outro teste, mesmo na mesma conta
+        grava("demo_901", novo + linhas("901", 120, 30, stop="5.00") + linhas("901", 121, 20, ajustes="lote 0.05 moeda USD"))
+        reps = scalp.relatorios_do_robo(pasta)
+        assert [(r["n"], r["stop"], r["contas"]) for r in reps] == [(20, 12.0, 1), (30, 5.0, 1), (220, 12.0, 4)]
+        assert [r["veredito"] for r in reps] == ["poucos", "poucos", "passou"]       # o mais recente primeiro
+        # arquivo comecado na 2.0.0 (cabecalho antigo) e continuado pelo robo novo: as linhas novas valem inteiras
+        for f in os.listdir(pasta):
+            os.remove(os.path.join(pasta, f))
+        grava("demo_123", CSV + linhas("123", 11 * 28 + 20, 40))      # 21/12, depois das linhas da 2.0.0
+        reps = scalp.relatorios_do_robo(pasta)
+        assert [(r["n"], r["alvo"], r["stop"]) for r in reps] == [(40, 8.0, 12.0), (3, None, None)]
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
 

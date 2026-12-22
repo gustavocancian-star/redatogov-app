@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                              OURO_Scalper8.mq5   |
-//|                                                    Gold TFM 2.0  |
+//|                                                    Gold TFM 2.0.1|
 //|                                                                  |
 //| Robo de SCALP no ouro com alvo de US$ 8 (de preco).              |
 //|                                                                  |
@@ -19,7 +19,7 @@
 //| lote depois de perda.                                            |
 //+------------------------------------------------------------------+
 #property copyright "Gold TFM"
-#property version   "2.00"
+#property version   "2.01"
 #property description "Scalp de US$ 8 no ouro. SO Testador de Estrategia e conta DEMO. NAO APROVADO: serve para testar."
 
 #include <Trade\Trade.mqh>
@@ -116,7 +116,7 @@ CTrade   g_trade;
 int      g_hEma200 = INVALID_HANDLE, g_hEmaRecuo = INVALID_HANDLE, g_hBandas = INVALID_HANDLE, g_hAtr = INVALID_HANDLE;
 datetime g_ultimoCandle = 0;
 bool     g_avisouConta = false;
-string   g_arquivo = "";
+int      g_negocios = -1;            // negocios no historico da conta quando o relatorio ficou completo
 string   g_situacao = "";
 
 struct Dia
@@ -131,15 +131,23 @@ bool NoTestador()
    return MQLInfoInteger(MQL_TESTER) != 0 || MQLInfoInteger(MQL_OPTIMIZATION) != 0;
   }
 
+// Ao abrir o MetaTrader 5 ou trocar de conta, os dados da conta podem levar alguns segundos para
+// chegar. Ate la o numero vem 0 e o tipo pode vir zerado, que e o mesmo valor de "demo". Por isso
+// so conta como identificada a conta conectada, com numero e moeda.
+bool ContaIdentificada()
+  {
+   return AccountInfoInteger(ACCOUNT_LOGIN) > 0 && TerminalInfoInteger(TERMINAL_CONNECTED) != 0 &&
+          AccountInfoString(ACCOUNT_CURRENCY) != "";
+  }
+
 // So Testador de Estrategia ou conta DEMO identificada com certeza. Real, torneio ou conta
 // nao identificada: nao opera.
 bool ContaPermitida()
   {
    if(NoTestador())
       return true;
-   long login = AccountInfoInteger(ACCOUNT_LOGIN);
-   long modo  = AccountInfoInteger(ACCOUNT_TRADE_MODE);
-   return login > 0 && modo == ACCOUNT_TRADE_MODE_DEMO;
+   long modo = AccountInfoInteger(ACCOUNT_TRADE_MODE);
+   return ContaIdentificada() && modo == ACCOUNT_TRADE_MODE_DEMO;
   }
 
 string NomeRegra()
@@ -161,7 +169,8 @@ bool SimboloDeOuro()
    string nome = _Symbol;
    StringToUpper(nome);
    bool ouro = StringFind(nome, "XAU") >= 0 || StringFind(nome, "GOLD") >= 0;
-   return ouro && SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT) == "USD";
+   string moeda = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT);
+   return ouro && (moeda == "USD" || moeda == "");   // vazia: ainda carregando; PodeEntrar() confere de novo
   }
 
 double LoteValido()
@@ -187,34 +196,155 @@ double NormalizarPreco(const double preco)
    return NormalizeDouble(MathRound(preco / passo) * passo, _Digits);
   }
 
-void Registrar(const string linha)
+// Um arquivo por conta demo, com o numero da conta no momento de gravar.
+string NomeDoRelatorio()
   {
-   if(MQLInfoInteger(MQL_OPTIMIZATION) != 0 || g_arquivo == "")
-      return;
-   int h = FileOpen(g_arquivo, FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
+   if(NoTestador())
+      return "OURO_Scalper8_testador.csv";
+   return "OURO_Scalper8_demo_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + ".csv";
+  }
+
+// Tudo o que muda a decisao ou o resultado, alem da regra, do alvo e do stop: a conta demo vence e o
+// painel soma as contas, mas so as operacoes feitas com os mesmos ajustes.
+string Ajustes()
+  {
+   return "lote " + DoubleToString(LoteValido(), 2) + " tempo " + IntegerToString(TempoMaximoMin) +
+          " candles " + IntegerToString(CandlesRompimento) + " tendencia " + IntegerToString(FiltroTendencia ? 1 : 0) +
+          " recuo " + IntegerToString(PeriodoEmaRecuo) + " bollinger " + DoubleToString(DesviosBollinger, 2) +
+          " explosivo " + DoubleToString(MultiploExplosivo, 2) + " dia " + IntegerToString(MaxOperacoesDia) + "/" +
+          IntegerToString(MaxPerdasDia) + "/" + DoubleToString(PerdaMaximaDia, 2) + " spread " +
+          DoubleToString(SpreadMaximo, 2) + " horario " + IntegerToString(MinutosAposAbertura) + "/" +
+          IntegerToString(MinutosAntesDoFim) + "/" + IntegerToString(FecharAntesDoFimMin) + " moeda " +
+          AccountInfoString(ACCOUNT_CURRENCY);
+  }
+
+bool Registrar(const string linha)
+  {
+   if(MQLInfoInteger(MQL_OPTIMIZATION) != 0)
+      return true;
+   string arquivo = NomeDoRelatorio();
+   int h = FileOpen(arquivo, FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
    if(h == INVALID_HANDLE)
      {
-      Print("OURO_Scalper8: nao consegui gravar o relatorio ", g_arquivo, " (erro ", GetLastError(), ")");
-      return;
+      Print("OURO_Scalper8: nao consegui gravar o relatorio ", arquivo, " (erro ", GetLastError(), ")");
+      return false;
      }
    if(FileSize(h) == 0)
-      FileWriteString(h, "saida;conta;modo;regra;posicao;lado;volume;preco_entrada;preco_saida;resultado;motivo;minutos\r\n");
+      FileWriteString(h, "saida;conta;modo;regra;posicao;lado;volume;preco_entrada;preco_saida;resultado;motivo;minutos;" +
+                      "alvo;stop;ajustes\r\n");
    FileSeek(h, 0, SEEK_END);
    FileWriteString(h, linha + "\r\n");
    FileClose(h);
+   return true;
+  }
+
+// As linhas que ja estao no relatorio. false: o arquivo existe, mas agora nao deu para ler.
+bool LerRelatorio(string &linhas[])
+  {
+   ArrayResize(linhas, 0);
+   string arquivo = NomeDoRelatorio();
+   if(!FileIsExist(arquivo, FILE_COMMON))
+      return true;
+   int h = FileOpen(arquivo, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE)
+      return false;
+   while(!FileIsEnding(h))
+     {
+      int n = ArraySize(linhas);
+      ArrayResize(linhas, n + 1, 256);
+      linhas[n] = FileReadString(h);
+     }
+   FileClose(h);
+   return true;
+  }
+
+// Uma linha no relatorio para cada saida da posicao que ainda nao esta nele. false: nao deu para gravar tudo.
+bool GravarPosicao(const long posicao, const string &gravadas[])
+  {
+   if(!HistorySelectByPosition(posicao))
+      return false;
+   bool completo = true;
+   double precoEntrada = 0, custoEntrada = 0;
+   datetime entrada = 0;
+   int total = HistoryDealsTotal();
+   for(int i = 0; i < total; i++)
+     {
+      ulong deal = HistoryDealGetTicket(i);
+      if(deal == 0)
+         continue;
+      datetime hora = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
+      if(HistoryDealGetInteger(deal, DEAL_ENTRY) == DEAL_ENTRY_IN)
+        {
+         precoEntrada = HistoryDealGetDouble(deal, DEAL_PRICE);
+         custoEntrada += HistoryDealGetDouble(deal, DEAL_COMMISSION);
+         entrada = hora;
+         continue;
+        }
+      double resultado = HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) +
+                         HistoryDealGetDouble(deal, DEAL_COMMISSION) + custoEntrada;
+      custoEntrada = 0;
+      string quando = TimeToString(hora, TIME_DATE | TIME_SECONDS);
+      string numero = ";" + IntegerToString(posicao) + ";";
+      bool gravada = false;
+      for(int k = ArraySize(gravadas) - 1; k >= 0 && !gravada; k--)
+         gravada = StringFind(gravadas[k], quando) == 0 && StringFind(gravadas[k], numero) > 0;
+      if(gravada)
+         continue;
+      long motivo = HistoryDealGetInteger(deal, DEAL_REASON);
+      string porque = "a mercado";
+      if(motivo == DEAL_REASON_TP)
+         porque = "alvo";
+      else if(motivo == DEAL_REASON_SL)
+         porque = "stop";
+      else if(!NoTestador() && (motivo == DEAL_REASON_CLIENT || motivo == DEAL_REASON_MOBILE || motivo == DEAL_REASON_WEB))
+         porque = "a mao";
+      string lado = HistoryDealGetInteger(deal, DEAL_TYPE) == DEAL_TYPE_SELL ? "compra" : "venda";  // a saida e o contrario
+      string linha = quando + ";" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + ";" +
+                     (NoTestador() ? "testador" : "demo") + ";" + NomeRegra() + numero + lado + ";" +
+                     DoubleToString(HistoryDealGetDouble(deal, DEAL_VOLUME), 2) + ";" + DoubleToString(precoEntrada, _Digits) +
+                     ";" + DoubleToString(HistoryDealGetDouble(deal, DEAL_PRICE), _Digits) + ";" +
+                     DoubleToString(resultado, 2) + ";" + porque + ";" + IntegerToString((long)((hora - entrada) / 60)) + ";" +
+                     DoubleToString(AlvoDolares, 2) + ";" + DoubleToString(StopDolares, 2) + ";" + Ajustes();
+      if(!Registrar(linha))
+         completo = false;
+     }
+   return completo;
+  }
+
+// Na demo, o relatorio sai do historico da conta. Assim entra tambem o que nao passa pelo robo: o stop ou o alvo
+// que a corretora executa com o MetaTrader 5 fechado, a posicao que voce fecha a mao e o que nao deu para gravar
+// na hora porque o arquivo estava aberto em outro programa.
+void CompletarRelatorio()
+  {
+   if(!HistorySelect(0, TimeCurrent() + 86400) || HistoryDealsTotal() == g_negocios)
+      return;                        // nada de novo desde a ultima vez
+   string gravadas[];
+   if(!LerRelatorio(gravadas))
+      return;
+   long posicoes[];
+   int n = 0, total = HistoryDealsTotal();
+   ArrayResize(posicoes, total);
+   for(int i = 0; i < total; i++)
+     {
+      ulong deal = HistoryDealGetTicket(i);
+      if(deal == 0 || HistoryDealGetInteger(deal, DEAL_ENTRY) != DEAL_ENTRY_IN ||
+         HistoryDealGetInteger(deal, DEAL_MAGIC) != NumeroMagico || HistoryDealGetString(deal, DEAL_SYMBOL) != _Symbol)
+         continue;
+      posicoes[n] = HistoryDealGetInteger(deal, DEAL_POSITION_ID);
+      n++;
+     }
+   bool completo = true;
+   for(int i = 0; i < n; i++)
+      if(!GravarPosicao(posicoes[i], gravadas))
+         completo = false;
+   if(completo)
+      g_negocios = total;
   }
 
 void AbrirRelatorio()
   {
-   if(MQLInfoInteger(MQL_OPTIMIZATION) != 0)
-      return;
-   if(NoTestador())
-     {
-      g_arquivo = "OURO_Scalper8_testador.csv";
-      FileDelete(g_arquivo, FILE_COMMON);          // cada teste comeca um relatorio novo
-     }
-   else
-      g_arquivo = "OURO_Scalper8_demo_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + ".csv";
+   if(NoTestador() && MQLInfoInteger(MQL_OPTIMIZATION) == 0)
+      FileDelete(NomeDoRelatorio(), FILE_COMMON);  // cada teste comeca um relatorio novo; o da demo so cresce
   }
 
 // Sessoes de ontem, hoje e amanha (horario do servidor), juntando as que encostam; devolve a que contem 'agora'.
@@ -310,7 +440,11 @@ void Mostrar()
   {
    Dia d;
    ResumoDoDia(d);
-   string modo = NoTestador() ? "TESTADOR" : "DEMO";
+   string modo = "sem conta demo";
+   if(NoTestador())
+      modo = "TESTADOR";
+   else if(ContaPermitida())
+      modo = "DEMO";
    Comment("OURO_Scalper8 (" + modo + ") - regra: " + NomeRegra() + " - alvo US$ " + DoubleToString(AlvoDolares, 2) +
            ", stop US$ " + DoubleToString(StopDolares, 2) + "\n" +
            "Hoje: " + IntegerToString(d.operacoes) + " operacoes, " + IntegerToString(d.perdas) + " no prejuizo, resultado " +
@@ -323,6 +457,11 @@ bool PodeEntrar(string &motivo)
    if(!NoTestador() && (!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !MQLInfoInteger(MQL_TRADE_ALLOWED)))
      {
       motivo = "Parado: ligue o botao Algo Trading do MetaTrader 5.";
+      return false;
+     }
+   if(SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT) != "USD")
+     {
+      motivo = "Aguardando os dados do simbolo.";
       return false;
      }
    Dia d;
@@ -368,8 +507,17 @@ bool PodeEntrar(string &motivo)
    return true;
   }
 
+// Desvio e tipo de preenchimento vem dos dados do simbolo: ajusta logo antes de cada ordem.
+void AjustarOrdem()
+  {
+   double ponto = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+   g_trade.SetDeviationInPoints(ponto > 0 ? (ulong)MathRound(0.30 / ponto) : 30);   // ate US$ 0,30 de desvio
+   g_trade.SetTypeFillingBySymbol(_Symbol);
+  }
+
 void Fechar(const ulong ticket, const string porque)
   {
+   AjustarOrdem();
    if(!g_trade.PositionClose(ticket))
       Print("OURO_Scalper8: nao consegui fechar a posicao ", ticket, " (", porque, "): ", g_trade.ResultRetcodeDescription());
   }
@@ -450,6 +598,7 @@ void Entrar(const int lado)
       g_situacao = "Stop ou alvo menor que a distancia minima da corretora: sem entrada.";
       return;
      }
+   AjustarOrdem();
    bool ok;
    if(lado > 0)
       ok = g_trade.Buy(lote, _Symbol, 0.0, sl, tp, "OURO_Scalper8");
@@ -467,7 +616,11 @@ void Entrar(const int lado)
 
 int OnInit()
   {
-   if(!ContaPermitida())
+   g_avisouConta = false;
+   g_negocios = -1;
+   // Recusar aqui tira o robo do grafico. So recusa a conta que ja da para ver que nao e demo; com o MetaTrader 5
+   // ainda conectando, o robo fica no grafico esperando, e OnTick() e Entrar() continuam barrando qualquer ordem.
+   if(ContaIdentificada() && !ContaPermitida())
      {
       Alert("OURO_Scalper8: este robo so opera no Testador de Estrategia e em conta DEMO. ",
             "Nesta conta ele nao faz nada. Para testar, entre numa conta demo.");
@@ -496,11 +649,8 @@ int OnInit()
       return INIT_FAILED;
      }
    g_trade.SetExpertMagicNumber((ulong)NumeroMagico);
-   double ponto = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
-   g_trade.SetDeviationInPoints(ponto > 0 ? (ulong)MathRound(0.30 / ponto) : 30);   // ate US$ 0,30 de desvio
-   g_trade.SetTypeFillingBySymbol(_Symbol);
    AbrirRelatorio();
-   g_situacao = "Procurando entrada.";
+   g_situacao = ContaPermitida() ? "Procurando entrada." : "Aguardando o MetaTrader 5 conectar na conta.";
    Mostrar();
    return INIT_SUCCEEDED;
   }
@@ -518,10 +668,12 @@ void OnTick()
   {
    if(!ContaPermitida())
      {
-      if(!g_avisouConta)
+      if(ContaIdentificada() && !g_avisouConta)
         {
-         Alert("OURO_Scalper8: a conta mudou e nao e DEMO. O robo nao vai operar.");
+         Alert("OURO_Scalper8: esta conta nao e DEMO. O robo nao vai operar.");
          g_avisouConta = true;
+         g_situacao = "Parado: esta conta nao e demo.";
+         Mostrar();
         }
       return;
      }
@@ -532,6 +684,8 @@ void OnTick()
    if(candle == 0 || candle == g_ultimoCandle)
       return;
    g_ultimoCandle = candle;          // decide uma vez por candle de M1 fechado
+   if(!NoTestador())
+      CompletarRelatorio();
    if(MinhaPosicao() > 0)
      {
       Mostrar();
@@ -560,40 +714,16 @@ void OnTick()
 // Grava cada operacao encerrada no relatorio (pasta Common\Files do MetaTrader 5), que o painel le.
 void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)
   {
-   if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0 || !HistoryDealSelect(trans.deal))
+   if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0 || !ContaPermitida())
       return;
-   ulong deal = trans.deal;
-   if(HistoryDealGetInteger(deal, DEAL_MAGIC) != NumeroMagico || HistoryDealGetString(deal, DEAL_SYMBOL) != _Symbol ||
-      HistoryDealGetInteger(deal, DEAL_ENTRY) != DEAL_ENTRY_OUT)
-      return;
-   long posicao = HistoryDealGetInteger(deal, DEAL_POSITION_ID);
-   datetime saida = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
-   double precoSaida = HistoryDealGetDouble(deal, DEAL_PRICE);
-   double volume = HistoryDealGetDouble(deal, DEAL_VOLUME);
-   double resultado = HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) +
-                      HistoryDealGetDouble(deal, DEAL_COMMISSION);
-   long motivo = HistoryDealGetInteger(deal, DEAL_REASON);
-   string lado = HistoryDealGetInteger(deal, DEAL_TYPE) == DEAL_TYPE_SELL ? "compra" : "venda";  // a saida e o contrario
-   double precoEntrada = 0;
-   datetime entrada = saida;
-   if(HistorySelectByPosition(posicao))
+   if(!NoTestador())
      {
-      int total = HistoryDealsTotal();
-      for(int i = 0; i < total; i++)
-        {
-         ulong d = HistoryDealGetTicket(i);
-         if(d > 0 && HistoryDealGetInteger(d, DEAL_ENTRY) == DEAL_ENTRY_IN)
-           {
-            precoEntrada = HistoryDealGetDouble(d, DEAL_PRICE);
-            entrada = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
-            resultado += HistoryDealGetDouble(d, DEAL_COMMISSION);
-           }
-        }
+      CompletarRelatorio();
+      return;
      }
-   string porque = motivo == DEAL_REASON_TP ? "alvo" : (motivo == DEAL_REASON_SL ? "stop" : "a mercado");
-   Registrar(TimeToString(saida, TIME_DATE | TIME_SECONDS) + ";" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + ";" +
-             (NoTestador() ? "testador" : "demo") + ";" + NomeRegra() + ";" + IntegerToString(posicao) + ";" + lado + ";" +
-             DoubleToString(volume, 2) + ";" + DoubleToString(precoEntrada, _Digits) + ";" +
-             DoubleToString(precoSaida, _Digits) + ";" + DoubleToString(resultado, 2) + ";" + porque + ";" +
-             IntegerToString((long)((saida - entrada) / 60)));
+   if(!HistoryDealSelect(trans.deal) || HistoryDealGetInteger(trans.deal, DEAL_MAGIC) != NumeroMagico ||
+      HistoryDealGetInteger(trans.deal, DEAL_ENTRY) != DEAL_ENTRY_OUT)
+      return;
+   string nenhuma[];
+   GravarPosicao(HistoryDealGetInteger(trans.deal, DEAL_POSITION_ID), nenhuma);
   }

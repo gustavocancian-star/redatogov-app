@@ -385,8 +385,9 @@ Tudo com os candles do **seu** MetaTrader 5 e o spread de cada candle, nada de f
 
 ### O robô OURO_Scalper8
 
-- **Só funciona no Testador de Estratégia e em conta demo.** Em conta real, de torneio ou não
-  identificada, ele mostra um alerta e não abre nada. Não existe parâmetro que libere conta real.
+- **Só funciona no Testador de Estratégia e em conta demo.** Em conta real ou de torneio, ele mostra
+  um alerta e não abre nada. Enquanto o MetaTrader ainda não identificou a conta, ele espera, também
+  sem abrir nada. Não existe parâmetro que libere conta real.
 - Uma posição por vez, lote fixo (padrão: o lote mínimo), stop e alvo enviados junto com a ordem.
   Sem martingale, sem grade, sem aumentar o lote depois de perda.
 - Limites por dia: 10 operações e 3 operações no prejuízo (ajustáveis), além de uma perda máxima
@@ -411,12 +412,30 @@ O relatório vai para a aba Scalp sozinho. Antes de olhar o resultado, decida o 
 
 **Testar na conta demo (depois do Testador).**
 
-1. Entre numa conta **demo**.
+1. Entre numa conta **demo do MetaTrader 5**. A conta ActivTrader (o aplicativo da ActivTrades) é
+   outro sistema e não aceita robôs.
 2. Arraste o `OURO_Scalper8` (Navegador → Experts) para um gráfico do ouro.
 3. Marque **Permitir Algo Trading** e ligue o botão **Algo Trading**.
+4. Deixe o computador ligado, com o MetaTrader 5 aberto: o robô só trabalha assim. Se o MetaTrader
+   reiniciar, o robô espera a conta conectar e continua sozinho.
 
-A aba Scalp só dá veredito com **pelo menos 200 operações**: resultado médio positivo e t ≥ 2. Mesmo
-que passe, o robô continua travado fora da demo; usar dinheiro real seria outra decisão, sua.
+A aba Scalp só dá veredito com **pelo menos 200 operações**: resultado médio positivo e t ≥ 2. A
+regra padrão faz cerca de 50 por mês, então são uns 4 meses. Como a conta demo da ActivTrades vence
+em 30 dias, o painel **soma as contas demo**: quando uma vencer, abra outra, entre nela e confira se
+o botão **Algo Trading** continua ligado. Só entram na mesma soma as operações feitas com os mesmos
+ajustes; mudar a regra, o alvo, o stop, o lote ou um limite começa outra contagem.
+
+O relatório da demo sai do histórico da conta. Por isso entram também as operações que a corretora
+encerrou com o computador desligado e as que você fechou à mão. Para julgar a regra, deixe o robô
+trabalhar sozinho.
+
+Mesmo que passe, o robô continua travado fora da demo; usar dinheiro real seria outra decisão, sua.
+
+**Você também opera à mão no MetaTrader 5 deste computador?** Cada MetaTrader 5 fica conectado a uma
+conta por vez. Para deixar o robô na demo sem parar de operar na sua conta, instale um segundo
+MetaTrader 5 em outra pasta, só para a demo. O instalador do Gold TFM cuida apenas do primeiro que
+encontrar; no segundo, copie o robô à mão (passo a passo no fim do `LEIA-ME-MT5.txt`). Se o painel
+passar a ler o MetaTrader errado, indique o certo em `mt5_path`, no `config.json`.
 
 **Scalps de US$ 8 feitos à mão.** Para que as suas ordens manuais já saiam com alvo de US$ 8, use o
 `OURO_StopAlvo` com **Alvo (TP): distância = 8** (dois cliques no nome do robô no gráfico →
@@ -901,7 +920,7 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 | `spotfeed.py` | referência externa de preço: validação do MT5 e basis da fonte Yahoo |
 | `config.exemplo.json` | modelo de configuração opcional |
 | `static/` | página, estilos, script e a biblioteca de gráficos |
-| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (instalador dos `.mq5` e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`; o robô de stop e alvo, com `mql5_shim_negociacao.h`, que só tem a alteração de stop e alvo; o robô de scalp, com `mql5_shim_robo.h`, que só tem comprar e vender a mercado e fechar a própria posição), `test_scalp.py` (simulação das operações, laboratório, relatório do robô e o robô decidindo igual ao painel, candle a candle), `test_instalar_mt5.py` (o `INSTALAR_NO_MT5` no PowerShell, num MetaTrader 5 simulado), `test_celular.py` (endereços aceitos, tela inicial e o script do Tailscale), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação; no robô de stop e alvo, só stop e alvo; no de scalp, a trava de testador e demo) |
+| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (instalador dos `.mq5` e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`; o robô de stop e alvo, com `mql5_shim_negociacao.h`, que só tem a alteração de stop e alvo; o robô de scalp, com `mql5_shim_robo.h`, que só tem comprar e vender a mercado e fechar a própria posição), `test_scalp.py` (simulação das operações, laboratório, relatório do robô e o robô decidindo igual ao painel, candle a candle), `test_robo_simulado.py` (executa os dois robôs num MetaTrader 5 simulado, `mt5_simulado.h`: a trava de conta, os reinícios, as operações e o relatório), `test_instalar_mt5.py` (o `INSTALAR_NO_MT5` no PowerShell, num MetaTrader 5 simulado), `test_celular.py` (endereços aceitos, tela inicial e o script do Tailscale), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação; no robô de stop e alvo, só stop e alvo; no de scalp, a trava de testador e demo) |
 
 Variáveis de ambiente: `PORT` (8765), `HOST` (127.0.0.1), `OPEN_BROWSER` (1), `TFM_CONTEXT` (1024),
 `GOLD_TFM_RADAR` (`0` desliga o monitor de notícias e os alertas).

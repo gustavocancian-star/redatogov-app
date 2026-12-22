@@ -1,6 +1,6 @@
 # Estudo: scalps de US$ 8 no ouro
 
-Gold TFM 2.0, 21/12/2026.
+Gold TFM 2.0, 21/12/2026. Seção 7 acrescentada em 22/12/2026.
 
 **Resultado: NÃO APROVADO.** Nenhuma regra testada deu lucro consistente depois do spread. O robô
 `OURO_Scalper8` existe para você **testar** no Testador de Estratégia e na conta demo. Ele não foi
@@ -18,6 +18,8 @@ custos?
 - **Candles de 1 minuto exportados de servidores MetaTrader 5**, publicados no Hugging Face:
   - principal: FundedNext-Server-3, de 01/01/2024 a 04/12/2026 (1.006.089 candles);
   - conferência: FivePercentOnline-Real e MetaQuotes-Demo, ambos de 2026.
+- **Falta quase todo o mês de novembro de 2026** (dias 5 a 30) no FundedNext e no MetaQuotes. O
+  FivePercent tem esse mês, menos o dia 30.
 - Os servidores concordam entre si. A diferença mediana dos fechamentos foi de 0,18 (FivePercent) e
   de 0,07 (MetaQuotes).
 - Esses dados serviram **só para este estudo de viabilidade**. No painel, a aba Scalp usa apenas os
@@ -146,6 +148,41 @@ Parece bom, mas não basta, por três motivos:
   comum. Por isso ele exige t ≥ 3 e classifica a regra como "sem vantagem comprovada".
 - Por isso ela é só o **padrão do robô para teste na demo**, não uma recomendação.
 
+### 7. Tamanho da conta e spread
+
+E se a regra padrão do robô tivesse operado numa conta pequena? A conta abaixo usa 0,01 lote, stop de
+US$ 12 e os limites diários do robô (10 operações, 3 no prejuízo), nos candles do FundedNext. Cada
+linha resume 603 períodos de 12 meses, um para cada dia de início possível entre jan/2024 e dez/2025.
+
+| Saldo inicial | Spread | Terminou com lucro | Caiu à metade no caminho | Quebrou | Saldo final (mediana) |
+|---|---|---|---|---|---|
+| 100 | 0,30 | 33% | 79% | 61% | 11 |
+| 200 | 0,30 | 63% | 56% | 0% | 218 |
+| 500 | 0,30 | 63% | 0% | 0% | 518 |
+| 1.000 | 0,30 | 63% | 0% | 0% | 1.018 |
+| 100 | 0,40 | 7% | 95% | 87% | 10 |
+| 200 | 0,40 | 20% | 82% | 21% | 131 |
+| 500 | 0,40 | 20% | 0% | 0% | 437 |
+| 1.000 | 0,40 | 20% | 0% | 0% | 937 |
+| 100 | 0,50 | 0% | 99% | 96% | 9 |
+| 200 | 0,50 | 2% | 94% | 55% | 12 |
+| 500 | 0,50 | 2% | 10% | 0% | 358 |
+| 1.000 | 0,50 | 2% | 0% | 0% | 858 |
+
+- **Com spread de 0,30 a regra praticamente empata:** ganho mediano de US$ 18 em um ano.
+- **Com 0,40 ela já perde.** Dez centavos a mais de spread bastam. Veja o spread da sua conta na aba
+  Scalp antes de pensar em qualquer coisa.
+- **Mais saldo não melhora a regra.** A perda em dólares é quase a mesma; a conta maior só demora
+  mais para sentir.
+- **Conta pequena não aguenta a oscilação.** Com US$ 100, cada stop leva 12% do saldo.
+
+Leia com cautela: a conta é otimista. "Quebrou" quer dizer saldo menor que um stop, e na prática a
+margem acabaria antes. Os períodos se sobrepõem, então não são 603 provas independentes. E a regra
+padrão foi escolhida por ter se destacado em parte deste mesmo período.
+
+**Quanto tempo leva o teste na demo:** a regra padrão fez cerca de 50 operações por mês (mediana de 53,
+de 44 a 71 nos meses com dados completos). As 200 operações do critério são uns 4 meses.
+
 ## O que isso quer dizer na prática
 
 1. Nenhuma regra simples de scalp de US$ 8 mostrou vantagem depois do spread.
@@ -157,8 +194,8 @@ Parece bom, mas não basta, por três motivos:
 
    Em conta real ele não abre nada, e não existe parâmetro que mude isso.
 4. **Critério para levar a sério:** pelo menos 200 operações na demo, média positiva e t ≥ 2. A aba
-   Scalp faz essa conta. Mesmo assim, usar dinheiro real é uma decisão sua, e o robô continua travado
-   fora da demo.
+   Scalp faz essa conta e soma as contas demo, que vencem em 30 dias na ActivTrades. Mesmo assim, usar
+   dinheiro real é uma decisão sua, e o robô continua travado fora da demo.
 
 ## Limitações
 

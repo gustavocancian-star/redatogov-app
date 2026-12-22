@@ -18,7 +18,7 @@
 //|  - Mudar um stop ou alvo que voce mesmo colocou ou mudou depois. |
 //+------------------------------------------------------------------+
 #property copyright   "Gold TFM"
-#property version     "1.00"
+#property version     "1.01"
 #property description "Coloca stop (SL) e alvo (TP) automaticos em toda posicao nova do simbolo deste grafico."
 #property description "Padrao: US$ 15 no preco. Nunca abre nem fecha posicoes e nao muda stop ou alvo que voce ja colocou."
 
@@ -50,11 +50,42 @@ CTrade    g_trade;
 ulong     g_feitos[];               // posicoes ja tratadas: o robo nao mexe nelas de novo
 Tentativa g_tentativas[];           // posicoes em que a alteracao falhou e sera tentada de novo
 bool      g_avisoPermissao = false;
+string    g_marca = "";             // marca de tempo da conta atual (vazia: conta ainda nao identificada)
+datetime  g_corte = 0;              // posicoes abertas antes disto ficam como estao
 
 //--- nome da variavel global que guarda ate quando o robo esteve ligado (por conta e simbolo)
 string NomeMarcaTempo()
   {
    return "OURO_StopAlvo." + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "." + _Symbol;
+  }
+
+//--- o MetaTrader 5 inicia o robo antes de conectar, ainda sem conta e sem posicoes
+bool ContaPronta()
+  {
+   return AccountInfoInteger(ACCOUNT_LOGIN) > 0 && TerminalInfoInteger(TERMINAL_CONNECTED) != 0 && TimeCurrent() > 0;
+  }
+
+//--- ao conectar (ou trocar de conta), le ate quando o robo esteve ligado nela. O que foi aberto antes disso ja
+//--- existia com ele ligado, ou antes dele, e fica como esta; o que foi aberto depois (pelo celular com o
+//--- computador fechado, por exemplo) e tratado. Vale posicao por posicao, mesmo que a lista demore a chegar.
+void IdentificarConta()
+  {
+   string nome = NomeMarcaTempo();
+   if(nome == g_marca)
+      return;
+   g_marca = nome;
+   g_corte = TimeCurrent();
+   if(GlobalVariableCheck(nome))
+      g_corte = (datetime)GlobalVariableGet(nome);
+  }
+
+//--- so avanca a marca quando nao ficou nada por fazer: posicao que o robo ainda nao conseguiu tratar (Algo
+//--- Trading desligado, mercado fechado) continua sendo nova para ele mesmo depois de reiniciar
+void MarcarTempo()
+  {
+   datetime agora = TimeCurrent();
+   if(g_marca != "" && g_marca == NomeMarcaTempo() && agora > (datetime)GlobalVariableGet(g_marca))
+      GlobalVariableSet(g_marca, (double)agora);
   }
 
 bool Contem(const ulong &lista[], const ulong valor)
@@ -267,10 +298,15 @@ void TratarPosicao(const ulong ticket)
    RegistrarFalha(ticket, g_trade.ResultRetcodeDescription() + " [" + IntegerToString(rc) + "]", rc);
   }
 
-void Processar()
+//--- true quando todas as posicoes abertas deste simbolo estao resolvidas
+bool Processar()
   {
+   if(!ContaPronta())
+      return false;                  // ainda conectando: tenta de novo no proximo segundo
+   IdentificarConta();
    if(!NegociacaoPermitida())
-      return;
+      return false;
+   bool resolvidas = true;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
       ulong ticket = PositionGetTicket(i);
@@ -283,8 +319,16 @@ void Processar()
          Acrescentar(g_feitos, ticket);   // posicao de outro robo: nao e da nossa conta
          continue;
         }
+      if(!IncluirPosicoesJaAbertas && (datetime)PositionGetInteger(POSITION_TIME) < g_corte)
+        {
+         Acrescentar(g_feitos, ticket);   // posicao antiga: fica como esta, com ou sem stop
+         continue;
+        }
       TratarPosicao(ticket);
+      if(!Contem(g_feitos, ticket))
+         resolvidas = false;         // falhou ou ainda sem cotacao: tenta de novo
      }
+   return resolvidas;
   }
 
 int OnInit()
@@ -296,44 +340,26 @@ int OnInit()
      }
    ArrayResize(g_feitos, 0);
    ArrayResize(g_tentativas, 0);
-   if(!IncluirPosicoesJaAbertas)
-     {
-      //--- posicoes que ja existiam enquanto o robo estava ligado ficam como estao; as abertas com ele
-      //--- desligado (pelo celular com o computador fechado, por exemplo) sao tratadas agora
-      string   nome      = NomeMarcaTempo();
-      datetime ultimaVez = 0;
-      if(GlobalVariableCheck(nome))
-         ultimaVez = (datetime)GlobalVariableGet(nome);
-      for(int i = PositionsTotal() - 1; i >= 0; i--)
-        {
-         ulong ticket = PositionGetTicket(i);
-         if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol)
-            continue;
-         datetime aberta = (datetime)PositionGetInteger(POSITION_TIME);
-         if(ultimaVez == 0 || aberta < ultimaVez)
-            Acrescentar(g_feitos, ticket);
-        }
-     }
-   GlobalVariableSet(NomeMarcaTempo(), (double)TimeCurrent());
+   g_marca = "";
    string stopTxt = ColocarStop ? DoubleToString(DistanciaStop, 2) : "desligado";
    string alvoTxt = ColocarAlvo ? DoubleToString(DistanciaAlvo, 2) : "desligado";
    PrintFormat("OURO_StopAlvo ligado em %s: stop %s e alvo %s (%s).", _Symbol, stopTxt, alvoTxt,
                Modo == MODO_PRECO ? "distancia no preco" : "valor em dinheiro por posicao");
    EventSetTimer(1);
-   Processar();
+   if(Processar())
+      MarcarTempo();
    return INIT_SUCCEEDED;
   }
 
 void OnDeinit(const int reason)
   {
    EventKillTimer();
-   GlobalVariableSet(NomeMarcaTempo(), (double)TimeCurrent());
   }
 
 void OnTimer()
   {
-   GlobalVariableSet(NomeMarcaTempo(), (double)TimeCurrent());
-   Processar();
+   if(Processar())
+      MarcarTempo();
   }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)

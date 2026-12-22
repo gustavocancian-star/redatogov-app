@@ -18,9 +18,11 @@ typedef ulong_t ulong;
 
 struct string
   {
+   char *texto;             // so tem uso quando o teste executa o robo (mt5_simulado.h)
    string();
    string(const char *text);
    string(const string &other);
+   ~string();
    string &operator=(const string &other);
    string &operator+=(const string &other);
   };
@@ -30,6 +32,12 @@ bool   operator!=(const string &a, const string &b);
 
 template<typename T> struct dynarray
   {
+   T  *itens;               // idem
+   int total, reserva;
+   dynarray();
+   dynarray(const dynarray &other);
+   ~dynarray();
+   dynarray &operator=(const dynarray &other);
    T       &operator[](int index);
    const T &operator[](int index) const;
   };
@@ -56,7 +64,7 @@ enum ENUM_SYMBOL_INFO_DOUBLE { SYMBOL_BID, SYMBOL_ASK, SYMBOL_POINT, SYMBOL_TRAD
                                SYMBOL_TRADE_TICK_VALUE_PROFIT, SYMBOL_TRADE_TICK_VALUE_LOSS, SYMBOL_VOLUME_MIN,
                                SYMBOL_VOLUME_MAX, SYMBOL_VOLUME_STEP };
 enum ENUM_SYMBOL_INFO_INTEGER { SYMBOL_DIGITS, SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_TRADE_FREEZE_LEVEL };
-enum ENUM_TERMINAL_INFO_INTEGER { TERMINAL_BUILD, TERMINAL_SCREEN_DPI, TERMINAL_TRADE_ALLOWED };
+enum ENUM_TERMINAL_INFO_INTEGER { TERMINAL_BUILD, TERMINAL_SCREEN_DPI, TERMINAL_TRADE_ALLOWED, TERMINAL_CONNECTED };
 enum ENUM_OBJECT { OBJ_TREND, OBJ_RECTANGLE, OBJ_ARROW, OBJ_TEXT, OBJ_VLINE, OBJ_LABEL };
 enum ENUM_OBJECT_PROPERTY_INTEGER
   {

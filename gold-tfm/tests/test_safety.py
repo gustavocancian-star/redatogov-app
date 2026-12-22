@@ -119,6 +119,7 @@ def test_robo_de_stop_e_alvo_so_altera_stop_e_alvo():
                   "input bool   SoOrdensManuais          = true;", "input bool   IncluirPosicoesJaAbertas = false;"):
         assert linha in text, linha
     assert "PositionGetInteger(POSITION_MAGIC) != 0" in code
+    assert "if(!IncluirPosicoesJaAbertas && (datetime)PositionGetInteger(POSITION_TIME) < g_corte)" in code
     assert "NUNCA faz" in text and "Abrir, fechar, aumentar ou inverter posicoes." in text
 
 
@@ -148,9 +149,14 @@ def test_robo_de_scalp_so_no_testador_ou_demo():
     code = _codigo(text)
     for a, b in ("{}", "()", "[]"):
         assert code.count(a) == code.count(b), "%s e %s desbalanceados" % (a, b)
-    # a trava: testador ou conta DEMO com login identificado; nada mais libera
+    # a trava: testador ou conta DEMO identificada (conectada, com numero e moeda); nada mais libera
     trava = _funcao(code, "bool ContaPermitida()")
-    assert "if(NoTestador())" in trava and "return login > 0 && modo == ACCOUNT_TRADE_MODE_DEMO;" in trava
+    assert "if(NoTestador())" in trava and "return ContaIdentificada() && modo == ACCOUNT_TRADE_MODE_DEMO;" in trava
+    assert trava.count("return") == 2
+    ident = " ".join(_funcao(code, "bool ContaIdentificada()").split())
+    assert ident == ('{ return AccountInfoInteger(ACCOUNT_LOGIN) > 0 && TerminalInfoInteger(TERMINAL_CONNECTED) != 0 && '
+                     'AccountInfoString(ACCOUNT_CURRENCY) != ""; }'), ident
+    assert set(re.findall(r"AccountInfo\w+\((\w+)\)", code)) == {"ACCOUNT_LOGIN", "ACCOUNT_CURRENCY", "ACCOUNT_TRADE_MODE"}
     assert "MQLInfoInteger(MQL_TESTER) != 0 || MQLInfoInteger(MQL_OPTIMIZATION) != 0" in _funcao(code, "bool NoTestador()")
     assert "ACCOUNT_TRADE_MODE_REAL" not in code and "ACCOUNT_TRADE_MODE_CONTEST" not in code
     inputs = re.findall(r"^input\s+(\w+)\s+(\w+)", code, re.M)
@@ -159,7 +165,8 @@ def test_robo_de_scalp_so_no_testador_ou_demo():
         assert not re.search(r"real|conta|demo|liberar|permit|senha|login|servidor", nome, re.I), nome
         assert tipo != "bool" or nome == "FiltroTendencia", nome       # nenhuma chave liga/desliga alem do filtro
     ini = _funcao(code, "int OnInit()")
-    assert ini.index("if(!ContaPermitida())") < ini.index("return INIT_FAILED;") < ini.index("iMA(")
+    # so a conta que ja da para ver que nao e demo tira o robo do grafico; sem identificar, ele espera sem operar
+    assert ini.index("if(ContaIdentificada() && !ContaPermitida())") < ini.index("return INIT_FAILED;") < ini.index("iMA(")
     tick = _funcao(code, "void OnTick()")
     assert tick.lstrip("{ \n").startswith("if(!ContaPermitida())") and "return;" in tick.split("ulong ticket")[0]
     entrar = _funcao(code, "void Entrar(const int lado)")
@@ -187,11 +194,15 @@ def test_robo_de_scalp_so_no_testador_ou_demo():
                    "input double SpreadMaximo        = 0.60;"):
         assert limite in text, limite
     # arquivos: so o proprio relatorio, na pasta comum; so apaga o do testador ao comecar um teste novo
-    assert re.findall(r"FileOpen\(([^,]+),", code) == ["g_arquivo"] and "FILE_COMMON | FILE_SHARE_READ" in code
-    assert re.findall(r"FileDelete\(([^)]*)\)", code) == ["g_arquivo, FILE_COMMON"]
+    assert re.findall(r"FileOpen\(([^,]+), ([^)]+)\)", code) == [
+        ("arquivo", "FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ"),
+        ("arquivo", "FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE")]
+    assert code.count("string arquivo = NomeDoRelatorio();") == 2 and len(re.findall(r"\barquivo\s*=[^=]", code)) == 2
+    assert re.findall(r"FileDelete\((\w+)\(\), (\w+)\)", code) == [("NomeDoRelatorio", "FILE_COMMON")] and code.count("FileDelete(") == 1
     rel = _funcao(code, "void AbrirRelatorio()")
-    assert rel.index("if(NoTestador())") < rel.index("FileDelete(") < rel.index("else")
-    assert 'g_arquivo = "OURO_Scalper8_testador.csv";' in text
+    assert rel.index("if(NoTestador() && MQLInfoInteger(MQL_OPTIMIZATION) == 0)") < rel.index("FileDelete(")
+    nome = _funcao(text, "string NomeDoRelatorio()")
+    assert nome.index("if(NoTestador())") < nome.index('return "OURO_Scalper8_testador.csv";') < nome.index('return "OURO_Scalper8_demo_" +')
     assert "SO FUNCIONA NO TESTADOR DE ESTRATEGIA E EM CONTA DEMO" in text and "NAO APROVADO" in text
 
 
