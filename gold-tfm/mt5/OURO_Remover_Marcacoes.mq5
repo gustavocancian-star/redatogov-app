@@ -3,14 +3,18 @@
 //|  Gold TFM: tira as marcacoes da IA de todos os graficos abertos  |
 //+------------------------------------------------------------------+
 //| NAO envia ordens. Remove o indicador de marcacoes do Gold TFM    |
-//| (OURO_Marcacoes) de                                              |
-//| todos os graficos abertos e apaga os desenhos que ele deixou.    |
+//| (OURO Leitura IA e o antigo OURO_Marcacoes) de todos os graficos |
+//| abertos e apaga os desenhos que ele deixou.                      |
 //| Os seus proprios desenhos e os outros indicadores (medias, RSI,  |
 //| ATR, volume) ficam como estao. As marcacoes continuam no painel  |
-//| do Gold TFM, no navegador.                                       |
+//| do Gold TFM, no navegador. Para traze-las de volta ao grafico:   |
+//| dois cliques no script OURO_Configurar.                          |
+//|                                                                  |
+//| So quer esconder por um momento? Use o botao "Ocultar", no alto  |
+//| do grafico, sem remover nada.                                    |
 //+------------------------------------------------------------------+
 #property copyright   "Gold TFM"
-#property version     "1.00"
+#property version     "3.00"
 #property description "Tira as marcacoes do Gold TFM de todos os graficos abertos (o indicador e os desenhos dele)."
 #property description "Os seus proprios desenhos e os outros indicadores ficam como estao."
 
@@ -21,8 +25,8 @@ bool EhIndicadorDeMarcacoes(const string nome)
   {
    string s = nome;
    StringToLower(s);
-   return StringFind(s, "marcac") >= 0 || StringFind(s, "gold tfm") >= 0 ||
-          StringFind(s, "gtfm") >= 0;
+   return StringFind(s, "ouro leitura ia") >= 0 || StringFind(s, "marcac") >= 0 ||
+          StringFind(s, "gold tfm") >= 0 || StringFind(s, "gtfm") >= 0;
   }
 
 //--- desenho criado pelas marcacoes (os do usuario tem nomes como "Horizontal Line 12345")
@@ -30,8 +34,8 @@ bool EhDesenhoDasMarcacoes(const string nome)
   {
    string s = nome;
    StringToLower(s);
-   return StringFind(s, "gtfm") >= 0 || StringFind(s, "gold tfm") >= 0 || StringFind(s, "marcac") >= 0 ||
-          StringFind(s, "ouro_") == 0;
+   return StringFind(s, "xauia_") == 0 || StringFind(s, "gtfm") >= 0 || StringFind(s, "gold tfm") >= 0 ||
+          StringFind(s, "marcac") >= 0 || StringFind(s, "ouro_") == 0;
   }
 
 void OnStart()
@@ -71,7 +75,9 @@ void OnStart()
    string msg = StringFormat("Gold TFM: graficos verificados: %d; indicadores de marcacoes removidos: %d; desenhos apagados: %d.",
                              graficos, indicadores, desenhos);
    if(indicadores == 0)
-      msg = msg + " Nenhum indicador de marcacoes foi encontrado: se ainda aparecer algo, aperte Ctrl+I no grafico e remova o indicador pela lista.";
+      msg += " Nenhum indicador de marcacoes foi encontrado: se ainda aparecer algo, aperte Ctrl+I no grafico e remova o indicador pela lista.";
+   else
+      msg += " Para traze-las de volta, rode o script OURO_Configurar.";
    Print(msg);
    Alert(msg);
   }

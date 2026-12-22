@@ -235,6 +235,28 @@ def test_aberto_a_mao():
         assert r.campos["token"] == "" and 1 in r.graficos
 
 
+def test_remover_tira_so_as_marcacoes_da_ia():
+    """OURO_Remover_Marcacoes: sai o indicador (o novo e o antigo) e os desenhos dele; o resto do grafico fica."""
+    if pulado():
+        return
+    pasta = tempfile.mkdtemp()
+    with Terminal("OURO_Remover_Marcacoes.mq5", pasta, "GOLD", "5m", script=True) as t:
+        t.manda("indicador 1 0 " + LEITURA, "indicador 1 0 Moving Average(9)", "indicador 1 1 RSI(14)", "desenho 1 XAUIA_btn_1",
+                "desenho 1 XAUIA_m12", "desenho 1 Trendline 48213", "desenho 1 minha marca",
+                "abre GOLD 1h MeuRobo", "indicador 2 0 OURO Marcacoes", "indicador 2 0 " + MEDIAS, "desenho 2 GTFM_1",
+                "abre EURUSD 5m", "indicador 3 0 Bands(20)", "desenho 3 Horizontal Line 7", "roda")
+        g, _ = t.lista()
+        assert g[1]["indicadores"] == [["Moving Average(9)"], ["RSI(14)"]], g[1]["indicadores"]
+        assert [o["nome"] for o in g[1]["objetos"]] == ["Trendline 48213", "minha marca"], g[1]["objetos"]
+        assert g[2]["indicadores"] == [[MEDIAS]] and g[2]["objetos"] == [] and g[2]["robo"] == "MeuRobo"
+        assert g[3]["indicadores"] == [["Bands(20)"]] and [o["nome"] for o in g[3]["objetos"]] == ["Horizontal Line 7"]
+        aviso = [a for a in t.avisos if a.startswith("ALERTA")][-1]
+        assert "removidos: 2" in aviso and "apagados: 3" in aviso and "OURO_Configurar" in aviso, aviso
+        t.manda("roda")                                                             # de novo: nada a tirar, e diz isso
+        t.lista()
+        assert "Nenhum indicador" in [a for a in t.avisos if a.startswith("ALERTA")][-1]
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     for name, fn in tests:
