@@ -1,21 +1,202 @@
-"""Instalacao dos arquivos do Gold TFM na pasta do MetaTrader 5.
+"""Ponte entre o painel Gold TFM e os graficos do MetaTrader 5, por arquivos de texto.
 
-Copia o script OURO_Configurar (monta os graficos do ouro) e o indicador OURO_Medias para a pasta de
-dados do terminal e, se o MetaEditor estiver la, compila os dois.
+O painel GRAVA arquivos em MQL5\\Files\\GoldTFM (pasta de dados do terminal) e o indicador OURO_Leitura_IA, no
+MetaTrader 5, apenas os LE e desenha. De volta, o indicador grava um arquivo curto dizendo o que leu e desenhou,
+para o painel conferir que a comunicacao funciona de verdade. Nenhuma ordem e nenhum comando passam por aqui.
 
-As marcacoes do painel (liquidez, armadilhas, cenarios) NAO vao mais para o MetaTrader 5: a pedido do
-usuario, elas ficam so no painel do Gold TFM. O antigo indicador OURO_Marcacoes saiu do programa; para
-tira-lo dos graficos, use o INSTALAR_NO_MT5.bat ou o script OURO_Remover_Marcacoes (pasta mt5).
+    estado.txt         painel -> indicador   estado do sistema, cores e linhas do painel lateral (a cada poucos segundos)
+    marcas_5m.txt ...  painel -> indicador   marcacoes de um periodo (so quando mudam; estado.txt anuncia o numero)
+    retorno_5m.txt ... indicador -> painel   o que o indicador leu, desenhou e mediu no terminal
+
+Formato (UTF-8, campos separados por ponto e virgula, horarios em segundos no relogio do servidor da corretora):
+
+    estado.txt   #GoldTFM;3
+                 META;utc;servidor;simbolo;bid;ask;versao;codigo do estado;texto do estado
+                 C;cor;R,G,B;R,G,B do texto;R,G,B da faixa
+                 CAT;categoria;nome;primeiro modo em que ela aparece (1 Limpo, 2 Analise, 3 Completo)
+                 SEQ;periodo;numero
+                 SEC;secao;titulo
+                 L;periodo ou *;secao;rotulo;valor;tom;id da marcacao
+                 #END;linhas
+    marcas_*.txt #GoldTFM;3;periodo;numero;utc
+                 M;id;categoria;codigo;direcao;estado;cor;nivel;prioridade;antiga;grupo;onde;t;preco;lado;texto;seta;resumo
+                 T;id;tipo;nivel;t1;p1;t2;p2;estilo;extra;texto
+                 I;id;campo (0 a 7);texto da explicacao
+                 #END;linhas
+    retorno_*.txt #GoldTFM;3
+                 R;periodo;utc;numero lido;marcas lidas;visiveis;modo;painel;passagens do mouse;cliques;autoteste;erro;
+                   tempo do desenho (ms);bid;ask;tick (ms, servidor);barra fechada (servidor);EMA20;EMA50;EMA200;RSI;ATR;build
+                 #END;1
+
+Tambem copia os arquivos .mq5 para a pasta do terminal e, se o MetaEditor estiver la, os compila.
 """
 
 import os
 import re
 import shutil
 import subprocess
+import time
+import zlib
+
+import visual
 
 FOLDER = "GoldTFM"
-# onde cada arquivo vai dentro de <pasta de dados>\MQL5 (o indicador primeiro: o script procura a versao compilada dele)
-TARGETS = {"OURO_Medias.mq5": "Indicators", "OURO_Configurar.mq5": "Scripts"}
+# onde cada arquivo vai dentro de <pasta de dados>\MQL5 (os indicadores primeiro: o script procura as versoes compiladas)
+TARGETS = {"OURO_Medias.mq5": "Indicators", "OURO_Leitura_IA.mq5": "Indicators", "OURO_Configurar.mq5": "Scripts"}
+FORMAT = 3
+BRIDGE_TFS = ("1m", "5m", "15m", "1h", "4h")
+STYLE = {"solid": 0, "dash": 1, "dot": 2}
+
+
+# ------------------------------------------------------------------ arquivos que o indicador le
+
+def folder(data_path):
+    return os.path.join(data_path, "MQL5", "Files", FOLDER)
+
+
+def installed(data_path):
+    """O indicador que le estes arquivos ja esta compilado neste terminal?"""
+    return bool(data_path) and os.path.isfile(os.path.join(data_path, "MQL5", "Indicators", FOLDER, "OURO_Leitura_IA.ex5"))
+
+
+def clean(text, limit=400):
+    """Texto seguro para um campo: sem ponto e virgula nem quebra de linha."""
+    return re.sub(r"\s+", " ", str("" if text is None else text).replace(";", ",")).strip()[:limit]
+
+
+def price(x):
+    return "0" if x is None else "%.3f" % float(x)
+
+
+def rgb(hex_color):
+    return "%d,%d,%d" % visual.rgb(hex_color)
+
+
+def marks_text(tf, marks, offset_s, now=None):
+    """-> (numero, texto) do arquivo de marcacoes de um periodo. O numero so muda quando o conteudo muda."""
+    def srv(t):
+        return "0" if t is None else str(int(t + offset_s))
+
+    lines = []
+    for m in marks:
+        lb = m["label"] or {"at": "", "t": None, "p": None, "side": "", "text": "", "sym": False}
+        lines.append(";".join([
+            "M", m["id"], m["cat"], clean(m["code"], 20), m["dir"] or "", m["state"], m["color"], str(m["level"]), str(m["prio"]),
+            "1" if m["old"] else "0", m["group"] or "", lb["at"], srv(lb["t"]), price(lb["p"]), lb["side"], clean(lb["text"], 60),
+            "1" if lb["sym"] else "0", clean(m["summary"], 120)]))
+        base = visual.STATES[m["state"]]["line"]
+        for k in m["strokes"]:
+            kind, extra, t1, p1, t2, p2 = k["kind"], 0, k.get("t1"), k.get("p1"), k.get("t2"), k.get("p2")
+            style = STYLE[k.get("line") or base]
+            if kind == "level":
+                p1 = k["p"]
+            elif kind == "zone":
+                p1, p2, extra = k["lo"], k["hi"], 1 if k.get("hollow") else 0
+            elif kind == "arrow":
+                t1, p1, extra = k["t"], k["p"], 1 if k["side"] == "above" else -1
+            elif kind == "margin":
+                p1 = k["p"]
+            elif kind == "margin_zone":
+                p1, p2 = k["lo"], k["hi"]
+            elif kind == "vertical":
+                t1 = k["t"]
+            elif kind == "ema":
+                extra = k["n"]
+            text = price(k["edge"]) if kind == "zone" and k.get("edge") else clean(k.get("text"), 40)
+            lines.append(";".join(["T", m["id"], kind, str(k.get("level", m["level"])), srv(t1), price(p1), srv(t2), price(p2),
+                                   str(style), str(extra), text]))
+        for i, (key, _label) in enumerate(visual.INFO_KEYS):
+            lines.append(";".join(["I", m["id"], str(i), clean(m["info"].get(key))]))
+    body = "\n".join(lines)
+    seq = zlib.crc32(body.encode("utf-8")) & 0x7FFFFFFF
+    now = time.time() if now is None else now
+    return seq, "#GoldTFM;%d;%s;%d;%d\n%s\n#END;%d\n" % (FORMAT, tf, seq, now, body, len(lines))
+
+
+def state_text(meta, panels, seqs, now=None, offset_s=0):
+    """Texto do estado.txt. meta: {symbol, bid, ask, version, code, text}; panels: {periodo: painel.build(...)}."""
+    now = time.time() if now is None else now
+    lines = [";".join(["META", str(int(now)), str(int(now + offset_s)), clean(meta.get("symbol")), price(meta.get("bid")),
+                       price(meta.get("ask")), clean(meta.get("version")), clean(meta.get("code")), clean(meta.get("text"), 160)])]
+    for key, c in visual.PALETTE.items():
+        lines.append(";".join(["C", key, rgb(c["hex"]), rgb(c["text"]), rgb(visual.blend(c["hex"]))]))
+    for c in visual.CATEGORIES:
+        lines.append(";".join(["CAT", c["id"], clean(c["label"], 40), str(c["level"])]))
+    for tf, seq in sorted(seqs.items()):
+        lines.append("SEQ;%s;%d" % (tf, seq))
+    titles = next((p["titles"] for p in panels.values()), [])
+    for sec, title in titles:
+        lines.append("SEC;%s;%s" % (sec, clean(title)))
+    for tf, p in panels.items():
+        for sec, _title in p["titles"]:
+            for r in p[sec]:
+                # preco, bid, ask e spread o indicador le no proprio terminal, a cada tick
+                if sec == "mercado" and r["k"] in ("Preço", "Bid / Ask", "Spread"):
+                    continue
+                lines.append(";".join(["L", tf, sec, clean(r["k"], 40), clean(r["v"], 160), r.get("tone") or "", r.get("mark") or ""]))
+    return "#GoldTFM;%d\n%s\n#END;%d\n" % (FORMAT, "\n".join(lines), len(lines))
+
+
+def write(data_path, name, text):
+    """Grava um arquivo da ponte. -> (ok, caminho ou motivo)."""
+    path = os.path.join(folder(data_path), name)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".novo"
+        # fim de linha do Windows (\r\n): e o unico que a documentacao do MQL5 garante para FileReadString
+        with open(tmp, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(text)
+        try:
+            os.replace(tmp, path)             # troca de uma vez; o indicador nunca le um arquivo pela metade
+        except PermissionError:               # o MetaTrader 5 esta lendo neste instante: grava por cima
+            with open(path, "w", encoding="utf-8", newline="\r\n") as f:
+                f.write(text)
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return True, path
+    except OSError as e:
+        return False, "%s: %s" % (e.__class__.__name__, e)
+
+
+RETURN_FIELDS = (("tf", str), ("utc", int), ("seq", int), ("marks", int), ("visible", int), ("mode", int), ("panel", int),
+                 ("hovers", int), ("clicks", int), ("selftest", int), ("error", int), ("draw_ms", float), ("bid", float),
+                 ("ask", float), ("tick_msc", int), ("bar", int), ("ema20", float), ("ema50", float), ("ema200", float),
+                 ("rsi", float), ("atr", float), ("build", int))
+
+
+def parse_return(text):
+    """Le um retorno_*.txt. -> dict ou None (incompleto ou de outro formato)."""
+    rows = [r for r in text.replace("\r", "").split("\n") if r]
+    if len(rows) < 3 or rows[0] != "#GoldTFM;%d" % FORMAT or not rows[-1].startswith("#END"):
+        return None
+    f = rows[1].split(";")
+    if f[0] != "R" or len(f) < len(RETURN_FIELDS) + 1:
+        return None
+    try:
+        return {key: cast(v) for (key, cast), v in zip(RETURN_FIELDS, f[1:])}
+    except ValueError:
+        return None
+
+
+def read_returns(data_path):
+    """O que cada grafico respondeu: {periodo: dict}. Quem confere a idade e quem usa (campo utc)."""
+    out = {}
+    if not data_path:
+        return out
+    for tf in BRIDGE_TFS:
+        try:
+            with open(os.path.join(folder(data_path), "retorno_%s.txt" % tf), encoding="utf-8", errors="replace") as f:
+                r = parse_return(f.read(4000))
+        except OSError:
+            continue
+        if r and r["tf"] == tf:
+            out[tf] = r
+    return out
+
+
+# ------------------------------------------------------------------ instalacao dos arquivos .mq5
 
 
 def _metaeditor(terminal_path):
@@ -75,6 +256,7 @@ def install(data_path, src_dir, terminal_path=None, compile_now=True, run=subpro
         report["notes"].append("Pasta de dados do MetaTrader 5 não encontrada: %s" % data_path)
         return report
     try:
+        os.makedirs(folder(data_path), exist_ok=True)
         for name, kind in TARGETS.items():
             src = os.path.join(src_dir, name)
             dest_dir = os.path.join(data_path, "MQL5", kind, FOLDER)
@@ -88,7 +270,7 @@ def install(data_path, src_dir, terminal_path=None, compile_now=True, run=subpro
     editor = _metaeditor(terminal_path) if compile_now else None
     report["editor"] = editor
     if editor:
-        for name in TARGETS:                  # o indicador primeiro: o script procura a versao compilada dele
+        for name in TARGETS:                  # os indicadores primeiro: o script procura as versoes compiladas
             source = os.path.join(data_path, "MQL5", TARGETS[name], FOLDER, name)
             good, detail, log = _compile(editor, source, run)
             (report["compiled"] if good else report["failed"]).append({"file": name, "detail": detail, "log": log})

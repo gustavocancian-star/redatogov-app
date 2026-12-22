@@ -1,6 +1,4 @@
-"""Testes do instalador dos .mq5 na pasta do MetaTrader 5 e do diagnostico (sem rede).
-
-As marcacoes nao vao mais para o MetaTrader 5 (ficam so no painel): a ponte que gravava o arquivo saiu.
+"""Testes da ponte com o MetaTrader 5 (arquivos lidos e gravados), do instalador dos .mq5 e do diagnostico (sem rede).
 
     python tests/test_bridge.py
 """
@@ -19,7 +17,6 @@ import app  # noqa: E402
 import diagnostico  # noqa: E402
 import mt5bridge as br  # noqa: E402
 from test_mt5 import Sandbox, fake, feed  # noqa: E402
-from test_scenario import NOW, analysis, build, news_item, news_snap, trap  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OFF = 2 * 3600
@@ -31,15 +28,15 @@ def rows(text):
 
 def test_instala_na_pasta_do_terminal():
     data = tempfile.mkdtemp()
-    assert not hasattr(br, "write") and not hasattr(br, "compose")                     # nada de marcacoes no MT5
+    assert not br.installed(data)                                                      # sem o indicador compilado, nada e gravado
     rep = br.install(data, os.path.join(ROOT, "mt5"), terminal_path=None)
-    assert rep["ok"] and len(rep["copied"]) == 2 and not rep["compiled"] and not rep["failed"]
-    assert not os.path.exists(os.path.join(data, "MQL5", "Files", "GoldTFM"))           # nem a pasta do arquivo antigo
+    assert rep["ok"] and len(rep["copied"]) == len(br.TARGETS) and not rep["compiled"] and not rep["failed"]
+    assert not br.installed(data)                                                      # copiado, mas ainda nao compilado
     assert not os.path.exists(os.path.join(data, "MQL5", "Indicators", "GoldTFM", "OURO_Marcacoes.mq5"))
     for name, kind in br.TARGETS.items():
         dest = os.path.join(data, "MQL5", kind, "GoldTFM", name)
         assert open(dest, "rb").read() == open(os.path.join(ROOT, "mt5", name), "rb").read()
-    assert "MetaEditor não encontrado" in br.report_text(rep) and "2 arquivos copiados" in br.report_text(rep)
+    assert "MetaEditor não encontrado" in br.report_text(rep) and "%d arquivos copiados" % len(br.TARGETS) in br.report_text(rep)
     # com o MetaEditor presente: compila o indicador antes do script e le o registro de erros
     term = tempfile.mkdtemp()
     open(os.path.join(term, "MetaEditor64.exe"), "w").close()
@@ -59,11 +56,13 @@ def test_instala_na_pasta_do_terminal():
                 f.write("Result: 0 errors, 0 warnings\n")
 
     rep = br.install(data, os.path.join(ROOT, "mt5"), terminal_path=term, run=fake_run)
-    assert [os.path.basename(c[1]) for c in calls] == ["OURO_Medias.mq5", "OURO_Configurar.mq5"]
+    ordem = [os.path.basename(c[1]) for c in calls]
+    assert ordem == list(br.TARGETS) and ordem[-1] == "OURO_Configurar.mq5"             # o script por ultimo: usa os indicadores
+    assert br.installed(data)
     assert all(c[0].endswith("MetaEditor64.exe") for c in calls) and rep["editor"].endswith("MetaEditor64.exe")
     assert "error 123" in rep["failed"][0]["log"] and "0 errors" in rep["compiled"][0]["log"]
     # compilar de novo com sucesso: vale a data nova do arquivo compilado; se falhar, o compilado anterior continua la
-    old_ex5 = os.path.join(data, "MQL5", "Indicators", "GoldTFM", "OURO_Medias.ex5")
+    old_ex5 = os.path.join(data, "MQL5", "Indicators", "GoldTFM", "OURO_Leitura_IA.ex5")
     stamp = os.path.getmtime(old_ex5)
 
     def broken_run(cmd, **kw):
@@ -72,23 +71,82 @@ def test_instala_na_pasta_do_terminal():
             f.write("x.mq5(1,1) : error 100: quebrou\nResult: 1 errors, 0 warnings\n")
 
     again = br.install(data, os.path.join(ROOT, "mt5"), terminal_path=term, run=broken_run)
-    assert len(again["failed"]) == 2 and not again["compiled"] and os.path.getmtime(old_ex5) == stamp
+    assert len(again["failed"]) == len(br.TARGETS) and not again["compiled"] and os.path.getmtime(old_ex5) == stamp
 
     def crash_run(cmd, **kw):
         raise OSError("sem permissao")
 
     crashed = br.install(data, os.path.join(ROOT, "mt5"), terminal_path=term, run=crash_run)
-    assert len(crashed["failed"]) == 2 and "o MetaEditor não rodou" in crashed["failed"][0]["detail"]
-    assert [c["file"] for c in rep["compiled"]] == ["OURO_Medias.mq5"]
+    assert len(crashed["failed"]) == len(br.TARGETS) and "o MetaEditor não rodou" in crashed["failed"][0]["detail"]
+    assert [c["file"] for c in rep["compiled"]] == ordem[:-1]
     assert rep["failed"][0]["file"] == "OURO_Configurar.mq5" and "error 123" in rep["failed"][0]["detail"]
     assert "compilação falhou em: OURO_Configurar.mq5" in br.report_text(rep)
     missing = br.install(os.path.join(data, "nao_existe"), os.path.join(ROOT, "mt5"))
     assert not missing["ok"] and "não encontrada" in br.report_text(missing)
 
 
+def test_arquivos_da_ponte():
+    """O que o painel grava para o indicador: formato, relogio do servidor, numero que so muda com o conteudo."""
+    import painel
+    import visual
+    from test_visual import item, leitura, mtf, saude_ok
+    bars, an, sc, now = leitura(1, "5m")
+    marks = visual.build(an, sc, None, None, now, None, True, bars)
+    seq, text = br.marks_text("5m", marks, OFF, now)
+    r = rows(text)
+    assert r[0] == ["#GoldTFM", "3", "5m", str(seq), str(int(now))] and r[-1] == ["#END", str(len(r) - 2)]
+    assert sum(x[0] == "M" for x in r) == len(marks) and sum(x[0] == "I" for x in r) == 8 * len(marks)
+    assert all(len(x) == 18 for x in r if x[0] == "M") and all(len(x) == 11 for x in r if x[0] == "T")
+    nivel = next(x for x in r if x[0] == "T" and x[2] == "level")                      # horarios no relogio do servidor
+    traco = next(k for m in marks if m["id"] == nivel[1] for k in m["strokes"] if k["kind"] == "level")
+    assert int(nivel[4]) == traco["t1"] + OFF and abs(float(nivel[5]) - traco["p"]) < 0.001
+    assert br.marks_text("5m", marks, OFF, now + 60)[0] == seq                          # mesma analise: mesmo numero
+    assert br.marks_text("5m", marks[1:], OFF, now)[0] != seq
+    # texto com ponto e virgula ou quebra de linha nao quebra o arquivo
+    sujo = [dict(marks[0], summary="a;b\nc")]
+    assert [x for x in rows(br.marks_text("5m", sujo, OFF, now)[1]) if x[0] == "M"][0][-1] == "a,b c"
+    p = painel.build(an, sc, marks, {"bid": 4000.0, "ask": 4000.3, "spread": 0.3}, bars, "5m", mtf(**{"1h": "up"}), None, None,
+                     painel.status(saude_ok(), [item("ok")], now, now - 1, now - 1), now)
+    e = rows(br.state_text({"symbol": "GOLD", "bid": 4000.0, "ask": 4000.3, "version": "3", "code": "ok", "text": "Tudo; certo"},
+                           {"5m": p}, {"5m": seq}, now, OFF))
+    assert e[1][:6] == ["META", str(int(now)), str(int(now + OFF)), "GOLD", "4000.000", "4000.300"] and e[1][-1] == "Tudo, certo"
+    assert ["SEQ", "5m", str(seq)] in e and [x[2] for x in e if x[0] == "SEC"] == [t for _k, t in p["titles"]]
+    assert len([x for x in e if x[0] == "C"]) == len(visual.PALETTE) and len([x for x in e if x[0] == "CAT"]) == len(visual.CATEGORIES)
+    assert not any(x[0] == "L" and x[3] in ("Preço", "Bid / Ask", "Spread") for x in e)  # esses o indicador le no terminal
+
+
+def test_gravar_e_ler_de_volta():
+    data = tempfile.mkdtemp()
+    ok, path = br.write(data, "estado.txt", "linha 1\nlinha 2\n")
+    assert ok and open(path, "rb").read() == b"linha 1\r\nlinha 2\r\n" and os.listdir(br.folder(data)) == ["estado.txt"]
+    # o terminal esta com o arquivo aberto (o Windows recusa a troca): grava por cima
+    real = os.replace
+    try:
+        def ocupado(*_a):
+            raise PermissionError("em uso")
+        os.replace = ocupado
+        assert br.write(data, "estado.txt", "novo\n")[0] and open(path, "rb").read() == b"novo\r\n"
+    finally:
+        os.replace = real
+    assert os.listdir(br.folder(data)) == ["estado.txt"]                               # sem sobra do arquivo provisorio
+    arquivo = tempfile.NamedTemporaryFile(delete=False).name
+    assert br.write(arquivo, "x.txt", "y")[0] is False                                  # pasta impossivel: diz que falhou
+    linha = "R;5m;1794398436;679809476;23;3;1;1;7;2;1;0;0.4;4142.57;4142.87;1794405636000;1794405300;4135.391;4124.827;4081.915;82.195;1.3907;4000"
+    bom = "#GoldTFM;3\r\n%s\r\n#END;1\r\n" % linha
+    r = br.parse_return(bom)
+    assert (r["tf"], r["seq"], r["marks"], r["visible"], r["mode"], r["hovers"], r["selftest"]) == ("5m", 679809476, 23, 3, 1, 7, 1)
+    assert (r["bid"], r["ask"], r["ema200"], r["atr"], r["build"]) == (4142.57, 4142.87, 4081.915, 1.3907, 4000)
+    for ruim in ("", bom[:60], bom.replace("#END;1", ""), bom.replace("#GoldTFM;3", "#GoldTFM;2"), bom.replace("4142.57", "abc")):
+        assert br.parse_return(ruim) is None, ruim[:40]
+    for nome, texto in (("retorno_5m.txt", bom), ("retorno_1h.txt", bom), ("retorno_15m.txt", bom[:50])):
+        with open(os.path.join(br.folder(data), nome), "w", encoding="utf-8", newline="") as f:
+            f.write(texto)
+    assert list(br.read_returns(data)) == ["5m"] and br.read_returns(None) == {}        # periodo trocado e arquivo cortado: fora
+
+
 def test_diagnostico_com_o_terminal_simulado():
     data = tempfile.mkdtemp()
-    f = feed(fast=False, data_path=data)
+    f = feed(fast=False, data_path=data, aberto_agora=True)              # o teste passa a qualquer hora, com o mercado fechado
     f.connect()
     now = time.time()
     mid = f.quote()["mid"]

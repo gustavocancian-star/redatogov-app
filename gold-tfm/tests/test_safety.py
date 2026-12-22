@@ -62,7 +62,7 @@ def test_chamadas_ao_metatrader5_sao_so_de_leitura():
 
 def test_arquivos_do_metatrader_nao_negociam():
     files = sources(".mq5")
-    assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Medias.mq5",
+    assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Leitura_IA.mq5", "OURO_Medias.mq5",
                                                      "OURO_Remover_Marcacoes.mq5", "OURO_Scalper8.mq5",
                                                      "OURO_StopAlvo.mq5"]
     for path in files:

@@ -112,6 +112,7 @@ class Mt5Feed:
         self._prev_tick = None           # (tick.time, time.time()) da ultima amostra
         self.last_tick_server = None     # horario (relogio do servidor) do ultimo tick visto
         self.spread = None               # ask - bid do ultimo tick, em dolares
+        self._waited = {}                # (simbolo, periodo) -> quando esperou o historico chegar e ele veio curto
         self.last_quote = None           # ultimo tick lido: {"bid", "ask", "last", "time_server", "time_msc"}
         self.terminal = {}               # nome, versao e pastas do terminal (para o diagnostico)
         self.spec = {}                   # especificacao do simbolo (digitos, contrato, lote minimo)
@@ -403,11 +404,18 @@ class Mt5Feed:
             code = getattr(self.mt5, TF_NAMES[tf])
             want = count or TF_COUNT[tf]
             r = None
-            for _ in range(4):  # o terminal baixa o historico sob demanda na 1a vez
+            # o terminal baixa o historico sob demanda na 1a vez: espera um pouco por ele. Se mesmo assim vier pouco,
+            # e o que a corretora tem; esperar de novo a cada leitura so travaria as cotacoes.
+            patient = time.time() - self._waited.get((self.symbol, tf), 0.0) > 600
+            for i in range(4 if patient else 1):
+                if i:
+                    self.sleep(0.75)
                 r = self.mt5.copy_rates_from_pos(self.symbol, code, 0, want)
                 if r is not None and len(r) >= min(300, want):
                     break
-                self.sleep(0.75)
+            else:
+                if patient:
+                    self._waited[(self.symbol, tf)] = time.time()
             if r is None or len(r) == 0:
                 why = self._err()
                 if self.mt5.terminal_info() is None:

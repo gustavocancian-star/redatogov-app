@@ -149,7 +149,12 @@ def symbol_select(name, enable=True):
 # ------------------------------------------------------------ precos simulados
 
 def _open(t):
-    """Mesmo calendario do ouro na CME, em UTC real."""
+    """Mesmo calendario do ouro na CME, em UTC real.
+
+    STATE["aberto_agora"]: finge que o mercado esteve aberto nas ultimas 3 horas, para o teste passar a qualquer hora
+    do dia (inclusive na pausa diaria e no fim de semana)."""
+    if STATE.get("aberto_agora") and 0 <= time.time() - t < 3 * 3600:
+        return True
     et = datetime.fromtimestamp(t, _ET)
     wd, h = et.weekday(), et.hour
     if wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 18):
@@ -161,8 +166,19 @@ def _price(t):
     return 4000 + 80 * math.sin(t / 400000.0) + 20 * math.sin(t / 30000.0) + 6 * math.sin(t / 2100.0)
 
 
-def _bars_utc(step, count, now):
-    """Barras intraday em UTC real, da mais nova para a mais velha."""
+def _points(t, end, step):
+    """Precos dentro de um candle. Os periodos maiores usam os mesmos instantes dos candles de 1 minuto: assim a maxima e
+    a minima deles sao as dos candles menores, como num terminal de verdade."""
+    if step == 60:
+        x = np.linspace(t, end, 6)
+    else:
+        last = t + (int(end - t) - 1) // 60 * 60 if end > t else t
+        x = np.concatenate([np.arange(t, last, 12), np.linspace(last, end, 6)])
+    return 4000 + 80 * np.sin(x / 400000.0) + 20 * np.sin(x / 30000.0) + 6 * np.sin(x / 2100.0)
+
+
+def _bars_utc(step, count, now, fine=True):
+    """Barras intraday em UTC real, da mais nova para a mais velha. fine=False: so seis precos por candle."""
     t = int(now) - int(now) % step
     out = []
     guard = 0
@@ -170,7 +186,7 @@ def _bars_utc(step, count, now):
         guard += 1
         if _open(t):
             end = min(t + step, now) if t + step > now else t + step
-            pts = [_price(x) for x in np.linspace(t, end, 6)]
+            pts = _points(t, end, step if fine else 60).tolist()
             out.append((t, pts[0], max(pts), min(pts), pts[-1]))
         t -= step
     return out
@@ -185,7 +201,7 @@ def copy_rates_from_pos(symbol, timeframe, start_pos, count):
     off = STATE["offset_h"] * 3600
     if timeframe in (TIMEFRAME_D1, TIMEFRAME_H4):
         span = _STEP[timeframe]
-        h1 = _bars_utc(3600, count * (span // 3600) + 48, now)
+        h1 = _bars_utc(3600, count * (span // 3600) + 48, now, fine=timeframe == TIMEFRAME_H4 and count < 2000)
         days = {}
         for t, o, h, l, c in reversed(h1):  # agrupa pelo dia (ou bloco de 4 h) no relogio do servidor
             d = (t + off) - (t + off) % span

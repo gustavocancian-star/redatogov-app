@@ -53,9 +53,10 @@ enum ENUM_CHART_PROPERTY_INTEGER
    CHART_COLOR_BACKGROUND, CHART_COLOR_FOREGROUND, CHART_COLOR_GRID, CHART_COLOR_CHART_UP, CHART_COLOR_CHART_DOWN,
    CHART_COLOR_CANDLE_BULL, CHART_COLOR_CANDLE_BEAR, CHART_COLOR_CHART_LINE, CHART_COLOR_VOLUME, CHART_COLOR_BID,
    CHART_COLOR_ASK, CHART_COLOR_LAST, CHART_COLOR_STOP_LEVEL, CHART_WINDOWS_TOTAL, CHART_BRING_TO_TOP,
-   CHART_WIDTH_IN_PIXELS, CHART_HEIGHT_IN_PIXELS
+   CHART_WIDTH_IN_PIXELS, CHART_HEIGHT_IN_PIXELS, CHART_FIRST_VISIBLE_BAR, CHART_FOREGROUND, CHART_EVENT_MOUSE_MOVE,
+   CHART_SHOW_TRADE_LEVELS
   };
-enum ENUM_CHART_PROPERTY_DOUBLE { CHART_SHIFT_SIZE };
+enum ENUM_CHART_PROPERTY_DOUBLE { CHART_SHIFT_SIZE, CHART_PRICE_MIN, CHART_PRICE_MAX };
 enum ENUM_CHART_MODE { CHART_BARS, CHART_CANDLES, CHART_LINE };
 enum ENUM_CHART_VOLUME_MODE { CHART_VOLUME_HIDE, CHART_VOLUME_TICK, CHART_VOLUME_REAL };
 enum ENUM_APPLIED_PRICE { PRICE_CLOSE, PRICE_OPEN };
@@ -65,20 +66,24 @@ enum ENUM_SYMBOL_INFO_DOUBLE { SYMBOL_BID, SYMBOL_ASK, SYMBOL_POINT, SYMBOL_TRAD
                                SYMBOL_VOLUME_MAX, SYMBOL_VOLUME_STEP };
 enum ENUM_SYMBOL_INFO_INTEGER { SYMBOL_DIGITS, SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_TRADE_FREEZE_LEVEL };
 enum ENUM_TERMINAL_INFO_INTEGER { TERMINAL_BUILD, TERMINAL_SCREEN_DPI, TERMINAL_TRADE_ALLOWED, TERMINAL_CONNECTED };
-enum ENUM_OBJECT { OBJ_TREND, OBJ_RECTANGLE, OBJ_ARROW, OBJ_TEXT, OBJ_VLINE, OBJ_LABEL };
+enum ENUM_OBJECT { OBJ_TREND, OBJ_RECTANGLE, OBJ_ARROW, OBJ_TEXT, OBJ_VLINE, OBJ_LABEL, OBJ_RECTANGLE_LABEL };
 enum ENUM_OBJECT_PROPERTY_INTEGER
   {
    OBJPROP_COLOR, OBJPROP_BACK, OBJPROP_SELECTABLE, OBJPROP_HIDDEN, OBJPROP_STYLE, OBJPROP_WIDTH, OBJPROP_RAY_RIGHT,
    OBJPROP_RAY_LEFT, OBJPROP_FILL, OBJPROP_ARROWCODE, OBJPROP_FONTSIZE, OBJPROP_ANCHOR, OBJPROP_CORNER,
-   OBJPROP_XDISTANCE, OBJPROP_YDISTANCE
+   OBJPROP_XDISTANCE, OBJPROP_YDISTANCE, OBJPROP_XSIZE, OBJPROP_YSIZE, OBJPROP_BGCOLOR, OBJPROP_BORDER_TYPE
   };
+enum ENUM_BORDER_TYPE { BORDER_FLAT };
+enum ENUM_LINE_STYLE { STYLE_SOLID, STYLE_DASH, STYLE_DOT };
+enum ENUM_DRAW_TYPE { DRAW_NONE, DRAW_LINE };
+enum ENUM_ARROW_ANCHOR { ANCHOR_TOP, ANCHOR_BOTTOM };
 enum ENUM_OBJECT_PROPERTY_STRING { OBJPROP_TEXT, OBJPROP_TOOLTIP, OBJPROP_FONT };
-enum ENUM_ANCHOR_POINT { ANCHOR_LEFT_UPPER, ANCHOR_LEFT_LOWER, ANCHOR_RIGHT_UPPER, ANCHOR_RIGHT_LOWER };
+enum ENUM_ANCHOR_POINT { ANCHOR_LEFT_UPPER, ANCHOR_LEFT, ANCHOR_LEFT_LOWER, ANCHOR_RIGHT_UPPER, ANCHOR_RIGHT_LOWER };
 enum ENUM_BASE_CORNER { CORNER_LEFT_UPPER, CORNER_RIGHT_UPPER, CORNER_RIGHT_LOWER };
-enum ENUM_CHART_EVENT { CHARTEVENT_CHART_CHANGE };
+enum ENUM_CHART_EVENT { CHARTEVENT_MOUSE_MOVE, CHARTEVENT_CLICK, CHARTEVENT_OBJECT_CLICK, CHARTEVENT_CHART_CHANGE };
 enum ENUM_CUSTOMIND_PROPERTY_STRING { INDICATOR_SHORTNAME };
 enum ENUM_CUSTOMIND_PROPERTY_INTEGER { INDICATOR_DIGITS };
-enum ENUM_PLOT_PROPERTY_INTEGER { PLOT_DRAW_BEGIN };
+enum ENUM_PLOT_PROPERTY_INTEGER { PLOT_DRAW_BEGIN, PLOT_DRAW_TYPE };
 enum ENUM_INDEXBUFFER_TYPE { INDICATOR_DATA, INDICATOR_COLOR_INDEX, INDICATOR_CALCULATIONS };
 enum ENUM_INIT_RETCODE { INIT_SUCCEEDED, INIT_FAILED, INIT_PARAMETERS_INCORRECT };
 
@@ -88,6 +93,16 @@ const int  FILE_READ = 1, FILE_WRITE = 2, FILE_BIN = 4, FILE_CSV = 8, FILE_TXT =
 const uint CP_ACP = 0, CP_UTF8 = 65001;
 const color clrGold = 1, clrDodgerBlue = 2, clrMediumOrchid = 3, clrSilver = 4, clrOrange = 5, clrLimeGreen = 6,
             clrTomato = 7;
+
+struct MqlTick
+  {
+   datetime time;
+   double   bid, ask, last;
+   ulong    volume;
+   long     time_msc;
+   uint     flags;
+   double   volume_real;
+  };
 
 extern const string          _Symbol;
 extern const ENUM_TIMEFRAMES _Period;
@@ -99,12 +114,17 @@ template<typename... A> void Alert(A... args);
 template<typename... A> void PrintFormat(string format, A... args);
 template<typename... A> string StringFormat(string format, A... args);
 void     Sleep(int milliseconds);
+ulong    GetTickCount64();
+ulong    GetMicrosecondCount();
 int      GetLastError();
 void     ResetLastError();
 datetime TimeGMT();
 double   MathAbs(double value);
 double   MathCeil(double value);
 double   MathRound(double value);
+double   MathSqrt(double value);
+double   MathMax(double value1, double value2);
+double   MathMin(double value1, double value2);
 double   NormalizeDouble(double value, int digits);
 datetime TimeCurrent();
 int      TerminalInfoInteger(ENUM_TERMINAL_INFO_INTEGER property_id);
@@ -113,6 +133,7 @@ int      StringLen(string string_value);
 int      StringFind(string string_value, string match_substring, int start_pos = 0);
 string   StringSubstr(string string_value, int start_pos, int length = -1);
 ushort   StringGetCharacter(string string_value, int pos);
+string   ShortToString(ushort symbol_code);
 bool     StringToUpper(string &string_var);
 bool     StringToLower(string &string_var);
 int      StringSplit(const string string_value, const ushort separator, dynarray<string> &result);
@@ -140,6 +161,15 @@ bool     SymbolSelect(string name, bool select);
 string   SymbolInfoString(string name, ENUM_SYMBOL_INFO_STRING prop_id);
 double   SymbolInfoDouble(string name, ENUM_SYMBOL_INFO_DOUBLE prop_id);
 long     SymbolInfoInteger(string name, ENUM_SYMBOL_INFO_INTEGER prop_id);
+bool     SymbolInfoTick(string symbol, MqlTick &tick);
+
+bool     GlobalVariableCheck(string name);
+double   GlobalVariableGet(string name);
+datetime GlobalVariableSet(string name, double value);
+void     GlobalVariablesFlush();
+
+bool     TextSetFont(const string name, int size, uint flags, int orientation = 0);
+bool     TextGetSize(const string text, uint &width, uint &height);
 
 long     ChartID();
 long     ChartFirst();
@@ -163,6 +193,11 @@ int      ChartIndicatorsTotal(long chart_id, int sub_window);
 
 int      iCustom(string symbol, ENUM_TIMEFRAMES period, string name);
 datetime iTime(const string symbol, ENUM_TIMEFRAMES timeframe, int shift);
+double   iHigh(const string symbol, ENUM_TIMEFRAMES timeframe, int shift);
+double   iLow(const string symbol, ENUM_TIMEFRAMES timeframe, int shift);
+int      iBarShift(const string symbol, ENUM_TIMEFRAMES timeframe, datetime time, bool exact = false);
+int      CopyBuffer(int indicator_handle, int buffer_num, int start_pos, int count, dynarray<double> &buffer);
+bool     IndicatorRelease(int indicator_handle);
 int      PeriodSeconds(ENUM_TIMEFRAMES period = PERIOD_CURRENT);
 int      iRSI(string symbol, ENUM_TIMEFRAMES period, int ma_period, ENUM_APPLIED_PRICE applied_price);
 int      iATR(string symbol, ENUM_TIMEFRAMES period, int ma_period);

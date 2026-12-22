@@ -205,8 +205,25 @@ def test_periodos_curtos_e_h4_nativo():
         pass
 
 
+def test_historico_curto_espera_uma_vez_so():
+    """Corretora com menos de 300 candles de um periodo: espera o download uma vez e nao trava as leituras seguintes."""
+    f, naps, real = feed(), [], fake.copy_rates_from_pos
+    f.sleep = naps.append
+    f.connect()
+    naps.clear()
+    try:
+        fake.copy_rates_from_pos = lambda s, tf, pos, n: (lambda r: r if r is None or tf != fake.TIMEFRAME_D1 else r[-120:])(real(s, tf, pos, n))
+        assert len(f.rates("1d")) <= 120 and len(naps) == 3
+        assert f.rates("1d") and f.rates("1d") and len(naps) == 3           # nas proximas, nenhuma espera
+        assert len(f.rates("5m")) == 3000 and len(naps) == 3                # os outros periodos nao sao afetados
+        f._waited.clear()                                                   # dez minutos depois, tenta de novo com calma
+        assert f.rates("1d") and len(naps) == 6
+    finally:
+        fake.copy_rates_from_pos = real
+
+
 def test_cotacao_spread_e_ticks():
-    f = feed(fast=False, offset_h=3)
+    f = feed(fast=False, offset_h=3, aberto_agora=True)
     f.connect()
     q = f.quote()
     assert q["ask"] > q["bid"] > 0 and abs(q["spread"] - 0.30) < 0.011 and abs(q["mid"] - (q["bid"] + q["ask"]) / 2) < 0.01
@@ -314,6 +331,7 @@ class Sandbox:
             setattr(app, k, v)
         with app._cache_lock:
             app._cache.clear()
+        fake.STATE["aberto_agora"] = self.open_market is True
         return self
 
     @staticmethod
@@ -321,6 +339,7 @@ class Sandbox:
         raise AssertionError("o Yahoo nao pode ser consultado quando a fonte e o MetaTrader 5")
 
     def __exit__(self, *exc):
+        fake.STATE["aberto_agora"] = False
         for k, v in self.old.items():
             setattr(app, k, v)
         with app._cache_lock:
@@ -449,7 +468,8 @@ def test_cotacao_acompanha_o_tick():
             bar = q["bar"]
             assert bar["time"] % step == 0 and 0 <= time.time() - bar["time"] < step + 5, tf
             assert bar["high"] >= bar["close"] >= bar["low"] and abs(bar["close"] - q["bid"]) < 1.0
-        assert app.api_quote(app.params({"src": ["yahoo"]})) == {"source": "yahoo", "live": False}
+        q = app.api_quote(app.params({"src": ["yahoo"]}))
+        assert q["source"] == "yahoo" and q["live"] is False and q["saude"]["code"] != "ok"
 
 
 def test_dados_parados_suspendem_a_analise():

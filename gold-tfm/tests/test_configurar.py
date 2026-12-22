@@ -252,8 +252,8 @@ def test_caminho_feliz_monta_os_graficos_no_perfil_novo():
     out = pc.text()
     # ordem: so depois de compilar pergunta; so depois do sim solta a ligacao... e pede para fechar
     kinds = pc.kinds()
-    assert kinds == ["feed_close", "compile", "compile", "ask", "close", "launch", "close", "launch"], kinds
-    assert [e[1] for e in pc.events if e[0] == "compile"] == ["OURO_Medias.mq5", "OURO_Configurar.mq5"]
+    assert kinds == ["feed_close", *["compile"] * len(mt5bridge.TARGETS), "ask", "close", "launch", "close", "launch"], kinds
+    assert [e[1] for e in pc.events if e[0] == "compile"] == list(mt5bridge.TARGETS)
     # as marcacoes ficam so no painel: o configurador nao as pede ao script nem liga o envio
     assert "ficam só no painel Gold TFM" in out and not os.path.exists(os.path.join(pc.root, "estado.json"))
     # 1a abertura: com o arquivo de configuracao, numa pasta sem espacos; 2a: normal, ja no perfil novo
@@ -271,7 +271,7 @@ def test_caminho_feliz_monta_os_graficos_no_perfil_novo():
     assert len(cfg.chart_files(pc.profile_dir())) == 5
     assert len(cfg.chart_files(os.path.join(pc.data, "MQL5", "Profiles", "Charts", "Default"))) == 2
     for must in ("[1/5]", "[2/5]", "[3/5]", "[4/5]", "[5/5]", "ActivTrades MetaTrader 5", "conta demo", "Ouro na corretora: GOLD (Gold Spot)",
-                 "2 arquivos copiados", "OURO_Configurar.mq5 compilado (0 erros, 0 avisos)", "informado pelo próprio terminal",
+                 "%d arquivos copiados" % len(mt5bridge.TARGETS), "OURO_Configurar.mq5 compilado (0 erros, 0 avisos)", "informado pelo próprio terminal",
                  "Gráficos do ouro (GOLD): M5, M1, M15, H1, H4", "Médias de 20, 50 e 200 em 5 de 5 gráficos", "RSI 14 e ATR 14 no M5",
                  "Modelos salvos: OURO-ANALISE e OURO-LIMPO", 'Perfil "OURO - MONITORAMENTO E ANALISE" gravado com 5 gráficos',
                  "Cores: fundo branco, candles azuis nas altas e pretos nas baixas",
@@ -353,7 +353,7 @@ def test_script_que_nao_responde_devolve_o_terminal_ao_normal():
     assert go(pc) == 1
     out = pc.text()
     assert "o script não avisou que terminou" in out and "dê dois cliques em OURO_Configurar" in out
-    assert pc.kinds() == ["feed_close", "compile", "compile", "ask", "close", "launch", "close", "launch"]
+    assert pc.kinds() == ["feed_close", *["compile"] * len(mt5bridge.TARGETS), "ask", "close", "launch", "close", "launch"]
     assert pc.launches[1] == '"%s"' % pc.exe                                         # reabre do jeito normal, no perfil de antes
     assert not os.path.exists(pc.profile_dir())                                      # o perfil vazio que eu criei some
     assert len(pc.procs) == 1 and "ini" not in list(pc.sessions.values())[0]
@@ -555,7 +555,7 @@ def test_script_e_configurador_falam_a_mesma_lingua():
 
 def test_marcacoes_nao_vao_mais_para_o_mt5():
     """O indicador de marcacoes saiu do programa: nem o configurador nem o botao do painel o instalam ou ligam."""
-    assert set(mt5bridge.TARGETS) == {"OURO_Medias.mq5", "OURO_Configurar.mq5"}
+    assert set(mt5bridge.TARGETS) == {"OURO_Medias.mq5", "OURO_Leitura_IA.mq5", "OURO_Configurar.mq5"}
     assert not os.path.exists(os.path.join(ROOT, "mt5", "OURO_Marcacoes.mq5"))
     assert not hasattr(cfg.Windows, "enable_marks")
     text = open(os.path.join(ROOT, "configurar_mt5.py"), encoding="utf-8").read()

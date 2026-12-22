@@ -30,7 +30,6 @@ const double EMPTY_VALUE = 1.7976931348623157e308;
 const uint   TRADE_RETCODE_PLACED = 10008, TRADE_RETCODE_DONE = 10009;
 
 struct MqlRates { datetime time; double open; double high; double low; double close; long tick_volume; int spread; long real_volume; };
-struct MqlTick { datetime time; double bid; double ask; double last; ulong volume; long time_msc; uint flags; double volume_real; };
 struct MqlDateTime { int year; int mon; int day; int hour; int min; int sec; int day_of_week; int day_of_year; };
 struct MqlTradeTransaction { ulong deal; ENUM_TRADE_TRANSACTION_TYPE type; string symbol; };
 struct MqlTradeRequest { ulong position; double sl; double tp; };
@@ -55,10 +54,7 @@ int      iMA(string symbol, ENUM_TIMEFRAMES period, int ma_period, int ma_shift,
              ENUM_APPLIED_PRICE applied_price);
 int      iBands(string symbol, ENUM_TIMEFRAMES period, int bands_period, int bands_shift, double deviation,
                 ENUM_APPLIED_PRICE applied_price);
-int      CopyBuffer(int indicator_handle, int buffer_num, int start_pos, int count, dynarray<double> &buffer);
-bool     IndicatorRelease(int indicator_handle);
 int      CopyRates(string symbol, ENUM_TIMEFRAMES timeframe, int start_pos, int count, dynarray<MqlRates> &rates_array);
-bool     SymbolInfoTick(string symbol, MqlTick &tick);
 bool     SymbolInfoSessionTrade(string name, ENUM_DAY_OF_WEEK day_of_week, uint session_index, datetime &from, datetime &to);
 bool     TimeToStruct(datetime dt, MqlDateTime &dt_struct);
 string   TimeToString(datetime value, int mode = TIME_DATE | TIME_MINUTES);

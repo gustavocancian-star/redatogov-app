@@ -33,6 +33,3 @@ double   PositionGetDouble(ENUM_POSITION_PROPERTY_DOUBLE property_id);
 string   PositionGetString(ENUM_POSITION_PROPERTY_STRING property_id);
 int      MQLInfoInteger(ENUM_MQL_INFO_INTEGER property_id);
 long     AccountInfoInteger(ENUM_ACCOUNT_INFO_INTEGER property_id);
-bool     GlobalVariableCheck(const string name);
-double   GlobalVariableGet(const string name);
-datetime GlobalVariableSet(const string name, double value);

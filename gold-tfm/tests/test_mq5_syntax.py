@@ -21,7 +21,7 @@ ROOT = os.path.dirname(HERE)
 SHIM = os.path.join(HERE, "mql5_shim.h")
 SHIM_NEGOCIACAO = os.path.join(HERE, "mql5_shim_negociacao.h")   # so para o robo de stop e alvo
 SHIM_ROBO = os.path.join(HERE, "mql5_shim_robo.h")               # so para o robo de scalp (testador e demo)
-FILES = ("OURO_Medias.mq5", "OURO_Configurar.mq5", "OURO_Remover_Marcacoes.mq5")
+FILES = ("OURO_Medias.mq5", "OURO_Leitura_IA.mq5", "OURO_Configurar.mq5", "OURO_Remover_Marcacoes.mq5")
 FILES_NEGOCIACAO = ("OURO_StopAlvo.mq5",)
 FILES_ROBO = ("OURO_Scalper8.mq5",)
 

@@ -19,9 +19,11 @@ Variaveis de ambiente: PORT (8765), HOST (127.0.0.1), OPEN_BROWSER (1),
 TFM_MODEL (google/timesfm-2.5-200m-pytorch), TFM_CONTEXT (1024).
 """
 
+import collections
 import json
 import math
 import os
+import sys
 import threading
 import time
 import traceback
@@ -35,11 +37,13 @@ import numpy as np
 import diagnostico
 import historico
 import indicators
+import leitura
 import mt5bridge
 import news as newsmod
 import scalp
 import scenario
 import structure
+import visual
 from marketcal import ET, day_start, market_open, trading_day
 from mt5feed import Mt5Feed
 from spotfeed import BasisEstimator, SpotFeed
@@ -97,6 +101,27 @@ def load_config():
 
 CONFIG = load_config()
 MT5 = Mt5Feed(CONFIG, offset_file=os.path.join(ROOT, "mt5_offset.json"))
+
+# erros inesperados do programa: aparecem na verificacao "Erros nos registros" do indicador de saude
+_errors, _errors_lock = collections.deque(maxlen=30), threading.Lock()
+
+
+def note_error(where, e):
+    """Registra um erro inesperado (o mesmo erro repetido soma no mesmo registro e so e impresso uma vez)."""
+    text, now = "%s: %s" % (e.__class__.__name__, str(e)[:160]), time.time()
+    with _errors_lock:
+        last = next((x for x in _errors if x["where"] == where and x["text"] == text and now - x["time"] < 3600), None)
+        if last:
+            last.update(count=last["count"] + 1, time=now)
+            return
+        _errors.append({"where": where, "text": text, "time": now, "first": now, "count": 1})
+    print("[erro] %s" % where, flush=True)
+    traceback.print_exception(type(e), e, e.__traceback__)
+
+
+def errors():
+    with _errors_lock:
+        return sorted((dict(x) for x in _errors), key=lambda x: x["time"])
 
 
 # ------------------------------------------------------------------ modelo
@@ -542,8 +567,7 @@ def history_tick(now=None):
     except RuntimeError as e:          # MT5 caiu no meio: tenta de novo no proximo passo
         HIST["error"] = str(e)[:160]
     except Exception as e:  # noqa: BLE001 - o historico nunca derruba a rotina de mercado
-        if HIST["error"] != e.__class__.__name__:
-            traceback.print_exc()
+        note_error("histórico", e)
         HIST["error"] = e.__class__.__name__
 
 
@@ -616,6 +640,37 @@ def api_history_item(qs):
     return item
 
 
+def mark_stats():
+    """Resultados do historico por tipo e por (tipo, periodo): a base do grau de confianca das marcacoes."""
+    def calc():
+        groups = {}
+        for rec, out in HISTORY.rows():
+            for key in (rec["kind"], (rec["kind"], rec["tf"])):
+                groups.setdefault(key, []).append((rec, out))
+        return {key: historico.tally(rows) for key, rows in groups.items()}
+    return cached(("mark_stats",), 60, calc) if HIST["enabled"] else {}
+
+
+LEITURA = leitura.Leitura(sys.modules[__name__], enabled=CONFIG.get("mt5_leitura", True) is not False)
+
+
+def api_saude(qs):
+    """As 14 verificacoes e o estado geral. ?agora=1 mede de novo neste instante."""
+    now = time.time()
+    if qs.get("agora", ["0"])[0] == "1" or LEITURA.items is None:
+        LEITURA.check(now)
+    return {"resumo": LEITURA.summary(now), "itens": LEITURA.items, "erros": errors()[-10:], "agora": int(now),
+            "leituras": {tf: {"hora": int(r["time"]), "ms": round(r["ms"] or 0), "marcacoes": len(r["marks"])} for tf, r in LEITURA.rows.items()},
+            "graficos": LEITURA.returns, "mt5_leitura": LEITURA.enabled, "indicador_instalado": LEITURA.installed}
+
+
+def api_saude_pagina(body):
+    """Resultado do teste que a pagina aberta faz em si mesma (a explicacao aparece ao passar o mouse?)."""
+    LEITURA.page = {"time": time.time(), "hover": body.get("hover") is True, "marks": int(body.get("marks") or 0),
+                    "draw_ms": float(body.get("draw_ms") or 0.0)}
+    return {"ok": True}
+
+
 def api_mt5_install():
     """Copia o script e os indicadores para a pasta do MetaTrader 5 (so quando o usuario pede)."""
     if not MT5.connected:
@@ -634,7 +689,7 @@ def api_diagnostic():
 
 def market_loop():
     """Rotina de mercado: roda a cada 2 segundos, independente da rotina de noticias."""
-    st = {"next_tech": 0.0, "next_events": 0.0, "next_bridge": 0.0}
+    st = {"next_tech": 0.0, "next_events": 0.0}
     while True:
         try:
             market_tick(st)
@@ -642,8 +697,7 @@ def market_loop():
         except RuntimeError as e:
             RADAR["tech_error"] = str(e)[:160]
         except Exception as e:  # noqa: BLE001 - a rotina nunca pode morrer
-            if RADAR["tech_error"] != e.__class__.__name__:
-                traceback.print_exc()
+            note_error("rotina de mercado", e)
             RADAR["tech_error"] = e.__class__.__name__
         time.sleep(2)
 
@@ -659,8 +713,8 @@ def news_loop():
                 radar_news()
                 RADAR["news_error"], RADAR["last_news"] = None, int(time.time())
             except Exception as e:  # noqa: BLE001 - o monitor nunca pode morrer
+                note_error("monitor de notícias", e)
                 RADAR["news_error"] = e.__class__.__name__
-                traceback.print_exc()
         time.sleep(1)
 
 
@@ -682,6 +736,7 @@ def start_radar():
     start_history()
     threading.Thread(target=market_loop, name="rotina-mercado", daemon=True).start()
     threading.Thread(target=news_loop, name="rotina-noticias", daemon=True).start()
+    LEITURA.start()
 
 
 def radar_state():
@@ -1012,10 +1067,16 @@ def api_data(p):
         except RuntimeError:
             out["quote"] = None
         out["ticks"] = cached(("tick_stats", MT5.symbol), 20, lambda: MT5.tick_stats(300))
-    an, _view, _closed = analyze_bars(bars, p["tf"], now, src, reference_bars(p["tf"], src, basis))
+    an, view, closed = analyze_bars(bars, p["tf"], now, src, reference_bars(p["tf"], src, basis))
     out["analysis"] = an
     out["mtf"] = mtf_trends(src, p["tf"])
     issue = feed.get("text") if feed.get("stale") else None
+
+    def layer(sc):
+        """Camada visual e painel lateral, prontos para desenhar (a pagina e o MetaTrader 5 usam os mesmos)."""
+        marks = LEITURA.draw(an, sc, view, closed, now)
+        out["marks"], out["panel"] = marks, LEITURA.panel(
+            {"src": src, "tf": p["tf"], "an": an, "sc": sc, "marks": marks, "view": view, "mtf": out["mtf"]}, out.get("quote"), now)
 
     def scenarios(fc=None):
         return scenario.build(an, out["mtf"], news_snapshot(), MACRO.snapshot(), calendar_events(), now=now,
@@ -1023,6 +1084,8 @@ def api_data(p):
                               data_issue=issue)
 
     out["scenario"] = scenarios()
+    out["visual"], out["saude"] = visual.spec(), LEITURA.summary(now)
+    layer(out["scenario"])
     if not MODEL.ready.is_set():
         return out
     # So candles fechados: o modelo leva segundos para rodar e o candle em formacao muda a cada tick. Com ele
@@ -1045,6 +1108,7 @@ def api_data(p):
         plan["breakeven"] = round(min(1.0, (1.0 + cost_r) / (1.0 + plan["rr"])), 3)
     out["plan"] = plan
     out["scenario"] = scenarios({"lo": float(q[-1, 0]), "hi": float(q[-1, 8]), "bars": p["h"]})
+    layer(out["scenario"])
     return out
 
 
@@ -1053,13 +1117,13 @@ def api_quote(p):
     src = resolve_source(p["src"])
     now = time.time()
     if src != "mt5":
-        return {"source": src, "live": False}
+        return {"source": src, "live": False, "saude": LEITURA.summary(now)}
     q = MT5.quote()
     bar = MT5.rates(p["tf"], count=2)[-1]             # candle em formacao (ou o ultimo, com o mercado fechado)
     health = mt5_health(now)
     return {"source": "mt5", "symbol": MT5.symbol, "bid": q["bid"], "ask": q["ask"], "spread": q["spread"],
             "mid": q["mid"], "time": q["time_utc"], "age_s": round(max(0.0, now - q["time_utc_ms"] / 1000.0), 1),
-            "live": health["live"], "health": health, "tf": p["tf"],
+            "live": health["live"], "health": health, "saude": LEITURA.summary(now), "tf": p["tf"],
             "bar": {"time": bar[0], "open": round(bar[1], 2), "high": round(bar[2], 2), "low": round(bar[3], 2),
                     "close": round(bar[4], 2), "volume": round(bar[5])}}
 
@@ -1310,16 +1374,39 @@ def api_backtest(p):
 CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 
 
+_calendar_lock = threading.Lock()
+
+
 def api_calendar():
-    """Indicadores dos EUA de impacto alto e medio desta semana (movem o ouro)."""
+    """Indicadores dos EUA de impacto alto e medio desta semana (movem o ouro).
+
+    Vai a internet no maximo uma vez por hora (dois minutos depois de uma falha), e uma rotina por vez: as outras
+    usam o que ja havia. Sem isso, com a agenda fora do ar cada analise esperaria a tentativa terminar.
+    """
     with _cache_lock:
         hit = _cache.get(("calendar",))
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
+    if not _calendar_lock.acquire(blocking=hit is None):
+        return hit[1]
+    try:
+        with _cache_lock:
+            new = _cache.get(("calendar",))
+        if new and new is not hit and time.time() - new[0] < 3600:
+            return new[1]                             # outra rotina buscou enquanto esta esperava
+        out = _fetch_calendar(hit[1]["events"] if hit else [])
+        with _cache_lock:
+            _cache[("calendar",)] = (time.time() - (3600 - 120 if out["error"] else 0), out)
+        return out
+    finally:
+        _calendar_lock.release()
+
+
+def _fetch_calendar(last_known):
     try:
         data = http_json(CALENDAR_URL, timeout=12)
     except Exception as e:  # noqa: BLE001 - sem agenda o painel segue funcionando
-        return {"events": hit[1]["events"] if hit else [], "error": e.__class__.__name__}
+        return {"events": last_known, "error": e.__class__.__name__}
     events = []
     for e in data if isinstance(data, list) else []:
         if e.get("country") != "USD" or e.get("impact") not in ("High", "Medium"):
@@ -1332,10 +1419,7 @@ def api_calendar():
                        "impact": "alto" if e["impact"] == "High" else "medio",
                        "forecast": e.get("forecast") or None, "previous": e.get("previous") or None})
     events.sort(key=lambda x: x["time"])
-    out = {"events": events, "error": None}
-    with _cache_lock:
-        _cache[("calendar",)] = (time.time(), out)
-    return out
+    return {"events": events, "error": None}
 
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
@@ -1515,19 +1599,21 @@ class Handler(BaseHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionError):
                     pass
                 return None
+            if url.path == "/api/saude":
+                return self.send_json(api_saude(qs))
             if url.path == "/api/status":
                 return self.send_json({"ready": MODEL.ready.is_set(), "error": MODEL.error, "model": MODEL_ID,
                                        "mt5": MT5.state(), "health": mt5_health(), "radar": radar_state(),
-                                       "celular": endereco_celular(), "version": VERSION})
+                                       "saude": LEITURA.summary(), "celular": endereco_celular(), "version": VERSION})
         except SourceDown as e:    # a corretora nao esta disponivel: o painel explica e suspende a analise
-            return self.send_json(dict(e.extra, error=str(e), radar=radar_state()), 503)
+            return self.send_json(dict(e.extra, error=str(e), radar=radar_state(), saude=LEITURA.summary()), 503)
         except RuntimeError as e:  # erros esperados (dados insuficientes, modelo carregando)
             return self.send_json({"error": str(e)}, 503)
         except (OSError, ValueError, KeyError) as e:  # rede fora do ar, resposta inesperada do Yahoo
-            traceback.print_exc()
+            note_error("pedido %s" % url.path, e)
             return self.send_json({"error": "falha ao buscar dados de mercado (%s)" % e.__class__.__name__}, 502)
         except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
+            note_error("pedido %s" % url.path, e)
             return self.send_json({"error": "%s: %s" % (e.__class__.__name__, e)}, 500)
         rel = {"/": "index.html", "": "index.html", "/historico": "historico.html",
                "/historico/": "historico.html"}.get(url.path) or url.path.lstrip("/")
@@ -1554,10 +1640,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path == "/api/mt5/install":
                 return self.send_json(api_mt5_install())
+            if url.path == "/api/saude/pagina":
+                size = min(int(self.headers.get("Content-Length") or 0), 2000)
+                return self.send_json(api_saude_pagina(json.loads(self.rfile.read(size) or b"{}")))
         except RuntimeError as e:
             return self.send_json({"error": str(e)}, 503)
         except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
+            note_error("pedido %s" % url.path, e)
             return self.send_json({"error": "%s: %s" % (e.__class__.__name__, e)}, 500)
         return self.send_json({"error": "nao encontrado"}, 404)
 
@@ -1602,7 +1691,7 @@ def main():
         start_radar()   # rotina de mercado (2 s) e rotina de noticias (5 min), independentes
     print("Gold TFM em %s" % url, flush=True)
     print("Carregando o modelo TimesFM em segundo plano (na 1a vez ele e baixado, ~900 MB).", flush=True)
-    print("Monitor de noticias (a cada 5 min) e alertas rodando em segundo plano enquanto esta janela estiver aberta.",
+    print("Leitura da IA, monitor de noticias (a cada 5 min) e alertas rodando enquanto esta janela estiver aberta.",
           flush=True)
     print("Deixe esta janela aberta enquanto usa a plataforma. Para encerrar, feche-a.", flush=True)
     open_browser()
