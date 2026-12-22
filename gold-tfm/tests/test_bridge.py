@@ -131,7 +131,7 @@ def test_gravar_e_ler_de_volta():
     assert os.listdir(br.folder(data)) == ["estado.txt"]                               # sem sobra do arquivo provisorio
     arquivo = tempfile.NamedTemporaryFile(delete=False).name
     assert br.write(arquivo, "x.txt", "y")[0] is False                                  # pasta impossivel: diz que falhou
-    linha = "R;5m;1794398436;679809476;23;3;1;1;7;2;1;0;0.4;4142.57;4142.87;1794405636000;1794405300;4135.391;4124.827;4081.915;82.195;1.3907;4000"
+    linha = "R;5m;1794398436;679809476;23;3;1;1;7;2;1;0;0.4;4142.57;4142.87;1794405636000;1794405300;4135.391;4124.827;4081.915;82.195;1.3907;4000;1;GOLD"
     bom = "#GoldTFM;3\r\n%s\r\n#END;1\r\n" % linha
     r = br.parse_return(bom)
     assert (r["tf"], r["seq"], r["marks"], r["visible"], r["mode"], r["hovers"], r["selftest"]) == ("5m", 679809476, 23, 3, 1, 7, 1)
@@ -155,7 +155,7 @@ def test_diagnostico_com_o_terminal_simulado():
                  "Corretora: ActivTrades Corp | servidor: ActivTrades-Demo", "Conta de demonstração",
                  "Símbolo usado pelo painel: GOLD (Gold Spot)", "Venda (bid)", "spread 0.30", "Relógio do servidor: UTC+2 h",
                  "M1 ", "M5 ", "M15", "H1 ", "H4 ", "D1 ", "ticks | spread médio", "gold-api.com", "Pasta gravável",
-                 "OURO_Medias: ainda não copiado", "Botão Algo Trading desligado", ">>> Compare com a Observação do Mercado"):
+                 "OURO_Leitura_IA: ainda não copiado", "Botão Algo Trading desligado", ">>> Compare com a Observação do Mercado"):
         assert must in text, must
     assert "OURO_Marcacoes" not in text                                     # o indicador de marcacoes saiu do programa
     assert "saldo e posições não são lidos" in text.lower() and "10000" not in text and "12345678" not in text   # nada da conta vaza

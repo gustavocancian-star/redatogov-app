@@ -57,6 +57,9 @@ enum ENUM_CHART_PROPERTY_INTEGER
    CHART_SHOW_TRADE_LEVELS
   };
 enum ENUM_CHART_PROPERTY_DOUBLE { CHART_SHIFT_SIZE, CHART_PRICE_MIN, CHART_PRICE_MAX };
+enum ENUM_CHART_PROPERTY_STRING { CHART_COMMENT, CHART_EXPERT_NAME, CHART_SCRIPT_NAME };
+enum ENUM_CHART_POSITION { CHART_BEGIN, CHART_CURRENT_POS, CHART_END };
+enum ENUM_ALIGN_MODE { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
 enum ENUM_CHART_MODE { CHART_BARS, CHART_CANDLES, CHART_LINE };
 enum ENUM_CHART_VOLUME_MODE { CHART_VOLUME_HIDE, CHART_VOLUME_TICK, CHART_VOLUME_REAL };
 enum ENUM_APPLIED_PRICE { PRICE_CLOSE, PRICE_OPEN };
@@ -152,6 +155,7 @@ void     FileClose(int file_handle);
 bool     FileIsEnding(int file_handle);
 bool     FileIsExist(const string file_name, int common_flag = 0);
 bool     FileDelete(const string file_name, int common_flag = 0);
+bool     FolderCreate(string folder_name, int common_flag = 0);
 string   FileReadString(int file_handle, int length = -1);
 uint     FileWriteString(int file_handle, const string text_string, int length = -1);
 
@@ -185,6 +189,9 @@ double   ChartGetDouble(long chart_id, ENUM_CHART_PROPERTY_DOUBLE prop_id, int s
 bool     ChartTimePriceToXY(long chart_id, int sub_window, datetime time, double price, int &x, int &y);
 bool     ChartXYToTimePrice(long chart_id, int x, int y, int &sub_window, datetime &time, double &price);
 long     ChartGetInteger(long chart_id, ENUM_CHART_PROPERTY_INTEGER prop_id, int sub_window = 0);
+string   ChartGetString(long chart_id, ENUM_CHART_PROPERTY_STRING prop_id);
+bool     ChartNavigate(long chart_id, ENUM_CHART_POSITION position, int shift = 0);
+bool     ChartScreenShot(long chart_id, string filename, int width, int height, ENUM_ALIGN_MODE align_mode = ALIGN_RIGHT);
 bool     ChartSaveTemplate(long chart_id, const string filename);
 bool     ChartIndicatorAdd(long chart_id, int sub_window, int indicator_handle);
 bool     ChartIndicatorDelete(long chart_id, int sub_window, const string indicator_shortname);
@@ -210,6 +217,7 @@ int      ObjectFind(long chart_id, string name);
 string   ObjectName(long chart_id, int pos, int sub_window = -1, int type = -1);
 int      ObjectsTotal(long chart_id, int sub_window = -1, int type = -1);
 int      ObjectsDeleteAll(long chart_id, const string prefix, int sub_window = -1, int object_type = -1);
+int      ObjectsDeleteAll(long chart_id, int sub_window, int type);
 bool     ObjectSetInteger(long chart_id, string name, ENUM_OBJECT_PROPERTY_INTEGER prop_id, long prop_value);
 bool     ObjectSetString(long chart_id, string name, ENUM_OBJECT_PROPERTY_STRING prop_id, string prop_value);
 

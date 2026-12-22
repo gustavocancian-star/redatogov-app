@@ -197,6 +197,7 @@ def status(summary, items, now, last_tick=None, last_read=None):
     out = [row("Módulo de IA", summary["ai"]["short"], summary["ai"]["code"], summary["ai"]["text"] + "."),
            row("MetaTrader 5", summary["data"]["short"], summary["data"]["code"], summary["data"]["text"] + "."),
            row("Notícias", summary["news"]["short"], summary["news"]["code"], summary["news"]["text"] + "."),
+           row("Stop e alvo", summary["robot"]["short"], summary["robot"]["code"], summary["robot"]["text"] + "."),
            row("Último preço", _clock(last_tick) if last_tick else SEM, None, "Hora do último tick recebido da corretora, no relógio deste computador."),
            row("Última análise", _clock(last_read) if last_read else SEM)]
     bad = [x for x in items or [] if x["estado"] == "falha"] or [x for x in items or [] if x["estado"] == "aviso"]

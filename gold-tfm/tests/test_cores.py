@@ -6,8 +6,8 @@
 
     python tests/test_cores.py
 
-Confere o que esta escrito nos arquivos .mq5 (que so rodam dentro do MetaTrader 5) e mede o contraste
-das cores com o fundo branco pela formula do WCAG 2.
+Mede as cores escritas no OURO_Configurar.mq5 e no painel e o contraste delas com o fundo branco (formula do WCAG 2). O que o
+script aplica em cada grafico, modelo e grafico novo e conferido em test_configurar_script.py, com ele rodando no simulador.
 """
 import colorsys
 import os
@@ -17,8 +17,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-
-import mt5bridge  # noqa: E402
 
 
 def source(name):
@@ -56,21 +54,6 @@ def hue_gap(a, b):
     return min(d, 360 - d)
 
 
-def body(func):
-    """Corpo de uma funcao do .mq5."""
-    start = SCRIPT.index(func)
-    open_brace = SCRIPT.index("{", start)
-    depth, i = 0, open_brace
-    while True:
-        if SCRIPT[i] == "{":
-            depth += 1
-        elif SCRIPT[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return SCRIPT[open_brace:i + 1]
-        i += 1
-
-
 def test_cores_do_padrao():
     fundo, texto, grade = define("COR_FUNDO"), define("COR_TEXTO"), define("COR_GRADE")
     alta, baixa = define("COR_ALTA"), define("COR_BAIXA")
@@ -82,54 +65,6 @@ def test_cores_do_padrao():
     assert contrast(alta, baixa) >= 3                                         # alta e baixa se distinguem entre si
     assert contrast(texto, fundo) >= 15 and max(texto) <= 40                  # eixos e precos escuros, bem legiveis
     assert min(grade) >= 230 and contrast(grade, fundo) < 1.25                # grade, se alguem religar: quase invisivel
-
-
-def test_pavio_e_borda_acompanham_o_candle():
-    cores = body("void ApplyColors(const long id)")
-    assert "ChartSetInteger(id, CHART_SHOW_GRID, false);" in cores
-    pares = dict(re.findall(r"ChartSetInteger\(id, (CHART_\w+),\s*(\w+)\);", cores))
-    assert pares["CHART_COLOR_BACKGROUND"] == "COR_FUNDO" and pares["CHART_COLOR_FOREGROUND"] == "COR_TEXTO"
-    assert pares["CHART_COLOR_GRID"] == "COR_GRADE"
-    # pela documentacao: CHART_UP/DOWN = barra, pavios e bordas; CANDLE_BULL/BEAR = corpo
-    assert pares["CHART_COLOR_CHART_UP"] == pares["CHART_COLOR_CANDLE_BULL"] == "COR_ALTA"
-    assert pares["CHART_COLOR_CHART_DOWN"] == pares["CHART_COLOR_CANDLE_BEAR"] == "COR_BAIXA"
-    # nenhum outro lugar do script pinta fundo, textos ou candles (nada de tema escuro sobrando)
-    for prop in ("CHART_COLOR_BACKGROUND", "CHART_COLOR_FOREGROUND", "CHART_COLOR_CHART_UP", "CHART_COLOR_CHART_DOWN",
-                 "CHART_COLOR_CANDLE_BULL", "CHART_COLOR_CANDLE_BEAR", "CHART_SHOW_GRID, true"):
-        assert SCRIPT.count("ChartSetInteger(id, " + prop) <= 1, prop
-    assert "InpDark" not in SCRIPT and "CHART_SHOW_GRID, true" not in SCRIPT
-
-
-def test_padrao_em_todos_os_periodos_modelos_e_graficos_novos():
-    assert "ApplyColors(id);" in body("void Style(const long id)")
-    principal = body("void OnStart()")
-    assert re.search(r"ENUM_TIMEFRAMES tfs\[5\] = \{PERIOD_M5, PERIOD_M1, PERIOD_M15, PERIOD_H1, PERIOD_H4\};", principal)
-    # cada um dos cinco graficos recebe o estilo antes de qualquer modelo ser salvo a partir dele
-    assert principal.index("Style(id);") < principal.index('ChartSaveTemplate(id, "OURO-LIMPO")')
-    assert principal.index("Style(id);") < principal.index('ChartSaveTemplate(mainId, "OURO-ANALISE")')
-    # o modelo "default" (aplicado pelo MetaTrader 5 em todo grafico novo) sai de um grafico com o mesmo estilo
-    padrao = body("bool SaveDefaultTemplate(const string sym, string &backup)")
-    assert padrao.index("Style(tmp);") < padrao.index('ChartSaveTemplate(tmp, "default")')
-    assert principal.index("SaveDefaultTemplate(sym, backup)") < principal.index("for(int i = 0; i < 5; i++)")
-    # os outros graficos abertos no perfil ficam com as mesmas cores
-    assert "ApplyColors(id);" in body("int RecolorOthers(const string sym, const long skip)")
-    assert "RecolorOthers(sym, skip)" in principal
-
-
-def test_medias_e_marcacoes_legiveis_no_fundo_branco():
-    fundo, alta, baixa = define("COR_FUNDO"), define("COR_ALTA"), define("COR_BAIXA")
-    medias = source("OURO_Medias.mq5")
-    cores = re.findall(r"#property indicator_color\d\s+(\w+)", medias)
-    web = {"clrDarkOrange": (255, 140, 0), "clrForestGreen": (34, 139, 34), "clrMediumVioletRed": (199, 21, 133)}
-    assert cores == ["clrDarkOrange", "clrForestGreen", "clrMediumVioletRed"]
-    for c in cores:
-        rgb = web[c]
-        h, sat, _v = colorsys.rgb_to_hsv(*(x / 255.0 for x in rgb))
-        assert contrast(rgb, fundo) >= 2.3 and sat >= 0.5 and contrast(rgb, baixa) >= 3, c   # visivel no branco e no preto
-        assert hue_gap(rgb, alta) >= 60, c                                                    # nao se confunde com o azul
-    for i, a in enumerate(cores):
-        for b in cores[i + 1:]:
-            assert hue_gap(web[a], web[b]) >= 60, (a, b)                                       # uma media nao parece a outra
 
 
 def hexrgb(h):

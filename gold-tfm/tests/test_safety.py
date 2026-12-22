@@ -62,7 +62,7 @@ def test_chamadas_ao_metatrader5_sao_so_de_leitura():
 
 def test_arquivos_do_metatrader_nao_negociam():
     files = sources(".mq5")
-    assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Leitura_IA.mq5", "OURO_Medias.mq5",
+    assert [os.path.basename(f) for f in files] == ["OURO_Configurar.mq5", "OURO_Leitura_IA.mq5",
                                                      "OURO_Remover_Marcacoes.mq5", "OURO_Scalper8.mq5",
                                                      "OURO_StopAlvo.mq5"]
     for path in files:
@@ -79,17 +79,12 @@ def test_arquivos_do_metatrader_nao_negociam():
         for a, b in ("{}", "()", "[]"):
             assert code.count(a) == code.count(b), "%s: %s e %s desbalanceados" % (os.path.basename(path), a, b)
         assert "Somente visualizacao" in text or "NAO envia ordens" in text
-    medias = open(os.path.join(ROOT, "mt5", "OURO_Medias.mq5"), encoding="ascii").read()
-    assert "FileOpen" not in medias and "ChartClose" not in medias
-    # o script so grava o proprio relatorio, so apaga o pedido ja lido e so fecha o grafico provisorio que o configurador abriu
-    script = open(os.path.join(ROOT, "mt5", "OURO_Configurar.mq5"), encoding="ascii").read()
+    # o script so grava o proprio relatorio, so apaga o pedido ja lido, so fecha graficos provisorios e nao poe robo em grafico
+    script = open(os.path.join(ROOT, "mt5", "OURO_Configurar.mq5"), encoding="ascii").read().replace("\r\n", "\n")
     assert re.findall(r"FileOpen\(([A-Z_]+), FILE_WRITE", script) == ["RES_FILE"]
-    assert re.findall(r"FILE_WRITE", script) == ["FILE_WRITE"] and re.findall(r"FileDelete\(([A-Z_]+)\)", script) == ["REQ_FILE"]
-    lf = script.replace("\r\n", "\n")
-    assert script.count("ChartClose(") == 2 and "      if(temp)\n         ChartClose(0);" in lf
-    assert "   long tmp = ChartOpen(sym, TPL_PERIOD);" in lf and "   ChartClose(tmp);" in lf     # o grafico provisorio do modelo padrao
-    # o modelo padrao so e trocado depois de guardada a copia do anterior (ou se ele ja estava no padrao)
-    assert 'if(backup != "falhou")' in lf and lf.index("ChartSaveTemplate(tmp, TPL_BACKUP)") < lf.index('ChartSaveTemplate(tmp, "default")')
+    assert re.findall(r"FILE_WRITE \|", script) == ["FILE_WRITE |"] and re.findall(r"FileDelete\(([A-Z_]+)\)", script) == ["REQ_FILE"]
+    assert script.count("ChartClose(") == 2 and "      if(temp)\n         ChartClose(0);" in script and "ChartClose(tmp);" in script
+    assert "   long tmp = ChartOpen(sym, TPL_PERIOD);" in script and "ChartApplyTemplate" not in script
     assert "bool temp = (g_auto && g_close_self && _Symbol == g_temp_symbol && _Period == TEMP_PERIOD);" in script
     # o script de remocao so tira o indicador de marcacoes e os desenhos dele: nao grava arquivo nem fecha grafico
     rem = open(os.path.join(ROOT, "mt5", "OURO_Remover_Marcacoes.mq5"), encoding="ascii").read()
@@ -111,8 +106,14 @@ def test_robo_de_stop_e_alvo_so_altera_stop_e_alvo():
     for word in ("OrderSend", "OrderSendAsync", "PositionOpen", "PositionClose", "PositionCloseBy", "OrderOpen",
                  "OrderDelete", "OrderModify", ".Buy(", ".Sell(", "BuyLimit", "SellLimit", "BuyStop", "SellStop",
                  "AccountInfoDouble", "ACCOUNT_BALANCE", "#import", "WebRequest", "ShellExecute", "TerminalClose",
-                 "FileOpen", "FileDelete", "ChartClose"):
+                 "FileDelete", "FileRead", "ChartClose", "FILE_COMMON"):
         assert word not in code, "OURO_StopAlvo.mq5 contem %s" % word
+    # um unico arquivo, so de escrita: o sinal de vida, sem numero de conta, saldo ou posicao
+    vida = _funcao(code, "void SinalDeVida(")
+    assert code.count("FileOpen(") == vida.count("FileOpen(ARQ_VIDA, FILE_WRITE") == 1 and code.count("FileWriteString(") == 1
+    assert '#define ARQ_VIDA "GoldTFM\\\\robo_stopalvo.txt"' in text
+    for word in ("AccountInfo", "ACCOUNT_", "NomeMarcaTempo", "g_marca", "Position", "Ticket"):
+        assert word not in vida, "o sinal de vida contem %s" % word
     # so mexe no que esta vazio (stop ou alvo zerado) e, por padrao, so nas posicoes abertas a mao
     assert "slAtual == 0.0" in code and "tpAtual == 0.0" in code
     for linha in ("input double DistanciaStop            = 15.0;", "input double DistanciaAlvo            = 15.0;",
@@ -208,34 +209,20 @@ def test_robo_de_scalp_so_no_testador_ou_demo():
 
 def test_instalador_do_mt5_so_liga_o_robo_de_stop_e_alvo():
     text = open(os.path.join(ROOT, "mt5", "instalar_mt5.ps1"), encoding="utf-8-sig").read()
-    # fecha o terminal so com o pedido educado (o mesmo do botao fechar), depois de perguntar
-    for word in ("Stop-Process", "taskkill", ".Kill(", "/login", "ExpertParameters", "AllowDllImport=1", "Login=",
-                 "Password", "Senha="):
+    # fecha o terminal so com o pedido educado (o mesmo do X da janela), depois de perguntar; nada de conta ou senha
+    for word in ("Stop-Process", "taskkill", ".Kill(", "/login", "ExpertParameters", "AllowDllImport", "Login=", "Password", "Senha=",
+                 "accounts.dat", "/profile", "ChartApplyTemplate"):
         assert word not in text, "instalar_mt5.ps1 contem %s" % word
-    assert "CloseMainWindow()" in text and "Posso fechar o programa agora para instalar?" in text
-    # a configuracao de inicio: liga o Algo Trading e poe SO o robo de stop e alvo num grafico do ouro
-    assert "'[Experts]', 'AllowLiveTrading=1', 'Enabled=1'" in text
-    assert "'[StartUp]', 'Expert=OURO_StopAlvo', \"Symbol=$Simbolo\", \"Period=$Periodo\"" in text
-    assert len(re.findall(r"Expert=", text)) == 1 and "Script=" not in text
-    # o robo de scalp so e copiado e compilado: nunca vai para um grafico pelo instalador
-    assert "'OURO_Scalper8.mq5' = 'Experts'" in text and "Expert=OURO_Scalper8" not in text
-
-
-def test_configurador_nao_forca_o_terminal_nem_liga_robos():
-    import configurar_mt5 as cfg
-    text = open(os.path.join(ROOT, "configurar_mt5.py"), encoding="utf-8").read()
-    for word in ('"/F"', "'/F'", "/IM", ".kill(", ".terminate(", "TerminateProcess", "os.kill", "AllowLiveTrading",
-                 "[Experts]", "Expert=", "ExpertParameters", "AllowDllImport", "/login"):
-        assert word not in text, "configurar_mt5.py contem %s" % word
-    assert re.findall(r'\["taskkill", ([^\]]+)\]', text) == ['"/PID", str(int(pid))']        # so o pedido educado de fechar
-    for sym, prof in ((None, None), ("GOLD", cfg.PROFILE), ("XAUUSD.r", None)):
-        ini = cfg.ini_text(sym, prof)
-        assert set(re.findall(r"^\[(\w+)\]", ini, re.M)) <= {"Charts", "StartUp"}
-        assert set(re.findall(r"^(\w+)=", ini, re.M)) <= {"ProfileLast", "Script", "Symbol", "Period"}
-    # so o leitor (somente leitura) fala com o terminal; o configurador nao importa o pacote
-    assert "import MetaTrader5" not in text and "initialize(" not in text
-    bat = open(os.path.join(ROOT, "CONFIGURAR_MT5.bat"), "rb").read()
-    assert all(b < 128 for b in bat) and b"\r\n" in bat and b"taskkill" not in bat.lower()
+    assert text.count("CloseMainWindow()") == 1 and text.index("Posso começar?") < text.index("[2/7] Fechando o MetaTrader 5")
+    # a configuracao de inicio: Algo Trading, o script dos graficos e, quando falta, SO o robo de stop e alvo
+    assert "@('[Experts]', 'AllowLiveTrading=1', 'Enabled=1', '[StartUp]', ('Script=' + $script:ScriptMt5))" in text
+    assert re.findall(r"'Expert=' \+ (\S+?)\)", text) == ["$script:Robo"] and "$script:Robo = 'OURO_StopAlvo'" in text and len(re.findall(r"Expert=", text)) == 1
+    # so o trecho desse robo pode ser posto num grafico salvo; o de scalp e copiado e compilado, e fica desligado
+    assert "$m.Value -notmatch [regex]::Escape($script:Robo)" in text
+    assert text.count("OURO_Scalper8") == 2 and "@{ Nome = 'OURO_Scalper8'; Pasta = @('Experts'); Essencial = $false; Texto = 'robô de scalp: desligado" in text
+    for nome in ("CONFIGURAR_MT5.bat", os.path.join("mt5", "INSTALAR_NO_MT5.bat"), os.path.join("mt5", "DESFAZER_NO_MT5.bat")):
+        bat = open(os.path.join(ROOT, nome), "rb").read()
+        assert all(b < 128 for b in bat) and b"\r\n" in bat and b"taskkill" not in bat.lower(), nome
 
 
 def test_servidor_so_escuta_neste_computador():

@@ -6,7 +6,7 @@ O .mq5 de verdade e traduzido para C++ (test_mq5_syntax.py), junta com mt5_simul
 MetaTrader (conta, conexao, posicoes, historico, candles e arquivos), e roda. Confere:
   - OURO_Scalper8: nenhuma ordem fora do testador ou de conta demo identificada; as operacoes iguais as da
     simulacao do painel; os limites do dia; e o relatorio que ele grava, lido pelo painel;
-  - OURO_StopAlvo: depois de reiniciar o MetaTrader, nao mexe em posicao antiga.
+  - OURO_StopAlvo: depois de reiniciar o MetaTrader, nao mexe em posicao antiga; e o sinal de vida que ele grava.
 Nao substitui o teste no MetaTrader 5 de verdade. Sem compilador C++ no computador, os testes sao pulados.
 """
 import atexit
@@ -26,6 +26,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
+import mt5bridge  # noqa: E402
 import scalp  # noqa: E402
 from test_mq5_syntax import SHIM_NEGOCIACAO, SHIM_ROBO, compiler, source, to_cpp  # noqa: E402
 from test_scalp import SEG_0, passeio  # noqa: E402
@@ -381,6 +382,44 @@ def test_stop_alvo_posicao_fechada_antes_de_ganhar_stop_nao_trava_a_marca():
     c += ["stop 42 0 0"] + seg(12, 20) + ["deinit 9", "init"] + seg(20, 24)
     r = rodar(exe, c)
     assert r["MODIFICOU"] == [["42", "3985.00", "4015.00"]], r["MODIFICOU"]
+
+
+def sinal_de_vida(exe, comandos):
+    """-> (o que o painel le do arquivo de vida, o que o robo fez)."""
+    pasta = tempfile.mkdtemp(dir=_TEMP)
+    dados = os.path.join(pasta, "terminal")
+    os.makedirs(mt5bridge.folder(dados))
+    os.symlink(os.path.join(dados, "MQL5", "Files"), os.path.join(pasta, "MQL5_Files"))
+    r = rodar(exe, comandos, pasta)
+    return mt5bridge.read_robot(dados), r
+
+
+def test_stop_alvo_da_sinal_de_vida():
+    """O painel e o instalador so dizem que o robo esta ligado depois de ler este arquivo."""
+    if pulado():
+        return
+    exe = compilar("OURO_StopAlvo.mq5")
+    t = SEG_0 + 10 * 3600
+    seg = lambda a, b: ["segundo %d" % (t + i) for i in range(a, b)]
+    base = ["conta 700001 %d 1 -" % REAL, "preco 4000.00 4000.30", "relogio %d" % t, "init"]
+    vida, _ = sinal_de_vida(exe, base)
+    assert vida == {"name": "OURO_StopAlvo", "version": "1.02", "utc": t - 7200, "on": True, "exit": -1, "blocked": "", "symbol": "GOLD",
+                    "period": 300, "mode": "preco", "stop": 15.0, "target": 15.0, "handled": 0, "failure": 0}, vida
+    # grava a cada 5 segundos, conta o que tratou e diz se a ultima alteracao foi recusada
+    vida, r = sinal_de_vida(exe, base + ["posicao 51 700001 %d 1 4000.00 0 0 0" % (t + 1)] + seg(1, 13))
+    assert vida["handled"] == 1 and vida["utc"] == t + 10 - 7200 and vida["failure"] == 0 and len(r["MODIFICOU"]) == 1
+    vida, _ = sinal_de_vida(exe, base + ["recusar 1", "posicao 52 700001 %d 1 4000.00 0 0 0" % (t + 1)] + seg(1, 7))
+    assert vida["handled"] == 0 and vida["failure"] == 10018
+    # o que impede: botao Algo Trading, permissao do robo, ou ainda sem conexao
+    assert sinal_de_vida(exe, base + ["algo 0"] + seg(1, 7))[0]["blocked"] == "algo"
+    assert sinal_de_vida(exe, base + ["permissao 0"] + seg(1, 7))[0]["blocked"] == "robo"
+    assert sinal_de_vida(exe, ["conta 0 0 0 -", "relogio %d" % t, "init"])[0]["blocked"] == "conectando"
+    # ao sair, conta o motivo: 1 = tirado do grafico, 9 = o MetaTrader 5 fechou
+    vida, _ = sinal_de_vida(exe, base + seg(1, 3) + ["deinit 9"])
+    assert vida["on"] is False and vida["exit"] == 9
+    # sem poder gravar o arquivo, continua protegendo as posicoes
+    vida, r = sinal_de_vida(exe, ["preso 2"] + base + ["posicao 53 700001 %d 1 4000.00 0 0 0" % (t + 1)] + seg(1, 4))
+    assert vida is None and r["MODIFICOU"] == [["53", "3985.00", "4015.00"]]
 
 
 if __name__ == "__main__":

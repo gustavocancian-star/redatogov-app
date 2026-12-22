@@ -185,7 +185,7 @@ def test_tendencia_em_uma_linha():
 
 def saude_ok(**troca):
     e = {"code": "ok", "text": "IA funcionando", "short": "funcionando"}
-    return dict({"ai": e, "data": e, "news": e, "failed": [], "warned": []}, **troca)
+    return dict({"ai": e, "data": e, "news": e, "robot": e, "failed": [], "warned": []}, **troca)
 
 
 def item(estado, titulo="Candles formados corretamente"):
@@ -203,7 +203,8 @@ def test_painel_completo_e_sem_inventar():
     assert rotulos["mercado"] == ["Preço", "Bid / Ask", "Spread", "Volatilidade", "Tendência"]
     assert {"Último sinal", "Armadilha", "Liquidez", "Estrutura M15", "Comprador", "Vendedor", "Neutro"} <= set(rotulos["ia"])
     assert rotulos["noticias"][-1] == "Agenda" and p["noticias"][-1]["tone"] == "aviso"                    # indicador forte em 25 min
-    assert rotulos["status"] == ["Módulo de IA", "MetaTrader 5", "Notícias", "Último preço", "Última análise", "Erros", "Verificações"]
+    assert rotulos["status"] == ["Módulo de IA", "MetaTrader 5", "Notícias", "Stop e alvo", "Último preço", "Última análise", "Erros",
+                                 "Verificações"]
     ids = {m["id"] for m in marks}
     assert all(r["mark"] in ids for s in ("ia",) for r in p[s] if r.get("mark"))                           # cada atalho abre algo que existe
     # sem preco, sem noticia e sem analise: diz que nao tem, nao preenche

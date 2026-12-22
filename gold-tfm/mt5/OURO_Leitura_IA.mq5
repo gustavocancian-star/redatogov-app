@@ -2453,13 +2453,32 @@ double UltimoFechado(const int handle)
   }
 
 //+------------------------------------------------------------------+
+//| Este grafico esta no padrao visual? (fundo claro, candles azuis  |
+//| na alta e pretos na baixa, pavio e borda da mesma cor)           |
+//+------------------------------------------------------------------+
+int NoPadrao()
+  {
+   if(ChartGetInteger(0, CHART_MODE) != CHART_CANDLES)
+      return(0);
+   if((color)ChartGetInteger(0, CHART_COLOR_BACKGROUND) != C'255,255,255')
+      return(0);
+   if((color)ChartGetInteger(0, CHART_COLOR_CANDLE_BULL) != C'0,90,230' || (color)ChartGetInteger(0, CHART_COLOR_CHART_UP) != C'0,90,230')
+      return(0);
+   if((color)ChartGetInteger(0, CHART_COLOR_CANDLE_BEAR) != C'0,0,0' || (color)ChartGetInteger(0, CHART_COLOR_CHART_DOWN) != C'0,0,0')
+      return(0);
+   return(1);
+  }
+
+//+------------------------------------------------------------------+
 //| Conta ao painel o que este grafico leu, desenhou e mediu: e com  |
 //| isso que o Gold TFM confere a comunicacao e os indicadores.      |
 //+------------------------------------------------------------------+
 void GravaRetorno()
   {
-   if(g_tf == "" || !g_tem)
-      return;
+   if(g_tf == "")
+      return;                                    // sem o Gold TFM aberto tambem responde: o grafico esta vivo, com 0 marcacoes
+   if(g_tem && g_simbolo != _Symbol)
+      return;                                    // grafico de outro ativo nao responde no lugar do grafico do ouro
    MqlTick tk;
    if(!SymbolInfoTick(_Symbol, tk))
       return;
@@ -2473,14 +2492,15 @@ void GravaRetorno()
       e50 = Buf50[tot - 2];
       e200 = Buf200[tot - 2];
      }
-   string s = "R;" + g_tf + ";" + IntegerToString((long)TimeGMT()) + ";" + IntegerToString(g_seq) + ";" + IntegerToString(g_mn) +
+   string s = "R;" + g_tf + ";" + IntegerToString((long)TimeGMT()) + ";" + IntegerToString(g_tem ? g_seq : 0) + ";" + IntegerToString(g_tem ? g_mn : 0) +
               ";" + IntegerToString(g_visiveis) + ";" + IntegerToString(g_oculto ? 0 : g_modo) + ";" +
               IntegerToString(g_painel > 0 ? 1 : 0) + ";" + IntegerToString(g_passagens) + ";" + IntegerToString(g_cliques) +
               ";" + IntegerToString(g_teste) + ";" + IntegerToString(g_erro) + ";" + DoubleToString(g_ms, 1) + ";" +
               DoubleToString(tk.bid, _Digits) + ";" + DoubleToString(tk.ask, _Digits) + ";" + IntegerToString(tk.time_msc) + ";" +
               IntegerToString((long)iTime(_Symbol, _Period, 1)) + ";" + DoubleToString(e20, 3) + ";" + DoubleToString(e50, 3) + ";" +
               DoubleToString(e200, 3) + ";" + DoubleToString(UltimoFechado(g_hrsi), 3) + ";" +
-              DoubleToString(UltimoFechado(g_hatr), 4) + ";" + IntegerToString(TerminalInfoInteger(TERMINAL_BUILD));
+              DoubleToString(UltimoFechado(g_hatr), 4) + ";" + IntegerToString(TerminalInfoInteger(TERMINAL_BUILD)) + ";" +
+              IntegerToString(NoPadrao()) + ";" + _Symbol;
    ResetLastError();
    int h = FileOpen(PASTA + "retorno_" + g_tf + ".txt", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ | FILE_SHARE_WRITE, '\t', CP_UTF8);
    if(h == INVALID_HANDLE)
@@ -2573,6 +2593,7 @@ int OnInit()
    PlotIndexSetInteger(1, PLOT_DRAW_BEGIN, 50);
    PlotIndexSetInteger(2, PLOT_DRAW_BEGIN, 20);
    IndicatorSetString(INDICATOR_SHORTNAME, "OURO Leitura IA");
+   ObjectsDeleteAll(0, PFX);                     // desenhos guardados com o grafico numa sessao anterior
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
    g_tf = TfCodigo(_Period);
    for(int k = 0; k < N_CAT; k++)

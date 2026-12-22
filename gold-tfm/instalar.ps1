@@ -7,7 +7,8 @@
 #   3. Cria um ambiente virtual (.venv) dentro de GoldTFM.
 #   4. Instala as dependências (PyTorch para CPU, TimesFM, numpy, tzdata) via pip.
 #   5. Baixa o modelo TimesFM 2.5 do Hugging Face (~900 MB, só na primeira vez).
-#   6. Cria o atalho "Gold TFM" na Área de Trabalho e abre a plataforma.
+#   6. Cria os atalhos na Área de Trabalho, abre a plataforma e chama o instalador do MetaTrader 5
+#      (mt5\instalar_mt5.ps1), que pede licença antes de mudar qualquer coisa.
 #
 # Pode ser executado de novo a qualquer momento: reaproveita o que já estiver instalado.
 
@@ -105,6 +106,10 @@ try {
     if (-not $same) {
         & robocopy $Src $Dest /E /XD .venv __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar os arquivos para $Dest (robocopy $LASTEXITCODE)." }
+        # peças do próprio Gold TFM que saíram na versão 3 (o instalador do MetaTrader 5 agora é um só)
+        foreach ($velho in @('configurar_mt5.py', 'mt5\configurar_graficos.ps1', 'mt5\CONFIGURAR_GRAFICOS.bat', 'mt5\OURO_Medias.mq5', 'mt5\LEIA-ME.txt')) {
+            Remove-Item -LiteralPath (Join-Path $Dest $velho) -Force -ErrorAction SilentlyContinue
+        }
     }
     Ok "Arquivos em $Dest"
 
@@ -188,7 +193,7 @@ try {
         $cfg = $ws.CreateShortcut((Join-Path $desk 'Configurar MetaTrader 5 (Gold TFM).lnk'))
         $cfg.TargetPath = (Join-Path $Dest 'CONFIGURAR_MT5.bat')
         $cfg.WorkingDirectory = $Dest
-        $cfg.Description = 'Monta os gráficos do ouro no MetaTrader 5 (não negocia)'
+        $cfg.Description = 'Gráficos do ouro no padrão, marcações da IA e robô de stop e alvo (não envia ordens)'
         $cfg.Save()
         Ok "Atalho 'Configurar MetaTrader 5 (Gold TFM)' criado em $desk"
         $cel = $ws.CreateShortcut((Join-Path $desk 'Gold TFM no celular.lnk'))
@@ -208,8 +213,12 @@ try {
     Write-Host ''
     Write-Host '  Para usar as cotações da ActivTrades: deixe o MetaTrader 5 da ActivTrades aberto e logado'
     Write-Host '  (conta demo serve). O Gold TFM conecta sozinho; veja o LEIA-ME (README.md).'
-    Write-Host '  Para montar os gráficos do ouro no MetaTrader 5: atalho Configurar MetaTrader 5 (Gold TFM).'
     Start-Process -FilePath $run -WorkingDirectory $Dest
+    Write-Host ''
+    Write-Host '  Agora, os gráficos do MetaTrader 5. Se preferir deixar para depois, responda N e use o atalho'
+    Write-Host '  Configurar MetaTrader 5 (Gold TFM) da Área de Trabalho.'
+    Write-Host ''
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Dest 'mt5\instalar_mt5.ps1')
     exit 0
 } catch {
     Write-Host ''

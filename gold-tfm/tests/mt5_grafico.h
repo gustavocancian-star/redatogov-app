@@ -56,6 +56,7 @@ namespace sim
    bool     fonte_forte = false;
    int      cronometro = 0;
    bool     trava_arquivo = false;                        // outro programa segurando os arquivos
+   std::map<std::string, int> falhas;                     // funcoes que o teste manda falhar (comando "falha")
 
    std::string txt(const string &s) { return s.texto; }
    std::string txt(const char *s) { return s; }
@@ -92,7 +93,10 @@ namespace sim
       g.n[CHART_SHOW_GRID] = 1;
       g.n[CHART_SHOW_VOLUMES] = CHART_VOLUME_TICK;
       g.n[CHART_SHOW_BID_LINE] = 1;
-      g.n[CHART_COLOR_BACKGROUND] = 0;
+      g.n[CHART_COLOR_BACKGROUND] = 0;                    // preto, com barras verdes
+      g.n[CHART_COLOR_FOREGROUND] = 0xFFFFFF;
+      g.n[CHART_COLOR_CHART_UP] = g.n[CHART_COLOR_CHART_DOWN] = g.n[CHART_COLOR_CHART_LINE] = 0x00FF00;
+      g.n[CHART_COLOR_CANDLE_BULL] = 0;
       g.n[CHART_COLOR_CANDLE_BEAR] = 0xFFFFFF;
       g.n[CHART_SCALE] = 3;
       g.n[CHART_SHIFT] = 0;
@@ -522,11 +526,20 @@ bool   SymbolInfoTick(string, MqlTick &t)
    return sim::bid > 0;
   }
 string SymbolInfoString(string nome, ENUM_SYMBOL_INFO_STRING) { return strstr(nome.texto, "EUR") ? "EUR" : "USD"; }
-int    SymbolsTotal(bool) { return 4; }
-string SymbolName(int i, bool) { static const char *N[] = {"EURUSD", "XAUEUR", "GOLD", "SILVER"}; return N[i]; }
+std::vector<std::string> sim_simbolos()
+  {
+   std::vector<std::string> v;
+   std::string t = sim::env("SIM_SIMBOLOS", "EURUSD,XAUEUR,GOLD,SILVER"), um;
+   for(size_t i = 0; i <= t.size(); i++)
+      if(i == t.size() || t[i] == ',') { v.push_back(um); um.clear(); }
+      else um += t[i];
+   return v;
+  }
+int    SymbolsTotal(bool) { return (int)sim_simbolos().size(); }
+string SymbolName(int i, bool) { return string(sim_simbolos().at(i).c_str()); }
 bool   SymbolSelect(string nome, bool)
   {
-   for(int i = 0; i < 4; i++)
+   for(int i = 0; i < SymbolsTotal(false); i++)
       if(SymbolName(i, false) == nome)
          return true;
    return false;
@@ -624,6 +637,8 @@ string ChartSymbol(long id) { sim::Grafico *g = sim::achar(id); return string(g 
 ENUM_TIMEFRAMES ChartPeriod(long id) { sim::Grafico *g = sim::achar(id); return g ? g->periodo : PERIOD_CURRENT; }
 long   ChartOpen(string simbolo, ENUM_TIMEFRAMES p)
   {
+   if(sim::falhas[std::string("ChartOpen ") + sim::nome_periodo(p)])
+      return 0;
    sim::Grafico g = sim::modelos.count("default") ? sim::modelos["default"] : sim::novo(simbolo.texto, p);
    g.id = sim::proximo++;
    g.simbolo = simbolo.texto;
@@ -682,10 +697,26 @@ bool   ChartTimePriceToXY(long, int, datetime t, double p, int &x, int &y)
 bool   ChartSaveTemplate(long id, const string nome)
   {
    sim::Grafico *g = sim::achar(id);
+   if(sim::falhas[std::string("ChartSaveTemplate ") + nome.texto])
+      return false;
    if(g)
       sim::modelos[nome.texto] = *g;
    return g != NULL;
   }
+string ChartGetString(long id, ENUM_CHART_PROPERTY_STRING p) { sim::Grafico *g = sim::achar(id); return string(g && p == CHART_EXPERT_NAME ? g->robo.c_str() : ""); }
+bool   ChartNavigate(long id, ENUM_CHART_POSITION, int) { return sim::achar(id) != NULL; }
+bool   ChartScreenShot(long id, string nome, int w, int h, ENUM_ALIGN_MODE)
+  {
+   sim::Grafico *g = sim::achar(id);
+   if(strlen(nome.texto) > 63) { printf("NOME_LONGO %s\n", nome.texto); exit(4); }
+   FILE *f = g && !sim::falhas["ChartScreenShot"] ? fopen(sim::caminho(nome).c_str(), "wb") : NULL;
+   if(!f)
+      return false;
+   fprintf(f, "foto %s %s %d %d", g->simbolo.c_str(), sim::nome_periodo(g->periodo), w, h);
+   fclose(f);
+   return true;
+  }
+bool   FolderCreate(string nome, int) { std::string c = "mkdir -p '" + sim::caminho(nome) + "'"; return system(c.c_str()) == 0; }
 bool   ChartIndicatorAdd(long id, int janela, int handle)
   {
    sim::Grafico *g = sim::achar(id);
@@ -694,6 +725,11 @@ bool   ChartIndicatorAdd(long id, int janela, int handle)
    if(janela == (int)g->janelas.size())
       g->janelas.push_back(std::vector<std::string>());
    g->janelas[janela].push_back(sim::indicadores[handle]);
+   if(sim::indicadores[handle] == "OURO Leitura IA")      // o indicador de verdade comeca a desenhar logo depois
+     {
+      ObjectCreate(id, "XAUIA_PQ0", OBJ_RECTANGLE_LABEL, 0, 0, 0.0);
+      ObjectCreate(id, "XAUIA_L1", OBJ_TREND, 0, 1, 1.0, 2, 2.0);
+     }
    return true;
   }
 bool   ChartIndicatorDelete(long id, int janela, const string nome)
@@ -760,6 +796,7 @@ int    ObjectsDeleteAll(long id, const string prefixo, int, int)
       g->objs = ficam;
    return n;
   }
+int    ObjectsDeleteAll(long id, int, int) { return ObjectsDeleteAll(id, string(""), -1, -1); }
 bool   ObjectDelete(long id, string nome)
   {
    sim::Grafico *g = sim::achar(id);
@@ -831,6 +868,9 @@ int main(int argc, char **argv)
       else if(k == "mostra") mostra();
       else if(k == "lista") lista();
       else if(k == "marco") printf("MARCO \n");
+      else if(k == "falha") falhas[std::string(resto)] = 1;
+      else if(k == "robo") { char n[64] = ""; long id = 0; sscanf(resto, "%lld %63s", &id, n); achar(id)->robo = n; }
+      else if(k == "opcao") { long id = 0, p = 0, v = 0; sscanf(resto, "%lld %lld %lld", &id, &p, &v); achar(id)->n[(int)p] = v; }
 #ifdef SIM_SCRIPT
       else if(k == "roda") OnStart();
 #else

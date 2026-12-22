@@ -62,8 +62,14 @@ def retorno(tf="5m", **troca):
     base = {"tf": tf, "utc": int(AGORA - 3), "seq": 111, "marks": 30, "visible": 6, "mode": 1, "panel": 1, "hovers": 0, "clicks": 0,
             "selftest": 1, "error": 0, "draw_ms": 4.0, "bid": M1[-1][4], "ask": M1[-1][4] + 0.3, "tick_msc": int(AGORA * 1000),
             "bar": r["view"][r["closed"] - 1][0] + 7200, "ema20": ind["ema20"], "ema50": ind["ema50"], "ema200": ind["ema200"],
-            "rsi": ind["rsi"], "atr": ind["atr"], "build": 5000}
+            "rsi": ind["rsi"], "atr": ind["atr"], "build": 5000, "standard": 1, "symbol": "GOLD"}
     return {tf: dict(base, **troca)}
+
+
+def robo(**troca):
+    """O sinal de vida do OURO_StopAlvo, como mt5bridge.read_robot devolve."""
+    return dict({"name": "OURO_StopAlvo", "version": "1.02", "utc": int(AGORA - 3), "on": True, "exit": -1, "blocked": "", "symbol": "GOLD",
+                 "period": 300, "mode": "preco", "stop": 15.0, "target": 15.0, "handled": 0, "failure": 0}, **troca)
 
 
 def contexto(**troca):
@@ -80,6 +86,7 @@ def contexto(**troca):
                      "integrity": {"ok": True, "problems": []}},
          "news": {"last_run": AGORA - 120, "sources_ok": 9, "sources_total": 11, "error": None}, "errors": [], "logs": (1, []),
          "perf": {"loop_age": 1.0, "read_ms": 300, "cpu": 4.0},
+         "robot": {"installed": True, "life": robo()},
          "bridge": {"enabled": True, "installed": True, "error": None, "log": {"5m": [(AGORA - 60, 99), (AGORA - 20, 111)]}}}
     for k, v in troca.items():
         c[k] = dict(c[k], **v) if isinstance(v, dict) and isinstance(c[k], dict) and k not in ("returns", "readings", "bars") else v
@@ -287,6 +294,29 @@ def test_comunicacao_entre_os_modulos():
     acusa(14, "falha", "não recebeu", bridge={"log": log}, returns=retorno(seq=99))               # ficou para tras
     acusa(14, "ok", bridge={"log": {"5m": [(AGORA - 100, 111), (AGORA - 4, 222)]}})                # trocada agora ha pouco: normal
     acusa(14, "falha", bridge={"log": log}, returns=retorno(seq=777))
+
+
+def test_robo_de_stop_e_alvo_so_ligado_com_sinal_de_vida():
+    def estado(vida, installed=True):
+        return saude.robot_state(contexto(robot={"installed": installed, "life": vida}))
+    assert estado(robo()) == {"code": "ok", "text": "Robô de stop e alvo ligado no gráfico GOLD M5", "short": "ligado no GOLD M5"}
+    parado = estado(robo(utc=int(AGORA - 600)))                                                    # ex.: nao voltou depois de reabrir o MT5
+    assert parado["code"] == "falha" and "ficam sem stop automático" in parado["text"] and "10 min" in parado["short"]
+    assert estado(robo(on=False, exit=9))["code"] == "falha"                                       # o terminal fechou e ele nao voltou
+    assert estado(robo(on=False, exit=1)) == {"code": "neutro", "text": "Robô de stop e alvo desligado: foi retirado do gráfico",
+                                              "short": "desligado por você"}
+    for motivo, trecho in (("algo", "Algo Trading está desligado"), ("robo", "Permitir Algo Trading"), ("conta", "não aceita robôs")):
+        assert estado(robo(blocked=motivo))["code"] == "falha" and trecho in estado(robo(blocked=motivo))["text"]
+    assert estado(robo(blocked="conectando"))["code"] == "neutro"
+    assert estado(robo(failure=10016))["code"] == "aviso" and "10016" in estado(robo(failure=10016))["text"]
+    assert estado(None)["short"] == "instalado, fora dos gráficos" and estado(None, False)["short"] == "não instalado"
+    # na auditoria: parado ou sem permissao aparece como falha de comunicacao; fora dos graficos por escolha, nao
+    acusa(14, "falha", "ficam sem stop", robot={"life": robo(utc=int(AGORA - 600))})
+    acusa(14, "falha", "Algo Trading", robot={"life": robo(blocked="algo")})
+    acusa(14, "ok", "desligado por você", robot={"life": robo(on=False, exit=1)})
+    acusa(14, "ok", "ligado no GOLD M5")
+    # grafico de outro ativo nao responde pelo do ouro
+    acusa(14, "aviso", "nenhum gráfico respondeu", returns=retorno(symbol="XAUEUR"))
 
 
 def test_verificacao_que_quebra_nao_derruba_as_outras():

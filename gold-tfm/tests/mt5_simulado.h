@@ -25,6 +25,7 @@ namespace sim
    Conta conta = {0, 0, 0, ""};
    int   sincronizada = 1, testador = 0, algo = 1;    // sincronizada = 0: conectou, mas as posicoes ainda nao chegaram
    int   recusar = 0;                                 // 1: a corretora recusa as alteracoes (mercado fechado)
+   int   permissao = 1;                               // 0: 'Permitir Algo Trading' desmarcado nas propriedades do robo
    int   preso = 0;                                   // relatorio aberto em outro programa: 1 so da para ler, 2 nem isso
    datetime agora = 0;
    double bid = 0, ask = 0, desliz = 0.05;
@@ -121,6 +122,56 @@ long  PositionGetInteger(ENUM_POSITION_PROPERTY_INTEGER p)
    return p == POSITION_TIME ? x.tempo : p == POSITION_MAGIC ? x.magico : (x.lado > 0 ? 0 : 1);
   }
 string PositionGetString(ENUM_POSITION_PROPERTY_STRING) { return _Symbol; }
+
+// ------------------------------------------------------------------ arquivos (os dois robos)
+#ifndef ROBO_SCALP
+const int FILE_COMMON = 4096;
+#endif
+int FileOpen(string nome, int modo, short, uint)
+  {
+   if(sim::preso == 2 || (sim::preso == 1 && (modo & FILE_WRITE) != 0))
+      return INVALID_HANDLE;
+   std::string caminho = sim::pasta + "/" + nome.texto;
+   if((modo & FILE_COMMON) == 0)                          // MQL5\Files deste terminal: numa pasta a parte, com subpastas
+     {
+      caminho = sim::pasta + "/MQL5_Files/" + nome.texto;
+      for(size_t i = 0; i < caminho.size(); i++)
+         if(caminho[i] == '\\')
+            caminho[i] = '/';
+     }
+   // so FILE_WRITE comeca o arquivo do zero; com FILE_READ junto, o conteudo fica
+   FILE *f = fopen(caminho.c_str(), (modo & FILE_WRITE) == 0 ? "rb" : (modo & FILE_READ) == 0 ? "wb" : "r+b");
+   if(!f && (modo & FILE_WRITE) != 0)
+      f = fopen(caminho.c_str(), "w+b");
+   if(!f)
+      return INVALID_HANDLE;
+   sim::arquivos.push_back(f);
+   return (int)sim::arquivos.size() - 1;
+  }
+bool FileIsExist(const string nome, int comum)
+  {
+   FILE *f = comum == FILE_COMMON ? fopen((sim::pasta + "/" + nome.texto).c_str(), "rb") : NULL;
+   if(f)
+      fclose(f);
+   return f != NULL;
+  }
+bool FileIsEnding(int h)
+  {
+   int c = fgetc(sim::arquivos[h]);
+   ungetc(c, sim::arquivos[h]);
+   return c == EOF;
+  }
+string FileReadString(int h, int)                      // arquivo de texto: uma linha por vez, sem o fim de linha
+  {
+   std::string s;
+   for(int c = fgetc(sim::arquivos[h]); c != EOF && c != '\n'; c = fgetc(sim::arquivos[h]))
+      if(c != '\r')
+         s += (char)c;
+   return string(s.c_str());
+  }
+uint  FileWriteString(int h, const string s, int) { return (uint)fwrite(s.texto, 1, strlen(s.texto), sim::arquivos[h]); }
+void  FileClose(int h) { fclose(sim::arquivos[h]); sim::arquivos[h] = NULL; }
+bool  FileDelete(const string nome, int) { return remove((sim::pasta + "/" + nome.texto).c_str()) == 0; }
 
 #ifdef ROBO_SCALP
 // ------------------------------------------------------------------ OURO_Scalper8
@@ -317,45 +368,8 @@ string TimeToString(datetime t, int)
    return string(b);
   }
 
-int FileOpen(string nome, int modo, short, uint)
-  {
-   if((modo & FILE_COMMON) == 0 || sim::preso == 2 || (sim::preso == 1 && (modo & FILE_WRITE) != 0))
-      return INVALID_HANDLE;
-   std::string caminho = sim::pasta + "/" + nome.texto;
-   FILE *f = fopen(caminho.c_str(), (modo & FILE_WRITE) != 0 ? "r+b" : "rb");
-   if(!f && (modo & FILE_WRITE) != 0)
-      f = fopen(caminho.c_str(), "w+b");
-   if(!f)
-      return INVALID_HANDLE;
-   sim::arquivos.push_back(f);
-   return (int)sim::arquivos.size() - 1;
-  }
-bool FileIsExist(const string nome, int comum)
-  {
-   FILE *f = comum == FILE_COMMON ? fopen((sim::pasta + "/" + nome.texto).c_str(), "rb") : NULL;
-   if(f)
-      fclose(f);
-   return f != NULL;
-  }
-bool FileIsEnding(int h)
-  {
-   int c = fgetc(sim::arquivos[h]);
-   ungetc(c, sim::arquivos[h]);
-   return c == EOF;
-  }
-string FileReadString(int h, int)                      // arquivo de texto: uma linha por vez, sem o fim de linha
-  {
-   std::string s;
-   for(int c = fgetc(sim::arquivos[h]); c != EOF && c != '\n'; c = fgetc(sim::arquivos[h]))
-      if(c != '\r')
-         s += (char)c;
-   return string(s.c_str());
-  }
 ulong FileSize(int h) { FILE *f = sim::arquivos[h]; fseek(f, 0, 2); return (ulong)ftell(f); }
 bool  FileSeek(int h, long de, ENUM_FILE_POSITION origem) { return fseek(sim::arquivos[h], de, (int)origem) == 0; }
-uint  FileWriteString(int h, const string s, int) { return (uint)fwrite(s.texto, 1, strlen(s.texto), sim::arquivos[h]); }
-void  FileClose(int h) { fclose(sim::arquivos[h]); sim::arquivos[h] = NULL; }
-bool  FileDelete(const string nome, int) { return remove((sim::pasta + "/" + nome.texto).c_str()) == 0; }
 
 bool HistorySelect(datetime de, datetime ate)
   {
@@ -429,7 +443,9 @@ string CTrade::ResultRetcodeDescription() const { return "ok"; }
 // ------------------------------------------------------------------ OURO_StopAlvo
 
 long   AccountInfoInteger(ENUM_ACCOUNT_INFO_INTEGER p) { return p == ACCOUNT_LOGIN ? sim::conta.login : sim::conta.conectado; }
-int    MQLInfoInteger(ENUM_MQL_INFO_INTEGER) { return 1; }
+int    MQLInfoInteger(ENUM_MQL_INFO_INTEGER) { return sim::permissao; }
+datetime TimeGMT() { return sim::agora - 7200; }          // servidor da corretora duas horas a frente de Greenwich
+int    PeriodSeconds(ENUM_TIMEFRAMES) { return 300; }
 bool   EventSetTimer(int) { return true; }
 void   EventKillTimer() {}
 double PositionGetDouble(ENUM_POSITION_PROPERTY_DOUBLE p)
@@ -454,8 +470,8 @@ uint     CTrade::ResultRetcode() const { return sim::recusar ? TRADE_RETCODE_MAR
 string   CTrade::ResultRetcodeDescription() const { return "ok"; }
 #endif
 
-// Comandos, um por linha. Os dois robos: conta, sincronizada, algo, init, deinit. Scalp: param, testador, vela,
-// mao, preso, tela. Stop e alvo: preco, posicao, stop, fechou, recusar, segundo, relogio.
+// Comandos, um por linha. Os dois robos: conta, sincronizada, algo, preso, init, deinit. Scalp: param, testador, vela,
+// mao, tela. Stop e alvo: preco, posicao, stop, fechou, recusar, permissao, segundo, relogio.
 int main(int argc, char **argv)
   {
    sim::pasta = argc > 1 ? argv[1] : ".";
@@ -470,13 +486,13 @@ int main(int argc, char **argv)
         }
       else if(c == "sincronizada") { if(scanf("%d", &sim::sincronizada) != 1) return 2; }
       else if(c == "algo") { if(scanf("%d", &sim::algo) != 1) return 2; }
+      else if(c == "preso") { if(scanf("%d", &sim::preso) != 1) return 2; }
       else if(c == "init") printf("INIT %d\n", (int)OnInit());
       else if(c == "deinit") { int r; if(scanf("%d", &r) != 1) return 2; OnDeinit(r); }
 #ifdef ROBO_SCALP
       else if(c == "param") { double v; if(scanf("%79s %lf", s, &v) != 2 || !sim::parametro(s, v)) return 2; }
       else if(c == "testador") { if(scanf("%d", &sim::testador) != 1) return 2; }
       else if(c == "mao") sim::fecharNaMao();
-      else if(c == "preso") { if(scanf("%d", &sim::preso) != 1) return 2; }
       else if(c == "tela") { std::string t = sim::tela; for(char &x : t) if(x == '\n') x = '|'; printf("TELA %s\n", t.c_str()); }
       else if(c == "vela")
         {
@@ -510,6 +526,7 @@ int main(int argc, char **argv)
             if(sim::pos[i].ticket == t) sim::pos.erase(sim::pos.begin() + i);
         }
       else if(c == "recusar") { if(scanf("%d", &sim::recusar) != 1) return 2; }
+      else if(c == "permissao") { if(scanf("%d", &sim::permissao) != 1) return 2; }
       else if(c == "segundo") { if(scanf("%lld", &sim::agora) != 1) return 2; OnTimer(); }
       else if(c == "relogio") { if(scanf("%lld", &sim::agora) != 1) return 2; }
 #endif

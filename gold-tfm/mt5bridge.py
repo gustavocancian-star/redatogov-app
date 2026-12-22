@@ -7,6 +7,7 @@ para o painel conferir que a comunicacao funciona de verdade. Nenhuma ordem e ne
     estado.txt         painel -> indicador   estado do sistema, cores e linhas do painel lateral (a cada poucos segundos)
     marcas_5m.txt ...  painel -> indicador   marcacoes de um periodo (so quando mudam; estado.txt anuncia o numero)
     retorno_5m.txt ... indicador -> painel   o que o indicador leu, desenhou e mediu no terminal
+    robo_stopalvo.txt  robo -> painel        sinal de vida do OURO_StopAlvo (se esta ligado, onde, e o que o impede)
 
 Formato (UTF-8, campos separados por ponto e virgula, horarios em segundos no relogio do servidor da corretora):
 
@@ -25,7 +26,8 @@ Formato (UTF-8, campos separados por ponto e virgula, horarios em segundos no re
                  #END;linhas
     retorno_*.txt #GoldTFM;3
                  R;periodo;utc;numero lido;marcas lidas;visiveis;modo;painel;passagens do mouse;cliques;autoteste;erro;
-                   tempo do desenho (ms);bid;ask;tick (ms, servidor);barra fechada (servidor);EMA20;EMA50;EMA200;RSI;ATR;build
+                   tempo do desenho (ms);bid;ask;tick (ms, servidor);barra fechada (servidor);EMA20;EMA50;EMA200;RSI;ATR;build;
+                   grafico no padrao de cores;simbolo
                  #END;1
 
 Tambem copia os arquivos .mq5 para a pasta do terminal e, se o MetaEditor estiver la, os compila.
@@ -42,7 +44,7 @@ import visual
 
 FOLDER = "GoldTFM"
 # onde cada arquivo vai dentro de <pasta de dados>\MQL5 (os indicadores primeiro: o script procura as versoes compiladas)
-TARGETS = {"OURO_Medias.mq5": "Indicators", "OURO_Leitura_IA.mq5": "Indicators", "OURO_Configurar.mq5": "Scripts"}
+TARGETS = {"OURO_Leitura_IA.mq5": "Indicators", "OURO_Configurar.mq5": "Scripts"}
 FORMAT = 3
 BRIDGE_TFS = ("1m", "5m", "15m", "1h", "4h")
 STYLE = {"solid": 0, "dash": 1, "dot": 2}
@@ -163,7 +165,8 @@ def write(data_path, name, text):
 RETURN_FIELDS = (("tf", str), ("utc", int), ("seq", int), ("marks", int), ("visible", int), ("mode", int), ("panel", int),
                  ("hovers", int), ("clicks", int), ("selftest", int), ("error", int), ("draw_ms", float), ("bid", float),
                  ("ask", float), ("tick_msc", int), ("bar", int), ("ema20", float), ("ema50", float), ("ema200", float),
-                 ("rsi", float), ("atr", float), ("build", int))
+                 ("rsi", float), ("atr", float), ("build", int), ("standard", int),
+                 ("symbol", str))
 
 
 def parse_return(text):
@@ -194,6 +197,36 @@ def read_returns(data_path):
         if r and r["tf"] == tf:
             out[tf] = r
     return out
+
+
+ROBOT_FILE = "robo_stopalvo.txt"
+ROBOT_FIELDS = (("robo", "name", str), ("versao", "version", str), ("utc", "utc", int), ("ligado", "on", lambda v: v == "1"),
+                ("saida", "exit", int), ("impede", "blocked", str), ("simbolo", "symbol", str), ("segundos", "period", int),
+                ("modo", "mode", str), ("stop", "stop", float), ("alvo", "target", float), ("tratadas", "handled", int),
+                ("falha", "failure", int))
+
+
+def read_robot(data_path):
+    """O ultimo sinal de vida do robo de stop e alvo (OURO_StopAlvo). -> dict ou None (nunca ligado ou arquivo incompleto)."""
+    if not data_path:
+        return None
+    try:
+        with open(os.path.join(folder(data_path), ROBOT_FILE), encoding="utf-8", errors="replace") as f:
+            rows = [r for r in f.read(4000).replace("\r", "").split("\n") if r]
+    except OSError:
+        return None
+    if len(rows) < 3 or rows[0] != "#GoldTFM-robo;1" or rows[-1] != "#END":
+        return None
+    got = dict(r.split(";", 1) for r in rows[1:-1] if ";" in r)
+    try:
+        return {key: cast(got[name]) for name, key, cast in ROBOT_FIELDS}
+    except (KeyError, ValueError):
+        return None
+
+
+def robot_installed(data_path):
+    """O robo de stop e alvo esta compilado neste terminal?"""
+    return bool(data_path) and os.path.isfile(os.path.join(data_path, "MQL5", "Experts", "OURO_StopAlvo.ex5"))
 
 
 # ------------------------------------------------------------------ instalacao dos arquivos .mq5
@@ -287,7 +320,7 @@ def report_text(rep):
     parts = ["%d arquivos copiados para %s." % (len(rep["copied"]), os.path.join(rep["data_path"], "MQL5"))]
     if rep["compiled"] and not rep["failed"]:
         parts.append("Os %d foram compilados sem erro: no Navegador do MetaTrader 5, em Scripts, GoldTFM, dê dois "
-                     "cliques em OURO_Configurar (ou use o CONFIGURAR_MT5.bat, que faz isso sozinho)." % len(rep["compiled"]))
+                     "cliques em OURO_Configurar. O INSTALAR_NO_MT5.bat faz isso sozinho, com cópia de segurança." % len(rep["compiled"]))
     elif rep["failed"]:
         bad = "; ".join("%s (%s)" % (f["file"], f["detail"] or "sem detalhe") for f in rep["failed"])
         parts.append("A compilação falhou em: %s. Envie esta mensagem para corrigirmos; enquanto isso, o LEIA-ME "

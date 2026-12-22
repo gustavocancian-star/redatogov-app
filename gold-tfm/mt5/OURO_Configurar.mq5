@@ -1,43 +1,52 @@
 //+------------------------------------------------------------------+
 //|                                              OURO_Configurar.mq5 |
-//|  Gold TFM - monta os graficos do ouro para acompanhamento:       |
-//|  M1, M5, M15, H1 e H4 em candles, com medias (EMA 20/50/200),    |
-//|  volume, linhas de compra e venda e, no grafico principal (M5),  |
-//|  RSI 14 e ATR 14. Salva os modelos OURO-ANALISE e OURO-LIMPO.    |
+//|  Gold TFM - padrao visual dos graficos do ouro.                  |
 //|                                                                  |
-//|  Padrao de cores (todos os graficos, modelos e graficos novos):  |
-//|  fundo branco, textos e eixos quase pretos, grade desligada,     |
-//|  candles de alta azuis e de baixa pretos (corpo, pavio e borda). |
-//|  O modelo "default" (usado em todo grafico novo) passa a ter     |
-//|  esse padrao; o anterior fica guardado como "default-original".  |
+//|  Nos graficos M1, M5, M15, H1 e H4 do ouro (abre os que faltam): |
+//|  fundo branco, candles azuis na alta e pretos na baixa, sem      |
+//|  grade, sem volume, e o indicador OURO Leitura IA, que mostra as |
+//|  marcacoes e o painel lateral. Salva o modelo                    |
+//|  XAUUSD_OPERACAO_LIMPA e o padrao dos graficos novos.            |
 //|                                                                  |
-//|  Somente visualizacao: este script NAO envia ordens, NAO liga    |
-//|  robos e NAO altera nada da conta.                               |
+//|  O que e seu fica: desenhos, robos, zoom, outros indicadores e   |
+//|  todos os modelos que ja existiam. So saem do grafico as pecas   |
+//|  antigas do proprio Gold TFM (medias coloridas e as janelas de   |
+//|  RSI e ATR que vinham com elas).                                 |
+//|                                                                  |
+//|  Este script NAO envia ordens, NAO liga robos e NAO altera nada  |
+//|  da conta. (O robo de stop e alvo, quando pedido, e ligado pelo  |
+//|  proprio terminal, a pedido do instalador.)                      |
 //|                                                                  |
 //|  Dois jeitos de usar:                                            |
 //|  1) dois cliques nele no Navegador do MetaTrader 5;              |
-//|  2) pelo CONFIGURAR_GRAFICOS.bat (ou CONFIGURAR_MT5.bat), que    |
-//|     abre o MetaTrader 5 ja mandando rodar este script. Ai ele le |
-//|     o pedido em                                                  |
-//|     MQL5\Files\GoldTFM\pedido.txt e grava o que fez em           |
-//|     MQL5\Files\GoldTFM\configuracao.txt (so esses dois arquivos).|
+//|  2) pelo INSTALAR_NO_MT5.bat, que abre o MetaTrader 5 ja         |
+//|     mandando rodar este script. Ai ele le o pedido em            |
+//|     MQL5\Files\GoldTFM\pedido.txt e conta o que fez em           |
+//|     MQL5\Files\GoldTFM\configuracao.txt, com uma foto de cada    |
+//|     grafico em MQL5\Files\GoldTFM\telas.                         |
 //+------------------------------------------------------------------+
 #property copyright "Gold TFM"
-#property version   "1.20"
-#property description "Monta os graficos do ouro (M1, M5, M15, H1, H4) com candles, medias, RSI, ATR e volume."
-#property description "Fundo branco, candles azuis (alta) e pretos (baixa). Salva os modelos OURO-ANALISE,"
-#property description "OURO-LIMPO e o padrao dos graficos novos. Nao negocia."
+#property version   "3.00"
+#property description "Aplica o padrao XAUUSD_OPERACAO_LIMPA nos graficos do ouro (M1, M5, M15, H1 e H4):"
+#property description "fundo branco, candles azuis (alta) e pretos (baixa) e a leitura da IA com painel lateral."
+#property description "Salva o modelo e mantem os seus desenhos, robos e modelos. Nao negocia."
 
 input string InpSymbol = "";     // Simbolo do ouro (vazio = detectar sozinho)
-input bool   InpMarks  = false;  // Incluir as marcacoes do painel Gold TFM (o CONFIGURAR_MT5 liga)
-input bool   InpReuse  = true;   // Reaproveitar graficos do ouro ja abertos
 
 #define REQ_FILE    "GoldTFM\\pedido.txt"
 #define RES_FILE    "GoldTFM\\configuracao.txt"
+#define EST_FILE    "GoldTFM\\estado.txt"
+#define FOTOS       "GoldTFM\\telas"
 #define REQ_MAX_AGE 900
-#define TEMP_PERIOD PERIOD_M2
-#define TPL_PERIOD  PERIOD_M3          // grafico provisorio usado so para gravar o modelo padrao
-#define TPL_BACKUP  "default-original" // copia do modelo padrao que existia antes
+#define TEMP_PERIOD PERIOD_M2          // grafico provisorio em que o instalador roda este script
+#define TPL_PERIOD  PERIOD_M3          // grafico provisorio usado so para gravar os modelos
+#define TPL_LIMPO   "XAUUSD_OPERACAO_LIMPA"
+#define TPL_BACKUP  "default-original" // copia do modelo padrao que existia antes do Gold TFM
+#define TPL_ROBO    "GoldTFM-robo"     // modelo provisorio com o robo; o instalador le e apaga
+#define ROBO        "OURO_StopAlvo"    // robo de stop e alvo nas posicoes abertas a mao
+#define LEITURA     "OURO Leitura IA"  // nome curto do indicador
+#define LEITURA_EX5 "GoldTFM\\OURO_Leitura_IA"
+#define PFX         "XAUIA_"           // comeco do nome dos desenhos do indicador
 
 // padrao de cores: fundo claro e uniforme, candles azuis (alta) e pretos (baixa), textos escuros
 #define COR_FUNDO   C'255,255,255'
@@ -51,13 +60,15 @@ input bool   InpReuse  = true;   // Reaproveitar graficos do ouro ja abertos
 #define COR_ASK     C'205,85,85'
 #define COR_STOP    C'210,120,0'
 
-bool   g_auto = false;         // chamado pelo configurador (ha um pedido recente)
-bool   g_close_self = false;   // o configurador abriu um grafico provisorio so para rodar o script
-bool   g_marks = false;        // incluir o indicador de marcacoes do painel (o pedido pode ligar)
+bool   g_auto = false;         // chamado pelo instalador (ha um pedido recente)
+bool   g_close_self = false;   // o instalador abriu um grafico provisorio so para rodar o script
+bool   g_robo = false;         // o instalador ligou o robo de stop e alvo no grafico provisorio: gravar o modelo dele
+bool   g_programa = false;     // o painel Gold TFM esta aberto: espera as marcacoes para a foto
 string g_token = "";
 string g_req_symbol = "";
 string g_temp_symbol = "";     // simbolo do grafico provisorio (pode nao ser o ouro)
-long   g_tpl_chart = -1;       // grafico provisorio do modelo padrao (fica fora da contagem)
+long   g_tpl_chart = -1;       // grafico provisorio dos modelos (fica fora da contagem)
+string g_reg = "";             // registro do que mudou
 
 //+------------------------------------------------------------------+
 //| Tira espacos e quebras de linha do fim do texto.                 |
@@ -78,7 +89,15 @@ string Trim(const string s)
   }
 
 //+------------------------------------------------------------------+
-//| Pedido do configurador (se houver e for recente).                |
+//| Anota uma mudanca (vai para o registro do instalador).           |
+//+------------------------------------------------------------------+
+void Anota(const string graf, const string texto)
+  {
+   g_reg += "reg;" + graf + ";" + texto + "\r\n";
+  }
+
+//+------------------------------------------------------------------+
+//| Pedido do instalador (se houver e for recente).                  |
 //+------------------------------------------------------------------+
 void ReadRequest()
   {
@@ -91,8 +110,9 @@ void ReadRequest()
    string token = "";
    string sym = "";
    string tempSym = "";
-   string marks = "";
    bool   closeSelf = false;
+   bool   robo = false;
+   bool   programa = false;
    ushort sep = StringGetCharacter(";", 0);
    string f[];
    while(!FileIsEnding(h))
@@ -110,8 +130,10 @@ void ReadRequest()
          closeSelf = (f[1] == "1");
       if(f[0] == "provisorio")
          tempSym = f[1];
-      if(f[0] == "marcacoes")
-         marks = f[1];
+      if(f[0] == "robo")
+         robo = (f[1] == "1");
+      if(f[0] == "programa")
+         programa = (f[1] == "1");
      }
    FileClose(h);
    FileDelete(REQ_FILE);                         // vale uma vez so
@@ -122,11 +144,11 @@ void ReadRequest()
    g_token = token;
    g_req_symbol = sym;
    g_close_self = closeSelf;
+   g_robo = robo;
+   g_programa = programa;
    g_temp_symbol = tempSym;
    if(g_temp_symbol == "")
       g_temp_symbol = sym;
-   if(marks != "")
-      g_marks = (marks == "1");
   }
 
 //+------------------------------------------------------------------+
@@ -194,18 +216,36 @@ string GoldSymbol()
   }
 
 //+------------------------------------------------------------------+
-//| Procura um grafico ja aberto desse simbolo e periodo.            |
+//| Muda uma opcao do grafico so se ela estiver diferente, e anota o |
+//| valor que havia antes.                                           |
 //+------------------------------------------------------------------+
-long FindChart(const string sym, const ENUM_TIMEFRAMES tf)
+void Opcao(const long id, const string graf, const ENUM_CHART_PROPERTY_INTEGER prop, const string nome, const long valor)
   {
-   long id = ChartFirst();
-   while(id >= 0)
-     {
-      if(ChartSymbol(id) == sym && ChartPeriod(id) == tf)
-         return(id);
-      id = ChartNext(id);
-     }
-   return(-1);
+   long antes = ChartGetInteger(id, prop);
+   if(antes == valor)
+      return;
+   if(ChartSetInteger(id, prop, valor))
+      Anota(graf, nome + ": " + IntegerToString(antes) + " -> " + IntegerToString(valor));
+   else
+      Anota(graf, nome + ": nao consegui mudar (erro " + IntegerToString(GetLastError()) + ")");
+  }
+
+//+------------------------------------------------------------------+
+string RGB(const long c)
+  {
+   return(IntegerToString(c & 255) + "," + IntegerToString((c >> 8) & 255) + "," + IntegerToString((c >> 16) & 255));
+  }
+
+//+------------------------------------------------------------------+
+void Cor(const long id, const string graf, const ENUM_CHART_PROPERTY_INTEGER prop, const string nome, const color valor)
+  {
+   long antes = ChartGetInteger(id, prop);
+   if(antes == (long)valor)
+      return;
+   if(ChartSetInteger(id, prop, valor))
+      Anota(graf, "cor " + nome + ": " + RGB(antes) + " -> " + RGB((long)valor));
+   else
+      Anota(graf, "cor " + nome + ": nao consegui mudar (erro " + IntegerToString(GetLastError()) + ")");
   }
 
 //+------------------------------------------------------------------+
@@ -213,42 +253,42 @@ long FindChart(const string sym, const ENUM_TIMEFRAMES tf)
 //| CHART_COLOR_CHART_UP e CHART_COLOR_CHART_DOWN pintam pavios e    |
 //| bordas; CANDLE_BULL e CANDLE_BEAR, os corpos.                    |
 //+------------------------------------------------------------------+
-void ApplyColors(const long id)
+void ApplyColors(const long id, const string graf)
   {
-   ChartSetInteger(id, CHART_SHOW_GRID, false);
-   ChartSetInteger(id, CHART_COLOR_BACKGROUND,  COR_FUNDO);
-   ChartSetInteger(id, CHART_COLOR_FOREGROUND,  COR_TEXTO);
-   ChartSetInteger(id, CHART_COLOR_GRID,        COR_GRADE);
-   ChartSetInteger(id, CHART_COLOR_CHART_UP,    COR_ALTA);
-   ChartSetInteger(id, CHART_COLOR_CANDLE_BULL, COR_ALTA);
-   ChartSetInteger(id, CHART_COLOR_CHART_DOWN,  COR_BAIXA);
-   ChartSetInteger(id, CHART_COLOR_CANDLE_BEAR, COR_BAIXA);
-   ChartSetInteger(id, CHART_COLOR_CHART_LINE,  COR_DOJI);
-   ChartSetInteger(id, CHART_COLOR_VOLUME,      COR_VOLUME);
-   ChartSetInteger(id, CHART_COLOR_BID,         COR_BID);
-   ChartSetInteger(id, CHART_COLOR_ASK,         COR_ASK);
-   ChartSetInteger(id, CHART_COLOR_LAST,        COR_BID);
-   ChartSetInteger(id, CHART_COLOR_STOP_LEVEL,  COR_STOP);
+   Opcao(id, graf, CHART_SHOW_GRID, "grade", false);
+   Cor(id, graf, CHART_COLOR_BACKGROUND,  "do fundo", COR_FUNDO);
+   Cor(id, graf, CHART_COLOR_FOREGROUND,  "dos eixos e textos", COR_TEXTO);
+   Cor(id, graf, CHART_COLOR_GRID,        "da grade", COR_GRADE);
+   Cor(id, graf, CHART_COLOR_CHART_UP,    "do pavio e da borda de alta", COR_ALTA);
+   Cor(id, graf, CHART_COLOR_CANDLE_BULL, "do corpo de alta", COR_ALTA);
+   Cor(id, graf, CHART_COLOR_CHART_DOWN,  "do pavio e da borda de baixa", COR_BAIXA);
+   Cor(id, graf, CHART_COLOR_CANDLE_BEAR, "do corpo de baixa", COR_BAIXA);
+   Cor(id, graf, CHART_COLOR_CHART_LINE,  "do candle sem corpo", COR_DOJI);
+   Cor(id, graf, CHART_COLOR_VOLUME,      "do volume", COR_VOLUME);
+   Cor(id, graf, CHART_COLOR_BID,         "da linha de venda (Bid)", COR_BID);
+   Cor(id, graf, CHART_COLOR_ASK,         "da linha de compra (Ask)", COR_ASK);
+   Cor(id, graf, CHART_COLOR_LAST,        "da linha do ultimo negocio", COR_BID);
+   Cor(id, graf, CHART_COLOR_STOP_LEVEL,  "das linhas de stop e alvo", COR_STOP);
   }
 
 //+------------------------------------------------------------------+
-//| Aparencia: candles, volume, compra/venda e as cores do padrao.   |
+//| Aparencia do padrao. Zoom, painel de um clique e linhas das suas |
+//| ordens sao escolhas de operacao: ficam como estao.               |
 //+------------------------------------------------------------------+
-void Style(const long id)
+void Style(const long id, const string graf, const bool novo)
   {
-   ChartSetInteger(id, CHART_MODE, CHART_CANDLES);
-   ChartSetInteger(id, CHART_SHOW_VOLUMES, CHART_VOLUME_TICK);
-   ChartSetInteger(id, CHART_SHOW_BID_LINE, true);
-   ChartSetInteger(id, CHART_SHOW_ASK_LINE, true);
-   ChartSetInteger(id, CHART_SHOW_PERIOD_SEP, true);
-   ChartSetInteger(id, CHART_SHOW_OHLC, true);
-   ChartSetInteger(id, CHART_SHOW_ONE_CLICK, false);
-   ChartSetInteger(id, CHART_SHOW_OBJECT_DESCR, true);
-   ChartSetInteger(id, CHART_SHIFT, true);
-   ChartSetDouble(id, CHART_SHIFT_SIZE, 18.0);
-   ChartSetInteger(id, CHART_AUTOSCROLL, true);
-   ChartSetInteger(id, CHART_SCALE, 3);
-   ApplyColors(id);
+   Opcao(id, graf, CHART_MODE, "tipo de grafico", CHART_CANDLES);
+   Opcao(id, graf, CHART_SHOW_VOLUMES, "volume no rodape", CHART_VOLUME_HIDE);
+   Opcao(id, graf, CHART_SHOW_BID_LINE, "linha de venda (Bid)", true);
+   Opcao(id, graf, CHART_SHOW_ASK_LINE, "linha de compra (Ask)", false);
+   Opcao(id, graf, CHART_SHOW_PERIOD_SEP, "separadores de periodo", true);
+   Opcao(id, graf, CHART_SHOW_OHLC, "abertura, maxima, minima e fechamento no canto", false);
+   Opcao(id, graf, CHART_SHOW_OBJECT_DESCR, "descricao dos objetos", false);
+   Opcao(id, graf, CHART_SHIFT, "margem a direita", true);
+   Opcao(id, graf, CHART_AUTOSCROLL, "rolagem automatica", true);
+   if(novo)
+      ChartSetInteger(id, CHART_SCALE, 3);
+   ApplyColors(id, graf);
   }
 
 //+------------------------------------------------------------------+
@@ -258,6 +298,136 @@ void Style(const long id)
 int ChartWindows(const long id)
   {
    return((int)ChartGetInteger(id, CHART_WINDOWS_TOTAL));
+  }
+
+//+------------------------------------------------------------------+
+//| O grafico ja tem um indicador cujo nome comeca com este texto?   |
+//+------------------------------------------------------------------+
+bool HasIndicator(const long id, const string prefix)
+  {
+   int wins = ChartWindows(id);
+   for(int w = 0; w < wins; w++)
+     {
+      int n = ChartIndicatorsTotal(id, w);
+      for(int k = 0; k < n; k++)
+         if(StringFind(ChartIndicatorName(id, w, k), prefix) == 0)
+            return(true);
+     }
+   return(false);
+  }
+
+//+------------------------------------------------------------------+
+//| Tira os indicadores que comecam com este texto ("" = todos).     |
+//| De tras para a frente: a janela de um indicador some com ele.    |
+//+------------------------------------------------------------------+
+int RemoveIndicators(const long id, const string graf, const string prefix)
+  {
+   int n = 0;
+   for(int w = ChartWindows(id) - 1; w >= 0; w--)
+      for(int k = ChartIndicatorsTotal(id, w) - 1; k >= 0; k--)
+        {
+         string nome = ChartIndicatorName(id, w, k);
+         if(prefix != "" && StringFind(nome, prefix) != 0)
+            continue;
+         if(!ChartIndicatorDelete(id, w, nome))
+           {
+            Anota(graf, "indicador " + nome + ": nao consegui tirar (erro " + IntegerToString(GetLastError()) + ")");
+            continue;
+           }
+         Anota(graf, "indicador retirado: " + nome);
+         n++;
+        }
+   return(n);
+  }
+
+//+------------------------------------------------------------------+
+//| Pecas antigas do Gold TFM. RSI e ATR so saem se vieram com as    |
+//| medias dele; se nao, sao seus e ficam. O painel mostra os dois.  |
+//+------------------------------------------------------------------+
+void RemoveOld(const long id, const string graf)
+  {
+   bool nosso = HasIndicator(id, "OURO Medias");
+   RemoveIndicators(id, graf, "OURO Medias");
+   RemoveIndicators(id, graf, "OURO Marcacoes");
+   if(nosso && HasIndicator(id, "RSI(14)") && HasIndicator(id, "ATR(14)"))
+     {
+      RemoveIndicators(id, graf, "RSI(14)");
+      RemoveIndicators(id, graf, "ATR(14)");
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Poe o indicador OURO Leitura IA no grafico.                      |
+//+------------------------------------------------------------------+
+bool AddReading(const long id, const string graf, const string sym, const ENUM_TIMEFRAMES tf)
+  {
+   if(HasIndicator(id, LEITURA))
+      return(true);
+   ResetLastError();
+   int h = iCustom(sym, tf, LEITURA_EX5);
+   if(h == INVALID_HANDLE)
+     {
+      Anota(graf, "indicador OURO_Leitura_IA nao encontrado em MQL5\\Indicators\\GoldTFM (erro " + IntegerToString(GetLastError()) + ")");
+      return(false);
+     }
+   if(!ChartIndicatorAdd(id, 0, h))
+     {
+      Anota(graf, "indicador " + LEITURA + ": nao consegui adicionar (erro " + IntegerToString(GetLastError()) + ")");
+      return(false);
+     }
+   if(graf != "")
+      Anota(graf, "indicador adicionado: " + LEITURA);
+   return(true);
+  }
+
+//+------------------------------------------------------------------+
+//| Em que grafico salvo o robo de stop e alvo ja esta ("" = nenhum).|
+//| O provisorio nao conta: ele some quando este script termina.     |
+//+------------------------------------------------------------------+
+string RoboNoGrafico(const string sym, const long provisorio)
+  {
+   for(long id = ChartFirst(); id >= 0; id = ChartNext(id))
+      if(id != provisorio && ChartSymbol(id) == sym && ChartGetString(id, CHART_EXPERT_NAME) == ROBO)
+         return(IntegerToString(PeriodSeconds(ChartPeriod(id)) / 60));
+   return("");
+  }
+
+//+------------------------------------------------------------------+
+//| O instalador abriu o grafico provisorio ja com o robo de stop e  |
+//| alvo. Este grafico nao fica salvo no perfil; o modelo gravado    |
+//| aqui, sim, e e dele que o instalador copia o robo para o grafico |
+//| M5. Quem liga o robo e o terminal, nunca este script.            |
+//+------------------------------------------------------------------+
+bool SalvaRobo()
+  {
+   for(int k = 0; k < 40 && ChartGetString(0, CHART_EXPERT_NAME) != ROBO; k++)
+      Sleep(500);
+   if(ChartGetString(0, CHART_EXPERT_NAME) != ROBO)
+     {
+      Anota("robo", "o terminal nao ligou o " + ROBO + " no grafico provisorio");
+      return(false);
+     }
+   ResetLastError();
+   if(ChartSaveTemplate(0, TPL_ROBO))
+      return(true);
+   Anota("robo", "nao consegui gravar o modelo com o " + ROBO + " (erro " + IntegerToString(GetLastError()) + ")");
+   return(false);
+  }
+
+//+------------------------------------------------------------------+
+//| Procura um grafico aberto desse simbolo e periodo, a partir de   |
+//| outro (-1 = do comeco). O provisorio dos modelos nao conta.      |
+//+------------------------------------------------------------------+
+long FindChart(const string sym, const ENUM_TIMEFRAMES tf, const long depois)
+  {
+   long id = (depois < 0 ? ChartFirst() : ChartNext(depois));
+   while(id >= 0)
+     {
+      if(id != g_tpl_chart && ChartSymbol(id) == sym && ChartPeriod(id) == tf)
+         return(id);
+      id = ChartNext(id);
+     }
+   return(-1);
   }
 
 //+------------------------------------------------------------------+
@@ -279,7 +449,7 @@ int RecolorOthers(const string sym, const long skip)
            }
          if(!ours)
            {
-            ApplyColors(id);
+            ApplyColors(id, ChartSymbol(id));
             ChartRedraw(id);
             n++;
            }
@@ -290,19 +460,22 @@ int RecolorOthers(const string sym, const long skip)
   }
 
 //+------------------------------------------------------------------+
-//| Modelo "default": o MetaTrader 5 o aplica em todo grafico novo.  |
-//| Antes de troca-lo, guarda o atual como default-original (se ele  |
-//| ja esta no padrao, a copia de antes e mantida). -> gravou?       |
+//| Grava os modelos a partir de um grafico provisorio:              |
+//| "default" (o MetaTrader 5 o aplica em todo grafico novo), so com |
+//| as cores, guardando antes o atual como default-original; e       |
+//| XAUUSD_OPERACAO_LIMPA, com o indicador. Nenhum outro e tocado.   |
 //+------------------------------------------------------------------+
-bool SaveDefaultTemplate(const string sym, string &backup)
+void SaveTemplates(const string sym, bool &padrao, bool &limpo, string &backup)
   {
+   padrao = false;
+   limpo = false;
    backup = "falhou";
    ResetLastError();
    long tmp = ChartOpen(sym, TPL_PERIOD);
    if(tmp <= 0)
      {
-      Print("OURO_Configurar: nao consegui abrir o grafico provisorio do modelo padrao. Erro ", GetLastError());
-      return(false);
+      Anota("modelos", "nao consegui abrir o grafico provisorio (erro " + IntegerToString(GetLastError()) + ")");
+      return;
      }
    g_tpl_chart = tmp;
    ChartWindows(tmp);                            // o grafico novo ja veio com o modelo padrao atual
@@ -314,114 +487,118 @@ bool SaveDefaultTemplate(const string sym, string &backup)
    else
       if(ChartSaveTemplate(tmp, TPL_BACKUP))
          backup = "nova";
-   bool saved = false;
+   string guarda = g_reg;                        // o provisorio nao entra no registro
+   Style(tmp, "", true);
+   ChartRedraw(tmp);
+   ChartWindows(tmp);
+   g_reg = guarda;
    if(backup != "falhou")                        // sem a copia, o modelo padrao de antes nao e trocado
+      padrao = ChartSaveTemplate(tmp, "default");
+   if(!padrao)
+      Anota("modelos", "o modelo padrao nao foi trocado (erro " + IntegerToString(GetLastError()) + ")");
+   // o modelo do ouro: so o nosso indicador, sem desenhos de ninguem
+   guarda = g_reg;
+   RemoveIndicators(tmp, "", "");
+   g_reg = guarda;
+   if(AddReading(tmp, "", sym, TPL_PERIOD))
      {
-      Style(tmp);
+      ChartWindows(tmp);
+      Sleep(700);                                // deixa o indicador comecar; os desenhos dele nao vao no modelo
+      ObjectsDeleteAll(tmp, -1, -1);            // so deste grafico provisorio, que este script abriu
       ChartRedraw(tmp);
       ChartWindows(tmp);
-      saved = ChartSaveTemplate(tmp, "default");
-      if(!saved)
-         Print("OURO_Configurar: nao consegui salvar o modelo padrao. Erro ", GetLastError());
+      limpo = ChartSaveTemplate(tmp, TPL_LIMPO);
      }
+   if(limpo)
+      Anota("modelos", "salvo: " + TPL_LIMPO);
    else
-      Print("OURO_Configurar: nao consegui guardar a copia do modelo padrao; ele nao foi trocado. Erro ", GetLastError());
+      Anota("modelos", TPL_LIMPO + ": nao consegui salvar (erro " + IntegerToString(GetLastError()) + ")");
+   if(padrao)
+      Anota("modelos", backup == "nova" ? "padrao dos graficos novos trocado; o anterior ficou em default-original" :
+            "padrao dos graficos novos atualizado");
    ChartClose(tmp);                              // fecha o grafico provisorio que este script abriu
-   return(saved);
+   g_tpl_chart = -1;
   }
 
 //+------------------------------------------------------------------+
-//| O grafico ja tem um indicador cujo nome comeca com este texto?   |
+//| O grafico ficou como devia? -> "" ou o que esta diferente.       |
 //+------------------------------------------------------------------+
-bool HasIndicator(const long id, const string prefix)
+string Confere(const long id)
   {
-   int wins = ChartWindows(id);
-   for(int w = 0; w < wins; w++)
+   string falta = "";
+   if(ChartGetInteger(id, CHART_MODE) != CHART_CANDLES)
+      falta += ", nao esta em candles";
+   if((color)ChartGetInteger(id, CHART_COLOR_BACKGROUND) != COR_FUNDO)
+      falta += ", cor do fundo";
+   if((color)ChartGetInteger(id, CHART_COLOR_CANDLE_BULL) != COR_ALTA || (color)ChartGetInteger(id, CHART_COLOR_CHART_UP) != COR_ALTA)
+      falta += ", cor do candle de alta";
+   if((color)ChartGetInteger(id, CHART_COLOR_CANDLE_BEAR) != COR_BAIXA || (color)ChartGetInteger(id, CHART_COLOR_CHART_DOWN) != COR_BAIXA)
+      falta += ", cor do candle de baixa";
+   if(ChartGetInteger(id, CHART_SHOW_GRID) != 0)
+      falta += ", grade ligada";
+   if(ChartGetInteger(id, CHART_SHOW_VOLUMES) != CHART_VOLUME_HIDE)
+      falta += ", volume ligado";
+   if(!HasIndicator(id, LEITURA))
+      falta += ", sem o indicador " + LEITURA;
+   if(HasIndicator(id, "OURO Medias") || HasIndicator(id, "OURO Marcacoes"))
+      falta += ", com indicador antigo";
+   if(falta == "")
+      return("");
+   return(StringSubstr(falta, 2));
+  }
+
+//+------------------------------------------------------------------+
+//| O painel Gold TFM gravou uma leitura ha menos de 30 segundos?    |
+//+------------------------------------------------------------------+
+bool ProgramaVivo()
+  {
+   int h = FileOpen(EST_FILE, FILE_READ | FILE_TXT | FILE_ANSI | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE)
+      return(false);
+   ushort sep = StringGetCharacter(";", 0);
+   string f[];
+   long utc = 0;
+   for(int k = 0; k < 2 && !FileIsEnding(h); k++)
      {
-      int n = ChartIndicatorsTotal(id, w);
-      for(int k = 0; k < n; k++)
-         if(StringFind(ChartIndicatorName(id, w, k), prefix) == 0)
-            return(true);
+      string line = Trim(FileReadString(h));
+      if(StringSplit(line, sep, f) >= 2 && f[0] == "META")
+         utc = StringToInteger(f[1]);
      }
+   FileClose(h);
+   return(utc > 0 && (long)TimeGMT() - utc < 30);
+  }
+
+//+------------------------------------------------------------------+
+//| Foto do grafico em MQL5\Files\GoldTFM\telas, no tamanho em que   |
+//| ele esta na tela (o painel fica no lugar certo).                 |
+//+------------------------------------------------------------------+
+bool Foto(const long id, const string sym, const string nome)
+  {
+   int dpi = TerminalInfoInteger(TERMINAL_SCREEN_DPI);
+   if(dpi <= 0)
+      dpi = 96;
+   int w = (int)ChartGetInteger(id, CHART_WIDTH_IN_PIXELS);
+   int h = (int)ChartGetInteger(id, CHART_HEIGHT_IN_PIXELS);
+   if(w < 200 || h < 150)                        // grafico minimizado
+     {
+      w = 1280;
+      h = 640;
+     }
+   ChartRedraw(id);
+   ChartWindows(id);
+   ResetLastError();
+   if(ChartScreenShot(id, FOTOS + "\\" + sym + "_" + nome + ".png", w + 64 * dpi / 96, h + 22 * dpi / 96, ALIGN_RIGHT))
+      return(true);
+   Anota(nome, "nao consegui tirar a foto (erro " + IntegerToString(GetLastError()) + ")");
    return(false);
   }
 
 //+------------------------------------------------------------------+
-//| Poe um indicador numa janela nova, abaixo do grafico.            |
+//| Conta ao instalador o que foi feito.                             |
 //+------------------------------------------------------------------+
-bool AddSubWindow(const long id, const int handle)
-  {
-   if(handle == INVALID_HANDLE)
-      return(false);
-   int before = ChartWindows(id);
-   ResetLastError();
-   if(!ChartIndicatorAdd(id, before, handle))
-     {
-      Print("OURO_Configurar: nao consegui adicionar um indicador em janela separada. Erro ", GetLastError());
-      return(false);
-     }
-   for(int k = 0; k < 40 && ChartWindows(id) <= before; k++)
-      Sleep(50);                                 // espera a janela nova existir (ate 2 s)
-   return(true);
-  }
-
-//+------------------------------------------------------------------+
-//| Medias (em todos) e RSI + ATR (so no grafico principal).         |
-//+------------------------------------------------------------------+
-void AddBase(const long id, const string sym, const ENUM_TIMEFRAMES tf, const bool full, bool &okMa, bool &okSub)
-  {
-   okMa = false;
-   okSub = false;
-   if(HasIndicator(id, "OURO Medias"))
-      ChartIndicatorDelete(id, 0, "OURO Medias");
-   if(HasIndicator(id, "OURO Marcacoes"))
-      ChartIndicatorDelete(id, 0, "OURO Marcacoes");
-   ChartWindows(id);
-   ResetLastError();
-   int hMa = iCustom(sym, tf, "GoldTFM\\OURO_Medias");
-   if(hMa == INVALID_HANDLE)
-      Print("OURO_Configurar: indicador GoldTFM\\OURO_Medias nao encontrado (compile-o no MetaEditor). Erro ", GetLastError());
-   else
-     {
-      okMa = ChartIndicatorAdd(id, 0, hMa);
-      if(!okMa)
-         Print("OURO_Configurar: nao consegui adicionar as medias. Erro ", GetLastError());
-     }
-   if(full)
-     {
-      bool rsi = HasIndicator(id, "RSI(");
-      if(!rsi)
-         rsi = AddSubWindow(id, iRSI(sym, tf, 14, PRICE_CLOSE));
-      bool atr = HasIndicator(id, "ATR(");
-      if(!atr)
-         atr = AddSubWindow(id, iATR(sym, tf, 14));
-      okSub = (rsi && atr);
-     }
-  }
-
-//+------------------------------------------------------------------+
-//| Marcacoes calculadas pelo painel Gold TFM.                       |
-//+------------------------------------------------------------------+
-bool AddMarks(const long id, const string sym, const ENUM_TIMEFRAMES tf)
-  {
-   if(!g_marks)
-      return(false);
-   ResetLastError();
-   int hMk = iCustom(sym, tf, "GoldTFM\\OURO_Marcacoes");
-   if(hMk == INVALID_HANDLE)
-     {
-      Print("OURO_Configurar: indicador GoldTFM\\OURO_Marcacoes nao encontrado (compile-o no MetaEditor). Erro ", GetLastError());
-      return(false);
-     }
-   return(ChartIndicatorAdd(id, 0, hMk));
-  }
-
-//+------------------------------------------------------------------+
-//| Conta ao configurador o que foi feito (MQL5\Files\GoldTFM).      |
-//+------------------------------------------------------------------+
-void WriteResult(const bool ok, const string note, const string sym, const string done, const string failed,
-                 const int opened, const int nMa, const int nMk, const bool sub, const bool tplMain,
-                 const bool tplClean, const int others, const bool tplDefault, const string backup)
+void WriteResult(const bool ok, const string note, const string sym, const string done, const string failed, const string opened,
+                 const string roboEm, const bool roboModelo, const bool limpo, const bool padrao, const string backup,
+                 const int others, const string fotos, const string conf)
   {
    ResetLastError();
    int h = FileOpen(RES_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
@@ -430,25 +607,25 @@ void WriteResult(const bool ok, const string note, const string sym, const strin
       Print("OURO_Configurar: nao consegui gravar MQL5\\Files\\", RES_FILE, ". Erro ", GetLastError());
       return;
      }
-   string t = "#GoldTFM-resultado;1\r\n";
+   string t = "#GoldTFM-resultado;2\r\n";
    t += "token;" + g_token + "\r\n";
    t += "utc;" + IntegerToString((long)TimeGMT()) + "\r\n";
    t += "ok;" + (ok ? "1" : "0") + "\r\n";
    t += "nota;" + note + "\r\n";
-   t += "automatico;" + (g_auto ? "1" : "0") + "\r\n";
    t += "simbolo;" + sym + "\r\n";
    t += "graficos;" + done + "\r\n";
    t += "falhas;" + failed + "\r\n";
-   t += "novos;" + IntegerToString(opened) + "\r\n";
-   t += "medias;" + IntegerToString(nMa) + "\r\n";
-   t += "marcacoes;" + IntegerToString(nMk) + "\r\n";
-   t += "rsi_atr;" + (sub ? "1" : "0") + "\r\n";
-   t += "modelo_analise;" + (tplMain ? "1" : "0") + "\r\n";
-   t += "modelo_limpo;" + (tplClean ? "1" : "0") + "\r\n";
-   t += "outros_graficos;" + IntegerToString(others) + "\r\n";
-   t += "modelo_padrao;" + (tplDefault ? "1" : "0") + "\r\n";
+   t += "novos;" + opened + "\r\n";
+   t += "robo_em;" + roboEm + "\r\n";            // minutos do grafico em que o robo ja esta
+   t += "robo_modelo;" + (roboModelo ? TPL_ROBO : "") + "\r\n";
+   t += "modelo;" + (limpo ? TPL_LIMPO : "") + "\r\n";
+   t += "modelo_padrao;" + (padrao ? "1" : "0") + "\r\n";
    t += "copia_padrao;" + backup + "\r\n";
+   t += "outros_graficos;" + IntegerToString(others) + "\r\n";
+   t += "fotos;" + fotos + "\r\n";
    t += "build;" + IntegerToString(TerminalInfoInteger(TERMINAL_BUILD)) + "\r\n";
+   t += conf;                                    // conf;M5;1; ou conf;M5;0;o que esta diferente (e graf;M5;numero do grafico)
+   t += g_reg;                                   // reg;M5;o que mudou
    t += "#END\r\n";
    FileWriteString(h, t);
    FileClose(h);
@@ -457,95 +634,106 @@ void WriteResult(const bool ok, const string note, const string sym, const strin
 //+------------------------------------------------------------------+
 void OnStart()
   {
-   g_marks = InpMarks;
+   g_reg = "";
    ReadRequest();
+   // logo depois de abrir, o terminal ainda esta entrando na conta: espera ate 30 s pela corretora
+   for(int k = 0; k < 60 && g_auto && !TerminalInfoInteger(TERMINAL_CONNECTED); k++)
+      Sleep(500);
    string sym = GoldSymbol();
    if(sym == "")
      {
       string why = "nao encontrei o ouro (XAUUSD ou GOLD) na lista de simbolos da corretora";
-      WriteResult(false, why, "", "", "", 0, 0, 0, false, false, false, 0, false, "");
+      WriteResult(false, why, "", "", "", "", "", false, false, false, "", 0, "", "");
       if(g_auto)
          Print("OURO_Configurar: ", why);
       else
          Alert("OURO_Configurar: " + why + ". Abra um grafico do ouro e de dois cliques no script com ele selecionado.");
       return;
      }
-   // o grafico provisorio aberto pelo configurador (em M2) nao entra na conta e e fechado no fim
+   // o grafico provisorio aberto pelo instalador (em M2) nao entra na conta e e fechado no fim
    bool temp = (g_auto && g_close_self && _Symbol == g_temp_symbol && _Period == TEMP_PERIOD);
+   string roboEm = RoboNoGrafico(sym, temp ? ChartID() : -1);
+   bool roboModelo = (g_robo && temp && roboEm == "" && _Symbol == sym && SalvaRobo());
    string backup = "";
-   bool savedDefault = SaveDefaultTemplate(sym, backup);   // primeiro: os graficos abertos depois ja nascem no padrao
-   ENUM_TIMEFRAMES tfs[5] = {PERIOD_M5, PERIOD_M1, PERIOD_M15, PERIOD_H1, PERIOD_H4};
-   string names[5] = {"M5", "M1", "M15", "H1", "H4"};
-   long mainId = -1;
-   int  opened = 0;
-   int  nMa = 0;
-   int  nMk = 0;
-   bool sub = false;
-   bool savedMain = false;
-   bool savedClean = false;
+   bool padrao = false;
+   bool limpo = false;
+   SaveTemplates(sym, padrao, limpo, backup);    // primeiro: os graficos abertos depois ja nascem no padrao
+   ENUM_TIMEFRAMES tfs[5] = {PERIOD_M5, PERIOD_M15, PERIOD_H1, PERIOD_M1, PERIOD_H4};
+   string names[5] = {"M5", "M15", "H1", "M1", "H4"};
+   long   ids[5] = {-1, -1, -1, -1, -1};
    string done = "";
    string failed = "";
+   string opened = "";
    for(int i = 0; i < 5; i++)
      {
-      long id = -1;
-      if(InpReuse)
-         id = FindChart(sym, tfs[i]);
-      if(id < 0)
+      long id = FindChart(sym, tfs[i], -1);
+      bool novo = (id < 0);
+      if(novo)
         {
          ResetLastError();
          id = ChartOpen(sym, tfs[i]);
          if(id <= 0)
            {
-            Print("OURO_Configurar: nao consegui abrir o grafico de ", names[i], ". Erro ", GetLastError());
+            Anota(names[i], "nao consegui abrir o grafico (erro " + IntegerToString(GetLastError()) + ")");
             failed += (failed == "" ? "" : ",") + names[i];
             continue;
            }
-         opened++;
+         opened += (opened == "" ? "" : ",") + names[i];
+         Anota(names[i], "grafico aberto");
         }
-      Style(id);
-      bool okMa = false;
-      bool okSub = false;
-      AddBase(id, sym, tfs[i], tfs[i] == PERIOD_M5, okMa, okSub);
-      ChartRedraw(id);
-      if(okMa)
-         nMa++;
-      if(tfs[i] == PERIOD_H1)
+      ids[i] = id;
+      while(id >= 0)                             // se houver mais de um grafico desse periodo, todos entram
         {
-         ChartWindows(id);                       // espera o grafico aplicar tudo antes de salvar o modelo
-         savedClean = ChartSaveTemplate(id, "OURO-LIMPO");   // candles, volume e medias, sem marcacoes
-        }
-      if(AddMarks(id, sym, tfs[i]))
-         nMk++;
-      ChartRedraw(id);
-      if(tfs[i] == PERIOD_M5)
-        {
-         mainId = id;
-         sub = okSub;
+         Style(id, names[i], novo);
+         RemoveOld(id, names[i]);
+         AddReading(id, names[i], sym, tfs[i]);
+         ChartNavigate(id, CHART_END, 0);
+         ChartRedraw(id);
+         id = FindChart(sym, tfs[i], id);
         }
       done += (done == "" ? "" : ",") + names[i];
      }
-   Sleep(800);
-   if(mainId > 0)
-     {
-      ChartWindows(mainId);
-      savedMain = ChartSaveTemplate(mainId, "OURO-ANALISE");
-      ChartSetInteger(mainId, CHART_BRING_TO_TOP, true);
-     }
    long self = ChartID();
-   long skip = -1;
-   if(temp)
-      skip = self;
-   int others = RecolorOthers(sym, skip);
-   bool ok = (failed == "" && done != "");
-   WriteResult(ok, "", sym, done, failed, opened, nMa, nMk, sub, savedMain, savedClean, others, savedDefault, backup);
+   int others = RecolorOthers(sym, temp ? self : -1);
+   // espera os indicadores desenharem e, com o painel aberto, a primeira leitura dele chegar aos graficos
+   for(int k = 0; k < 24; k++)
+     {
+      bool falta = false;
+      for(int i = 0; i < 5; i++)
+         falta = falta || (ids[i] > 0 && HasIndicator(ids[i], LEITURA) && ObjectFind(ids[i], PFX + "PQ0") < 0);
+      if(!falta)
+         break;
+      Sleep(500);
+     }
+   for(int k = 0; k < 80 && g_programa && !ProgramaVivo(); k++)
+      Sleep(500);
+   Sleep(g_programa ? 6000 : 1500);
+   FolderCreate(FOTOS);
+   string conf = "";
+   string fotos = "";
+   bool certo = true;
+   for(int i = 0; i < 5; i++)
+     {
+      if(ids[i] <= 0)
+         continue;
+      string errado = Confere(ids[i]);
+      certo = certo && errado == "";
+      conf += "conf;" + names[i] + ";" + (errado == "" ? "1" : "0") + ";" + errado + "\r\n";
+      conf += "graf;" + names[i] + ";" + IntegerToString(ids[i]) + "\r\n";      // o arquivo do perfil guarda este numero
+      if(Foto(ids[i], sym, names[i]))
+         fotos += (fotos == "" ? "" : ",") + sym + "_" + names[i] + ".png";
+     }
+   if(ids[0] > 0)
+      ChartSetInteger(ids[0], CHART_BRING_TO_TOP, true);
+   bool ok = (failed == "" && done != "" && certo && limpo);
+   WriteResult(ok, "", sym, done, failed, opened, roboEm, roboModelo, limpo, padrao, backup, others, fotos, conf);
 
-   string msg = "Graficos do ouro prontos (" + sym + "): " + done + ". Novos: " + IntegerToString(opened) + ".";
+   string msg = "Graficos do ouro (" + sym + ") no padrao: " + done + ".";
    if(failed != "")
       msg += " NAO consegui abrir: " + failed + ".";
-   msg += savedMain ? " Modelo OURO-ANALISE salvo." : " Nao consegui salvar o modelo OURO-ANALISE.";
-   msg += savedClean ? " Modelo OURO-LIMPO salvo." : "";
-   msg += savedDefault ? " Graficos novos tambem abrem no padrao (o modelo anterior ficou como default-original)."
-                       : " Nao consegui trocar o modelo padrao dos graficos novos.";
+   if(!certo)
+      msg += " Alguma parte ficou diferente do padrao: veja a aba Experts.";
+   msg += limpo ? " Modelo " + TPL_LIMPO + " salvo." : " NAO consegui salvar o modelo " + TPL_LIMPO + ".";
    if(g_auto)
      {
       Print("OURO_Configurar: ", msg);
@@ -553,7 +741,6 @@ void OnStart()
          ChartClose(0);                          // fecha so o grafico provisorio em que o script rodou
       return;
      }
-   msg += " Agora: Alt+R organiza lado a lado; depois Arquivo > Perfis > Salvar como: OURO - MONITORAMENTO E ANALISE.";
    Alert(msg);
   }
 //+------------------------------------------------------------------+

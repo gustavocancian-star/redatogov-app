@@ -218,14 +218,14 @@ def run(feed=None, spot_price=None, now=None, connect=True):
             os.remove(probe)
             ok("Pasta gravável: %s" % os.path.join(files, "GoldTFM"))
         except OSError as e:
-            warn("Não consegui gravar em %s (%s): o configurador dos gráficos (CONFIGURAR_MT5.bat) não vai funcionar." % (files, e))
-        for name, kind in (("OURO_Configurar", "Scripts"), ("OURO_Medias", "Indicators")):
+            warn("Não consegui gravar em %s (%s): as marcações da IA não vão chegar aos gráficos." % (files, e))
+        for name, kind in (("OURO_Configurar", "Scripts"), ("OURO_Leitura_IA", "Indicators")):
             base = os.path.join(data_path, "MQL5", kind, "GoldTFM", name)
             state = "compilado" if os.path.exists(base + ".ex5") else ("copiado, falta compilar" if os.path.exists(base + ".mq5")
-                                                                       else "ainda não copiado (botão na aba MT5 do painel)")
+                                                                       else "ainda não copiado (rode o CONFIGURAR_MT5.bat)")
             (ok if state == "compilado" else warn)("%s: %s" % (name, state))
     else:
-        warn("Pasta de dados do terminal não informada: o configurador dos gráficos (CONFIGURAR_MT5.bat) fica indisponível.")
+        warn("Pasta de dados do terminal não informada: as marcações da IA não vão chegar aos gráficos.")
     return _finish(out, problems)
 
 

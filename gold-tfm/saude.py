@@ -23,6 +23,11 @@ RETURN_MAX = 20           # segundos: idade maxima da resposta de um grafico do 
 LOOP_MAX = 30             # segundos: a rotina de mercado roda a cada 2
 PAGE_MAX = 300            # segundos: validade do teste feito pela pagina aberta
 CENT = 0.011              # os precos da analise sao arredondados em centavos
+ROBOT_MAX = 20            # segundos: o robo de stop e alvo da sinal de vida a cada 5
+ROBOT_TF = {60: "M1", 120: "M2", 180: "M3", 300: "M5", 600: "M10", 900: "M15", 1800: "M30", 3600: "H1", 14400: "H4", 86400: "D1"}
+ROBOT_BLOCK = {"algo": "o botão Algo Trading está desligado", "robo": "falta marcar Permitir Algo Trading nas propriedades do robô",
+               "conta": "a corretora não aceita robôs nesta conta"}
+ROBOT_LEFT = (1, 4, 7)    # motivos de saida do MQL5: tirado do grafico, grafico fechado, outro modelo aplicado
 
 
 def item(n, key, title, state, text, proof=""):
@@ -271,7 +276,9 @@ def terminal_log_errors(data_path, now, limit=5):
 # ------------------------------------------------------------------ as 14 verificacoes
 
 def _fresh_returns(c):
-    return {tf: r for tf, r in (c.get("returns") or {}).items() if 0 <= c["now"] - r["utc"] + 5 <= RETURN_MAX + 5}
+    sym = c["mt5"].get("symbol")                    # um grafico de outro ativo nao responde pelo do ouro
+    return {tf: r for tf, r in (c.get("returns") or {}).items()
+            if 0 <= c["now"] - r["utc"] + 5 <= RETURN_MAX + 5 and (not sym or r["symbol"] == sym)}
 
 
 def c_connection(c):
@@ -372,8 +379,13 @@ def c_candles(c):
         return item(n, key, title, NEUTRO, "Ainda não há candles suficientes para conferir.")
     if bad:
         return item(n, key, title, FALHA, "%s não conferem com os de 1 minuto." % plural(len(bad), "candle", "candles"), "; ".join(bad[:4]))
-    return item(n, key, title, OK, "Os candles maiores são iguais aos refeitos a partir do M1.",
-                "%d candles conferidos (abertura, máxima, mínima, fechamento e horário)" % seen)
+    proof = "%d candles conferidos (abertura, máxima, mínima, fechamento e horário)" % seen
+    charts = _fresh_returns(c)
+    if charts:
+        odd = [TF_NAME[tf] for tf, r in charts.items() if not r["standard"]]
+        proof += ("; cores fora do padrão no MetaTrader em %s (o INSTALAR_NO_MT5 repõe)" % ", ".join(odd) if odd else
+                  "; cores do padrão em %s no MetaTrader" % plural(len(charts), "gráfico", "gráficos"))
+    return item(n, key, title, OK, "Os candles maiores são iguais aos refeitos a partir do M1.", proof)
 
 
 def c_indicators(c):
@@ -576,9 +588,13 @@ def c_modules(c):
         return item(n, key, title, AVISO, "O indicador está instalado, mas nenhum gráfico respondeu.",
                     "abra um gráfico do ouro em M1, M5, M15, H1 ou H4 com o OURO Leitura IA")
     late = [TF_NAME[tf] for tf, r in fresh.items() if _behind(c["bridge"]["log"].get(tf), r)]
-    proof = "gráficos que responderam: %s" % ", ".join(TF_NAME[tf] for tf in sorted(fresh, key=lambda t: list(TF_NAME).index(t)))
+    robot = robot_state(c)
+    proof = "gráficos que responderam: %s; robô de stop e alvo: %s" % (
+        ", ".join(TF_NAME[tf] for tf in sorted(fresh, key=lambda t: list(TF_NAME).index(t))), robot["short"])
     if late:
         return item(n, key, title, FALHA, "O gráfico %s não recebeu a última leitura." % ", ".join(late), proof)
+    if robot["code"] in (FALHA, AVISO):
+        return item(n, key, title, robot["code"], robot["text"] + ".", proof)
     return item(n, key, title, OK, "O MetaTrader 5 recebeu a última leitura e respondeu.", proof)
 
 
@@ -643,6 +659,29 @@ def news_state(c):
                          NEUTRO: ("Notícias: primeira verificação", "primeira verificação")}[code])
 
 
+def robot_state(c):
+    """Robo de stop e alvo (OURO_StopAlvo). Ligado = sinal de vida recente E o MetaTrader 5 deixando ele agir."""
+    bot, name = c.get("robot") or {}, "Robô de stop e alvo"
+    r = bot.get("life")
+    if not c["mt5"].get("connected"):
+        return state(NEUTRO, name + " sem conexão para conferir", "sem conexão")
+    if r is None:
+        return state(NEUTRO, name + " fora dos gráficos", "instalado, fora dos gráficos" if bot.get("installed") else "não instalado")
+    age, where = c["now"] - r["utc"], "%s %s" % (r["symbol"], ROBOT_TF.get(r["period"], ""))
+    if r["on"] and age <= ROBOT_MAX:
+        if r["blocked"] in ROBOT_BLOCK:
+            return state(FALHA, "%s ligado, mas sem poder agir: %s" % (name, ROBOT_BLOCK[r["blocked"]]), "ligado, sem permissão")
+        if r["blocked"]:
+            return state(NEUTRO, name + " esperando a conexão com a corretora", "conectando")
+        if r["failure"]:
+            return state(AVISO, "%s: a corretora recusou a última alteração (código %d); confira o stop das posições abertas" % (name, r["failure"]),
+                         "ligado, última alteração recusada")
+        return state(OK, "%s ligado no gráfico %s" % (name, where), "ligado no " + where)
+    if not r["on"] and r["exit"] in ROBOT_LEFT:
+        return state(NEUTRO, name + " desligado: foi retirado do gráfico", "desligado por você")
+    return state(FALHA, "%s parado há %s: posições novas ficam sem stop automático" % (name, ago(age)), "parado há %s" % ago(age))
+
+
 def summary(c, items=None):
     """O estado para o topo do painel. Qualquer falha medida aparece; verde so quando nada falhou.
 
@@ -659,6 +698,6 @@ def summary(c, items=None):
             head = ai
         elif news["code"] == FALHA:
             head = {"code": AVISO, "text": news["text"]}
-    return {"code": head["code"], "text": head["text"], "data": data, "ai": ai, "news": news,
+    return {"code": head["code"], "text": head["text"], "data": data, "ai": ai, "news": news, "robot": robot_state(c),
             "failed": [x["id"] for x in failed], "warned": [x["id"] for x in warned],
             "ok": sum(1 for x in items or [] if x["estado"] == OK), "total": len(items or [])}

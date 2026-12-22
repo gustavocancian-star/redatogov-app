@@ -16,9 +16,14 @@
 //| O que NUNCA faz                                                  |
 //|  - Abrir, fechar, aumentar ou inverter posicoes.                 |
 //|  - Mudar um stop ou alvo que voce mesmo colocou ou mudou depois. |
+//| Sinal de vida                                                    |
+//|  - A cada 5 segundos grava em MQL5\Files\GoldTFM se esta ligado, |
+//|    em que grafico e se o MetaTrader 5 esta deixando ele agir. O  |
+//|    painel Gold TFM le isso e avisa se ele parar. Nao vai numero  |
+//|    de conta, saldo nem posicao nesse arquivo.                    |
 //+------------------------------------------------------------------+
 #property copyright   "Gold TFM"
-#property version     "1.01"
+#property version     "1.02"
 #property description "Coloca stop (SL) e alvo (TP) automaticos em toda posicao nova do simbolo deste grafico."
 #property description "Padrao: US$ 15 no preco. Nunca abre nem fecha posicoes e nao muda stop ou alvo que voce ja colocou."
 
@@ -38,6 +43,8 @@ input bool   ColocarAlvo              = true;       // Colocar o alvo (TP)
 input bool   SoOrdensManuais          = true;       // So posicoes abertas a mao (ignora outros robos)
 input bool   IncluirPosicoesJaAbertas = false;      // Tambem posicoes que ja estavam abertas antes do robo
 
+#define ARQ_VIDA "GoldTFM\\robo_stopalvo.txt"   // em MQL5\Files
+
 struct Tentativa
   {
    ulong    ticket;
@@ -52,6 +59,9 @@ Tentativa g_tentativas[];           // posicoes em que a alteracao falhou e sera
 bool      g_avisoPermissao = false;
 string    g_marca = "";             // marca de tempo da conta atual (vazia: conta ainda nao identificada)
 datetime  g_corte = 0;              // posicoes abertas antes disto ficam como estao
+datetime  g_vida = 0;               // ultimo sinal de vida (horario de Greenwich)
+int       g_tratadas = 0;           // posicoes que ganharam stop ou alvo desde que o robo foi ligado
+uint      g_falha = 0;              // codigo da ultima alteracao recusada (0 = nenhuma pendente)
 
 //--- nome da variavel global que guarda ate quando o robo esteve ligado (por conta e simbolo)
 string NomeMarcaTempo()
@@ -190,6 +200,7 @@ void RegistrarFalha(const ulong ticket, const string motivo, const uint retcode)
       g_tentativas[i].avisado = false;
      }
    g_tentativas[i].vezes++;
+   g_falha = retcode;
    if(g_tentativas[i].vezes >= 20)
      {
       Avisar("OURO_StopAlvo: desisti de colocar stop/alvo na posicao " + Ticket(ticket) + " depois de 20 tentativas (" + motivo + "). Coloque manualmente.");
@@ -290,6 +301,8 @@ void TratarPosicao(const ulong ticket)
       string tpTxt = novoTP > 0.0 ? DoubleToString(novoTP, _Digits) : "sem";
       PrintFormat("OURO_StopAlvo: posicao %s (%s de %s lote a %s): stop %s, alvo %s.", Ticket(ticket),
                   compra ? "compra" : "venda", DoubleToString(volume, 2), DoubleToString(abertura, _Digits), slTxt, tpTxt);
+      g_tratadas++;
+      g_falha = 0;
       if(problema != "")
          Avisar("OURO_StopAlvo: posicao " + Ticket(ticket) + ": " + problema + ". O restante foi colocado.");
       Concluir(ticket);
@@ -331,6 +344,46 @@ bool Processar()
    return resolvidas;
   }
 
+//--- o que impede o robo de agir neste momento ("" = nada)
+string Impedimento()
+  {
+   if(!ContaPronta())
+      return "conectando";
+   if(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) == 0)
+      return "algo";                 // botao Algo Trading desligado
+   if(MQLInfoInteger(MQL_TRADE_ALLOWED) == 0)
+      return "robo";                 // 'Permitir Algo Trading' desmarcado nas propriedades do robo
+   if(AccountInfoInteger(ACCOUNT_TRADE_EXPERT) == 0)
+      return "conta";                // a corretora nao aceita robos nesta conta
+   return "";
+  }
+
+//--- sinal de vida para o painel Gold TFM. Se nao der para gravar, o robo segue trabalhando igual.
+void SinalDeVida(const bool ligado, const int saida)
+  {
+   g_vida = TimeGMT();
+   int h = FileOpen(ARQ_VIDA, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE)
+      return;
+   string t = "#GoldTFM-robo;1\r\n";
+   t += "robo;OURO_StopAlvo\r\n";
+   t += "versao;1.02\r\n";
+   t += "utc;" + IntegerToString((long)g_vida) + "\r\n";
+   t += "ligado;" + IntegerToString(ligado ? 1 : 0) + "\r\n";
+   t += "saida;" + IntegerToString(saida) + "\r\n";
+   t += "impede;" + Impedimento() + "\r\n";
+   t += "simbolo;" + _Symbol + "\r\n";
+   t += "segundos;" + IntegerToString(PeriodSeconds(_Period)) + "\r\n";
+   t += "modo;" + (Modo == MODO_PRECO ? "preco" : "dinheiro") + "\r\n";
+   t += "stop;" + DoubleToString(ColocarStop ? DistanciaStop : 0.0, 2) + "\r\n";
+   t += "alvo;" + DoubleToString(ColocarAlvo ? DistanciaAlvo : 0.0, 2) + "\r\n";
+   t += "tratadas;" + IntegerToString(g_tratadas) + "\r\n";
+   t += "falha;" + IntegerToString((long)g_falha) + "\r\n";
+   t += "#END\r\n";
+   FileWriteString(h, t);
+   FileClose(h);
+  }
+
 int OnInit()
   {
    if(DistanciaStop < 0.0 || DistanciaAlvo < 0.0)
@@ -348,18 +401,22 @@ int OnInit()
    EventSetTimer(1);
    if(Processar())
       MarcarTempo();
+   SinalDeVida(true, -1);
    return INIT_SUCCEEDED;
   }
 
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   SinalDeVida(false, reason);       // o motivo diz se foi voce que tirou o robo ou se o MetaTrader 5 fechou
   }
 
 void OnTimer()
   {
    if(Processar())
       MarcarTempo();
+   if(TimeGMT() - g_vida >= 5 || TimeGMT() < g_vida)
+      SinalDeVida(true, -1);
   }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)

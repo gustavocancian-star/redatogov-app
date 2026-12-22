@@ -21,7 +21,7 @@ ROOT = os.path.dirname(HERE)
 SHIM = os.path.join(HERE, "mql5_shim.h")
 SHIM_NEGOCIACAO = os.path.join(HERE, "mql5_shim_negociacao.h")   # so para o robo de stop e alvo
 SHIM_ROBO = os.path.join(HERE, "mql5_shim_robo.h")               # so para o robo de scalp (testador e demo)
-FILES = ("OURO_Medias.mq5", "OURO_Leitura_IA.mq5", "OURO_Configurar.mq5", "OURO_Remover_Marcacoes.mq5")
+FILES = ("OURO_Leitura_IA.mq5", "OURO_Configurar.mq5", "OURO_Remover_Marcacoes.mq5")
 FILES_NEGOCIACAO = ("OURO_StopAlvo.mq5",)
 FILES_ROBO = ("OURO_Scalper8.mq5",)
 
@@ -91,16 +91,16 @@ def test_a_checagem_pega_erros_de_verdade():
         return
     base = source("OURO_Configurar.mq5")
     cases = {
-        "ponto e virgula faltando": ("   int  opened = 0;", "   int  opened = 0"),
+        "ponto e virgula faltando": ("   bool certo = true;", "   bool certo = true"),
         "argumento faltando": ("id = ChartOpen(sym, tfs[i]);", "id = ChartOpen(sym);"),
-        "argumento de tipo errado": ("ChartSetDouble(id, CHART_SHIFT_SIZE, 18.0);", 'ChartSetDouble(id, CHART_SHIFT_SIZE, "18");'),
-        "variavel nao declarada": ("opened++;", "abertos++;"),
+        "argumento de tipo errado": ("      ChartSetInteger(id, CHART_SCALE, 3);", '      ChartSetInteger(id, CHART_SCALE, "3");'),
+        "variavel nao declarada": ("   g_close_self = closeSelf;", "   g_close_self = fecharEste;"),
         "constante que nao existe": ("PERIOD_H4};", "PERIOD_H5};"),
-        "parametro alterado": ("   string sym = GoldSymbol();", "   InpReuse = false;\n   string sym = GoldSymbol();"),
-        "cor com tipo errado": ("   ChartSetInteger(id, CHART_COLOR_CANDLE_BULL, COR_ALTA);", '   ChartSetInteger(id, CHART_COLOR_CANDLE_BULL, "azul");'),
-        "chave sobrando": ("   Sleep(800);", "   Sleep(800); }"),
-        "funcao de negociacao": ("   Sleep(800);", "   Sleep(800);\n   OrderSend(request, result);"),
-        "texto somado com numero": ('"novos;" + IntegerToString(opened)', '"novos;" + opened'),
+        "parametro alterado": ("   string sym = GoldSymbol();", '   InpSymbol = "GOLD";\n   string sym = GoldSymbol();'),
+        "cor com tipo errado": ('"do corpo de alta", COR_ALTA);', '"do corpo de alta", "azul");'),
+        "chave sobrando": ("   FolderCreate(FOTOS);", "   FolderCreate(FOTOS); }"),
+        "funcao de negociacao": ("   FolderCreate(FOTOS);", "   FolderCreate(FOTOS);\n   OrderSend(request, result);"),
+        "texto somado com numero": ('"outros_graficos;" + IntegerToString(others)', '"outros_graficos;" + others'),
     }
     for why, (old, new) in cases.items():
         assert base.count(old) == 1, "trecho de referência mudou: %s" % old
@@ -148,7 +148,7 @@ def test_robo_de_scalp_so_compra_vende_a_mercado_e_fecha_a_propria():
     ok, msg = check(base.replace(ref, "   g_trade.PositionClose(1);\n" + ref), "ok.mq5", SHIM_ROBO)
     assert ok, msg                                                  # controle: fechar a propria posicao compila
     # e os indicadores comuns nao enxergam a biblioteca de negociacao
-    ok, msg = check(source("OURO_Medias.mq5") + "\nCTrade g_x;\n", "erro.mq5")
+    ok, msg = check(source("OURO_Leitura_IA.mq5") + "\nCTrade g_x;\n", "erro.mq5")
     assert not ok and "error" in msg
 
 
