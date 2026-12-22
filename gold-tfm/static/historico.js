@@ -9,9 +9,10 @@
   var nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   var nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   var nfx = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });   // 60 min, 1,9 min, 4 h, 1,8 h
-  // o mesmo padrao dos graficos: candles azuis (alta) e pretos (baixa); antes da marcacao, tons claros
-  var C = { up: '#005ae6', down: '#000000', preUp: '#a9c4f2', preDown: '#a0a0a0', target: '#005ae6', invalid: '#c81e32',
-            confirm: '#b86e00', entry: '#3d4652', mark: '#3d4652', seg: '#6e46c8' };
+  // o mesmo padrao dos graficos: candles azuis (alta) e pretos (baixa); antes da marcacao, tons claros.
+  // alvo verde e invalidacao vermelha, como o resultado; confirmacao cinza (pendente); estrutura ardosia, como no grafico
+  var C = { up: '#005ae6', down: '#000000', preUp: '#a9c4f2', preDown: '#a0a0a0', target: '#2f6429', invalid: '#b02030',
+            confirm: '#7b838f', entry: '#3d4652', mark: '#3d4652', seg: '#5b6b82' };
   var STATUS = [['acertos', 'ACERTO', 'st-acerto', 'Acerto'], ['parciais', 'PARCIAL', 'st-parcial', 'Parcial'],
                 ['erros', 'ERRO', 'st-erro', 'Erro'], ['nao_confirmadas', 'NÃO CONFIRMADO', 'st-nao', 'Não confirmado'],
                 ['inconclusivas', 'INCONCLUSIVO', 'st-inc', 'Inconclusivo']];

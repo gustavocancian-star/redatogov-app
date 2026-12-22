@@ -6,7 +6,7 @@
 
     python tests/test_cores.py
 
-Mede as cores escritas no OURO_Configurar.mq5 e no painel e o contraste delas com o fundo branco (formula do WCAG 2). O que o
+Mede as cores escritas no OURO_Configurar.mq5, no OURO_Leitura_IA.mq5 e no painel e o contraste delas com o fundo branco (formula do WCAG 2). O que o
 script aplica em cada grafico, modelo e grafico novo e conferido em test_configurar_script.py, com ele rodando no simulador.
 """
 import colorsys
@@ -17,6 +17,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
+
+import visual  # noqa: E402
 
 
 def source(name):
@@ -71,9 +73,19 @@ def hexrgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
+def ler(*partes):
+    with open(os.path.join(ROOT, *partes), encoding="utf-8") as f:
+        return f.read()
+
+
+def variaveis(css):
+    """As cores nomeadas no :root da folha de estilo."""
+    a = css.index(":root {")
+    return dict(re.findall(r"--([a-z0-9-]+): (#[0-9a-fA-F]{6});", css[a:css.index("}", a)]))
+
+
 def test_painel_no_mesmo_padrao():
-    js = open(os.path.join(ROOT, "static", "app.js"), encoding="utf-8").read()
-    css = open(os.path.join(ROOT, "static", "app.css"), encoding="utf-8").read()
+    js, css = ler("static", "app.js"), ler("static", "app.css")
 
     def const(name):
         m = re.search(r"\b%s = '(#[0-9a-fA-F]{6})'" % name, js)
@@ -88,26 +100,52 @@ def test_painel_no_mesmo_padrao():
     assert "wickUpColor: CANDLE_UP, wickDownColor: CANDLE_DOWN," in js
     assert "background: { type: LWC.ColorType.Solid, color: CHART_BG }" in js and "textColor: AXIS" in js
     assert re.search(r"grid: \{ vertLines: \{ visible: false[^}]*\}, horzLines: \{ visible: false", js)
-    assert "ema20: '#ff8c00', ema50: '#228b22', ema200: '#c71585'" in js                        # medias iguais as do MT5
-    for name in ("UP", "DOWN", "FC", "MUTED", "WARN", "GOLD", "MAG", "CYAN", "VIOLET", "PALE"):
+    for name in ("BUY", "SELL", "ASK", "LAST", "FC", "MUTED"):
         assert contrast(const(name), fundo) >= 3.0, name                                         # desenhos legiveis no branco
     # pagina: fundo claro, textos escuros, nada do tema escuro sobrando
-    a = css.index(":root {")
-    root = css[a:css.index("}", a)]
-
-    def var(name):
-        return hexrgb(re.search(r"--%s: (#[0-9a-fA-F]{6});" % name, root).group(1))
-
+    var = {k: hexrgb(v) for k, v in variaveis(css).items()}
     for name in ("bg", "panel", "panel-2", "press"):
-        assert luminance(var(name)) > 0.8, name
-    assert contrast(var("text"), var("panel")) >= 15
-    for name in ("muted", "warn-text", "down-text", "news-text", "up", "down"):
-        assert contrast(var(name), var("panel")) >= 4.5, name
-    for h in re.findall(r"background(?:-color)?: (#[0-9a-fA-F]{6})", css):
-        sat = colorsys.rgb_to_hsv(*(x / 255.0 for x in hexrgb(h)))[1]
-        assert luminance(hexrgb(h)) > 0.5 or sat >= 0.5, h                                     # fundo claro ou botao de destaque
+        assert luminance(var[name]) > 0.8, name
+    assert contrast(var["text"], var["panel"]) >= 15
+    for name in ("muted", "faint", "up", "down", "ok", "warn-text", "bad-text", "fc", "accent"):
+        assert contrast(var[name], var["panel"]) >= 4.5 and contrast(var[name], var["panel-2"]) >= 4.5, name
+    for folha in (css, ler("static", "historico.css")):
+        for regra, h in re.findall(r"([^{}]+)\{[^{}]*background(?:-color)?: (#[0-9a-fA-F]{6})", folha):
+            assert luminance(hexrgb(h)) > 0.5 or (".btn.primary" in regra and contrast((255, 255, 255), hexrgb(h)) >= 7), (regra, h)
     for dark in ("#0a0d12", "#10141b", "#151a23", "#1a212c", "#232b39", "#1c2330", "#0b0e14", "rgba(10,13,18", "rgba(16,20,27"):
         assert dark not in css and dark not in js, dark
+
+
+def test_uma_cor_para_cada_finalidade():
+    """visual.py e a unica tabela de cores das marcacoes: a pagina e o indicador do MetaTrader 5 repetem os mesmos valores."""
+    js, css, mq5 = ler("static", "app.js"), ler("static", "app.css"), source("OURO_Leitura_IA.mq5")
+    var, nomes = {k: hexrgb(v) for k, v in variaveis(css).items()}, list(visual.PALETTE)
+    assert var["candle-up"] == hexrgb(visual.CANDLES["alta"]) and var["candle-down"] == hexrgb(visual.CANDLES["baixa"])
+    assert var["up"] == hexrgb(visual.PALETTE["compra"]["text"]) and var["down"] == hexrgb(visual.PALETTE["venda"]["text"])
+    assert "BUY = '%s', SELL = '%s'" % (visual.PALETTE["compra"]["text"].lower(), visual.PALETTE["venda"]["text"].lower()) in js
+
+    def tabela(nome):
+        linha = re.search(r"color  %s\[N_COR\]\s*= \{(.*)\};" % nome, mq5).group(1)
+        return [tuple(int(x) for x in c) for c in re.findall(r"C'(\d+),(\d+),(\d+)'", linha)]
+
+    assert re.findall(r'"(\w+)"', re.search(r"g_cor_id\[N_COR\]\s*= \{(.*)\};", mq5).group(1)) == nomes
+    assert tabela("g_cor") == [hexrgb(visual.PALETTE[n]["hex"]) for n in nomes]
+    assert tabela("g_letra") == [hexrgb(visual.PALETTE[n]["text"]) for n in nomes]
+    assert tabela("g_clara") == [hexrgb(visual.blend(visual.PALETTE[n]["hex"])) for n in nomes]
+    # atencao e falha do sistema tem cores proprias, as mesmas nos dois lugares, e nao repetem as das marcacoes
+    estado = {n: tuple(int(x) for x in re.search(r"#define %s\s+C'(\d+),(\d+),(\d+)'" % n, mq5).groups()) for n in ("COR_OK", "COR_AVISO", "COR_FALHA")}
+    assert (estado["COR_OK"], estado["COR_AVISO"], estado["COR_FALHA"]) == (var["ok"], var["warn-text"], var["bad"])
+    usadas = {hexrgb(c[k]) for c in visual.PALETTE.values() for k in ("hex", "text")}
+    assert not {var["warn"], var["warn-text"], var["bad"], var["bad-text"]} & usadas
+
+
+def test_toda_cor_usada_existe():
+    """Nome de cor que nao existe vira texto preto ou fundo transparente sem aviso nenhum."""
+    nomes = set(re.findall(r"(--[a-z0-9-]+)\s*:", ler("static", "app.css") + ler("static", "historico.css")))
+    for arquivo in ("app.css", "historico.css", "app.js", "historico.js", "marcas.js", "index.html", "historico.html"):
+        texto = ler("static", arquivo)
+        pedidas = set(re.findall(r"var\((--[a-z0-9-]+)\)", texto))                      # com valor de reserva, "var(--x, 3)", pode faltar
+        assert pedidas <= nomes, (arquivo, sorted(pedidas - nomes))
 
 
 if __name__ == "__main__":

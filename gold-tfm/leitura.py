@@ -43,7 +43,7 @@ class Leitura:
         self.installed, self.error, self.folder = False, None, None
         self.items, self.checked, self.page, self.returns = None, None, None, {}
         self.next_check = self.next_state = 0.0
-        self.cpu, self._clock = None, None
+        self.cpu, self._clock, self.phase = None, None, None
 
     # ---------------------------------------------------------------- analise -> marcacoes
 
@@ -200,6 +200,9 @@ class Leitura:
         src = app.radar_source()
         if src != self.src:
             self.src, self.rows, self.due = src, {}, {}
+        phase = app.mt5_health(now).get("phase")
+        if phase != self.phase:                           # a conexao caiu ou voltou: as verificacoes de antes ja nao valem
+            self.phase, self.next_check = phase, 0.0
         if src != "mt5" or app.MT5.connected:
             for tf, every in PLAN[src].items():
                 if now < self.due.get(tf, 0.0):

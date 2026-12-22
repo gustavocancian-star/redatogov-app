@@ -1,7 +1,7 @@
 """Camada de representacao grafica: transforma a analise pronta em marcacoes para desenhar.
 
     motor de analise          structure.py, indicators.py, scenario.py, news.py   (nao sabem que existe tela)
-    representacao grafica     visual.py  ->  static/app.js (navegador) e mt5/OURO_Leitura_IA.mq5 (MetaTrader 5)
+    representacao grafica     visual.py  ->  static/marcas.js (navegador) e mt5/OURO_Leitura_IA.mq5 (MetaTrader 5)
     painel de informacoes     painel.py
     alertas                   scenario.AlertEngine
     conexao com o MT5         mt5feed.py (leitura de precos) e mt5bridge.py (arquivo que o indicador le)

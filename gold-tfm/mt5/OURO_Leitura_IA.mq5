@@ -78,7 +78,7 @@ input int  InpLargura = 250;    // Largura do painel lateral, em pixels
 #define COR_BOTAO  C'238,240,243'
 #define COR_ATIVO  C'70,83,106'
 #define COR_OK     C'47,100,41'
-#define COR_AVISO  C'154,82,0'
+#define COR_AVISO  C'111,89,0'
 #define COR_FALHA  C'176,32,48'
 
 // as mesmas tabelas de visual.py, na mesma ordem (as cores chegam no arquivo e substituem estas)
@@ -162,6 +162,7 @@ struct Etiqueta                // texto a posicionar
    string texto;
    color  cor;
    int    prio;
+   double nivel;               // preco que a etiqueta nomeia
    int    y;
    int    w;
    int    seta;                // 1 alta, -1 baixa, 0 sem seta
@@ -807,12 +808,18 @@ void Ocupa(const int x1, const int y1, const int x2, const int y2)
   }
 
 //+------------------------------------------------------------------+
-bool SemTexto(const int x1, const int y1, const int x2, const int y2)
+bool Livre(const int n, const int x1, const int y1, const int x2, const int y2)
   {
-   for(int k = 0; k < g_on; k++)
+   for(int k = 0; k < n; k++)
       if(x1 < g_ox2[k] && x2 > g_ox1[k] && y1 < g_oy2[k] && y2 > g_oy1[k])
          return(false);
    return(true);
+  }
+
+//+------------------------------------------------------------------+
+bool SemTexto(const int x1, const int y1, const int x2, const int y2)
+  {
+   return(Livre(g_on, x1, y1, x2, y2));
   }
 
 //+------------------------------------------------------------------+
@@ -851,6 +858,18 @@ int PontaDaSeta(const int x, const int y, const bool acima)
          fim = g_yl[i];
      }
    return(acima ? fim - Px(3) : fim + Px(3));
+  }
+
+//+------------------------------------------------------------------+
+//| Em movimento ingreme o candle vizinho pode passar da ponta da    |
+//| seta: ai ela nao e desenhada (a marcacao continua no painel).    |
+//+------------------------------------------------------------------+
+bool SetaLivre(const int x, const int y1, const int y2)
+  {
+   for(int i = 0; i < g_vis; i++)
+      if(Dist(g_x0 + i * g_passo, x) < Px(6) + g_passo / 2 && g_yh[i] < y2 && g_yl[i] > y1)
+         return(false);
+   return(true);
   }
 
 //+------------------------------------------------------------------+
@@ -1151,6 +1170,7 @@ void PedeEtiqueta(const int i, const string nome, const string texto, const int 
    g_e[g_en].texto = texto;
    g_e[g_en].cor = CorTexto(i);
    g_e[g_en].prio = prio;
+   g_e[g_en].nivel = p;
    g_e[g_en].y = Yp(p);
    g_e[g_en].w = LarguraTexto(texto, 8, false);
    g_e[g_en].seta = seta;
@@ -1207,7 +1227,8 @@ void Tracos(const int i)
                   if(xs < g_x0 - Px(6) || xs > g_dir)
                      continue;
                   int y = PontaDaSeta(xs, Yp(g_t[k].p1), acima);
-                  if(!SemTexto(xs - Px(6), acima ? y - Px(13) : y, xs + Px(6), acima ? y : y + Px(13)))
+                  if(!SemTexto(xs - Px(6), acima ? y - Px(13) : y, xs + Px(6), acima ? y : y + Px(13)) ||
+                     !SetaLivre(xs, acima ? y - Px(13) : y, acima ? y : y + Px(13)))
                     {
                      g_m[i].semlugar = true;     // ja ha uma seta mais importante aqui: esta fica so no painel
                      continue;
@@ -1278,12 +1299,47 @@ void Carona(const int a, const int x, const int h)
       return;                                    // o codigo ja esta escrito ali
    g_e[perto].texto = g_e[perto].texto + junto;
    g_e[perto].w = LarguraTexto(g_e[perto].texto, 8, false);
-   ObjectSetString(0, g_e[perto].nome, OBJPROP_TEXT, g_e[perto].texto);
-   int fim = x + (g_e[perto].seta != 0 ? Px(14) : 0) + g_e[perto].w;
-   int y1 = g_e[perto].posto - h / 2;
-   Ocupa(x, y1, fim, g_e[perto].posto + (h + 1) / 2);
-   if(g_m[i].by1 == y1)
-      g_m[i].bx2 = fim;
+   Ocupa(x, g_e[perto].posto - h / 2, x + (g_e[perto].seta != 0 ? Px(14) : 0) + g_e[perto].w, g_e[perto].posto + (h + 1) / 2);
+  }
+
+//+------------------------------------------------------------------+
+//| Na margem, a ordem das etiquetas e a dos precos: as alturas ja   |
+//| escolhidas sao repartidas de cima para baixo. Repartir em ordem  |
+//| nunca aumenta o maior deslocamento, entao toda etiqueta continua |
+//| perto do nivel dela. n = lugares ocupados antes das etiquetas.   |
+//+------------------------------------------------------------------+
+void OrdenaMargem(const int n, const int x, const int lugar, const int h)
+  {
+   int quem[];
+   int altura[];
+   int k = 0;
+   for(int a = 0; a < g_en; a++)
+     {
+      if(g_e[a].posto < 0)
+         continue;
+      ArrayResize(quem, k + 1, 32);
+      ArrayResize(altura, k + 1, 32);
+      int b = k - 1;                             // quem: do preco mais alto para o mais baixo
+      while(b >= 0 && (g_e[quem[b]].nivel < g_e[a].nivel || (g_e[quem[b]].nivel == g_e[a].nivel && g_e[quem[b]].posto > g_e[a].posto)))
+        {
+         quem[b + 1] = quem[b];
+         b--;
+        }
+      quem[b + 1] = a;
+      b = k - 1;                                 // altura: as alturas escolhidas, de cima para baixo
+      while(b >= 0 && altura[b] > g_e[a].posto)
+        {
+         altura[b + 1] = altura[b];
+         b--;
+        }
+      altura[b + 1] = g_e[a].posto;
+      k++;
+     }
+   for(int c = 0; c < k; c++)                    // um texto largo nao pode ir para cima dos botoes
+      if(!Livre(n, x, altura[c] - h / 2, x + (g_e[quem[c]].seta != 0 ? lugar : 0) + g_e[quem[c]].w, altura[c] + (h + 1) / 2))
+         return;
+   for(int c = 0; c < k; c++)
+      g_e[quem[c]].posto = altura[c];
   }
 
 //+------------------------------------------------------------------+
@@ -1322,10 +1378,10 @@ void Margem()
    int xs = Xt(Tx(x + Px(7)));
    int lugar = xs - x + Px(9);
    lugar = ((lugar + g_passo - 1) / g_passo) * g_passo;
+   int antes = g_on;
    for(int a = 0; a < g_en; a++)
      {
       int y = g_e[a].y;
-      int i = g_e[a].marca;
       int seta = 0;
       if(g_e[a].seta != 0)
          seta = lugar;                           // lugar da seta antes do texto
@@ -1355,6 +1411,17 @@ void Margem()
          continue;
         }
       g_e[a].posto = melhor;
+      Ocupa(x, melhor - h / 2, x + seta + g_e[a].w, melhor + (h + 1) / 2);
+     }
+   OrdenaMargem(antes, x, lugar, h);
+   g_on = antes;
+   for(int a = 0; a < g_en; a++)                 // agora sim desenha, cada etiqueta na altura final
+     {
+      int melhor = g_e[a].posto;
+      if(melhor < 0)
+         continue;
+      int i = g_e[a].marca;
+      int seta = (g_e[a].seta != 0 ? lugar : 0);
       Ocupa(x, melhor - h / 2, x + seta + g_e[a].w, melhor + (h + 1) / 2);
       if(seta > 0)
         {

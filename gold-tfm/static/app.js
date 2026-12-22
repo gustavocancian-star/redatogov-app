@@ -1,21 +1,25 @@
-/* Gold TFM - interface. Conversa com app.py via /api/data, /api/news, /api/alerts, /api/backtest e /api/calendar. */
+/* Gold TFM - interface. Conversa com app.py via /api/data, /api/news, /api/alerts, /api/backtest, /api/calendar e /api/saude.
+   O desenho das marcacoes da IA no grafico fica em marcas.js (camada separada da analise e do painel). */
 (function () {
   'use strict';
 
-  var LWC = window.LightweightCharts;
+  var LWC = window.LightweightCharts, M = window.GoldMarcas;
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------------------------------------------------------------- estado
-  var LS_KEY = 'goldtfm.settings.v1';
+  var LS_KEY = 'goldtfm.settings.v3', LS_ANTES = 'goldtfm.settings.v1';
   var DEFAULTS = {
-    src: 'mt5', tf: '15m', h: 24, k: 0.25, sm: 1, rr: 1.5, sp: 0.35, side: 'auto',
-    spot: true, bands: true, past: false, plan: false,
-    liq: true, traps: true, struct: true, zones: false, scen: true, newsl: true, vol: true, ema: true, divs: true,
-    tzsrv: true, simple: false, tab: 'scen', nfilter: 'rel', nhist: false, sound: true, ainfo: false,
+    src: 'mt5', tf: '15m', h: 24, k: 0.25, sm: 1, rr: 1.5, sp: 0.35, side: 'auto', spot: true,
+    mode: 'limpo', off: '', hide: false, open: true, secs: 'marcas',        // off e secs: listas separadas por virgula
+    vol: true, bands: true, past: false, plan: false,
+    tzsrv: true, tab: 'resumo', nfilter: 'rel', nhist: false, sound: true, ainfo: false,
     bal: 0, riskPct: 1, contract: 100
   };
-  var LAYERS = ['bands', 'past', 'plan', 'liq', 'traps', 'struct', 'zones', 'scen', 'newsl', 'vol', 'ema', 'divs', 'tzsrv'];
-  var TABS = ['scen', 'news', 'alerts', 'model', 'scalp', 'mt5'];
+  // da versao 2 valem as escolhas de mercado e de risco; o que aparece no grafico recomeca no modo Limpo
+  var HERDA = ['src', 'tf', 'h', 'k', 'sm', 'rr', 'sp', 'side', 'spot', 'tzsrv', 'nfilter', 'nhist', 'sound', 'ainfo', 'bal', 'riskPct', 'contract'];
+  var LAYERS = ['vol', 'bands', 'plan', 'past', 'tzsrv'];
+  var MODES = { limpo: 1, analise: 2, completo: 3 };
+  var TABS = ['resumo', 'scen', 'news', 'alerts', 'model', 'scalp', 'mt5'];
   var TF_NEXT = { '1m': '5m', '5m': '15m', '15m': '1h', '1h': '4h', '4h': '1d' };
   var TF_SHORT = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '1h': 'H1', '4h': 'H4', '1d': 'D1' };
   var NFILTERS = ['rel', 'alto', 'all'];
@@ -24,25 +28,27 @@
   var TF_LABEL = { '1m': '1 min', '5m': '5 min', '15m': '15 min', '1h': '1 hora', '4h': '4 horas', '1d': '1 dia' };
   var TF_SEC = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
   // padrao claro, o mesmo dos graficos do MetaTrader 5: fundo branco, candles azuis (alta) e pretos (baixa) com
-  // pavio e borda da mesma cor, sem grade, textos escuros. Medias com cores que nao se confundem com os candles.
-  var EMA_COLORS = { ema20: '#ff8c00', ema50: '#228b22', ema200: '#c71585' };
+  // pavio e borda da mesma cor, sem grade, textos escuros. As cores das marcacoes vem do servidor (visual.py).
   var LIMITS = { k: [0, 5], sm: [0.3, 10], rr: [0.5, 5], sp: [0, 5], bal: [0, 1e9], riskPct: [0.1, 10], contract: [1, 1000] };
   var CANDLE_UP = '#005ae6', CANDLE_DOWN = '#000000', CHART_BG = '#ffffff', AXIS = '#1f2329', INK = '#16191d';
-  var VOL = 'rgba(0,0,0,.11)', ASK = 'rgba(205,85,85,.85)', LAST = '#6e6e6e';
-  var UP = '#005ae6', DOWN = '#c81e32', FC = '#3d4652', MUTED = '#5f6672', WARN = '#b86e00';
-  var GOLD = '#b8860b', MAG = '#aa28a0', CYAN = '#0082a0', VIOLET = '#6e46c8', GREY = '#969696', PALE = '#5a5a5a';
+  var VOL = 'rgba(0,0,0,.09)', ASK = '#7b838f', LAST = '#6e6e6e', FC = '#3d4652', MUTED = '#5f6672';
+  var BUY = '#0b6b73', SELL = '#9a5200';                 // plano do modelo (opcional): os mesmos textos de compra e venda da paleta
   var FONT = 'Inter, -apple-system, "Segoe UI", Roboto, sans-serif';
-  var NEWS_CODE = { fed: 'FED', inflation: 'INFLAÇÃO', jobs: 'EMPREGO', geo: 'GEOPOLÍTICA', trade: 'TARIFAS', cb_gold: 'BANCOS CENTRAIS',
-    etf: 'ETF', dollar: 'DÓLAR', yields: 'JUROS', risk: 'RISCO', demand: 'DEMANDA' };
 
   function loadSettings() {
     try {
-      var raw = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
+      var raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      if (!raw) {
+        var antes = JSON.parse(localStorage.getItem(LS_ANTES) || '{}');
+        raw = {};
+        HERDA.forEach(function (key) { raw[key] = antes[key]; });
+      }
       var out = {};
       Object.keys(DEFAULTS).forEach(function (key) {
         out[key] = typeof raw[key] === typeof DEFAULTS[key] ? raw[key] : DEFAULTS[key];
       });
       if (!TF_LABEL[out.tf]) out.tf = DEFAULTS.tf;
+      if (!MODES[out.mode]) out.mode = DEFAULTS.mode;
       if (SOURCES.indexOf(out.src) < 0) out.src = DEFAULTS.src;
       if (SIDES.indexOf(out.side) < 0) out.side = DEFAULTS.side;
       if ([12, 24, 48, 96].indexOf(out.h) < 0) out.h = DEFAULTS.h;
@@ -63,8 +69,21 @@
     data: null, rows: [], seq: 0, timer: null, viewKey: null, fcByTime: {}, priceLines: [], scaleExtra: null,
     calendar: [], calendarAt: 0, future: [],
     news: null, alerts: [], alertSeq: 0, alertsLoaded: false, unread: 0, radar: null, newsSig: null, alertSig: null,
-    offsetH: null, srcId: null, suspended: null, askLine: null, quoteBusy: false, lastGood: 0
+    offsetH: null, srcId: null, suspended: null, askLine: null, quoteBusy: false, lastGood: 0, vivoEm: 0, mudo: null,
+    marks: [], spec: null, emas: {}, ver: 0, cena: null, cenaKey: '', sel: null, over: null, toque: false, saude: null,
+    desenho: { ms: 0, erro: null }, teste: { at: 0, ok: null }
   };
+  function lista(texto) {                 // 'liq,zona' -> { liq: true, zona: true }
+    var out = {};
+    String(texto || '').split(',').forEach(function (x) { if (x) out[x] = true; });
+    return out;
+  }
+  function alterna(chave, id) {           // liga ou desliga um item de uma lista guardada nas preferencias
+    var m = lista(S[chave]);
+    if (m[id]) delete m[id]; else m[id] = true;
+    S[chave] = Object.keys(m).join(',');
+    saveSettings();
+  }
   var bt = { key: null, data: null, error: null, running: false, at: 0, retryAt: 0 };
 
   // ------------------------------------------------------------ formatacao
@@ -127,7 +146,8 @@
   }
 
   // ------------------------------------------------- desenho sobre o grafico
-  /* Primitive do Lightweight Charts: faixas de quantis e as zonas do plano (entrada, alvo, stop, prazo). */
+  /* Primitive do Lightweight Charts. Atras dos candles: previsao, plano, tracos e faixas das marcacoes.
+     Na frente: so etiquetas e setas, que marcas.js coloca fora dos candles. */
   function Overlay() { this.o = null; this.chart = null; this.series = null; this.requestUpdate = null; }
   Overlay.prototype.attached = function (p) { this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; };
   Overlay.prototype.detached = function () { this.chart = this.series = this.requestUpdate = null; };
@@ -135,15 +155,18 @@
   Overlay.prototype.updateAllViews = function () {};
   Overlay.prototype.paneViews = function () {
     var self = this;
-    return [{
-      zOrder: function () { return 'bottom'; },
-      renderer: function () { return { draw: function (target) { self.draw(target, 'bottom'); } }; }
-    }, {
-      zOrder: function () { return 'top'; },
-      renderer: function () { return { draw: function (target) { self.draw(target, 'top'); } }; }
-    }];
+    return [['bottom', 'fundo'], ['normal', 'frente']].map(function (v) {
+      return {
+        zOrder: function () { return v[0]; },
+        renderer: function () { return { draw: function (target) { self.draw(target, v[1]); } }; }
+      };
+    });
   };
-  Overlay.prototype.draw = function (target, pass) {
+  Overlay.prototype.hitTest = function (x, y) {        // cursor de clique em cima de uma marcacao
+    var id = M.acha(state.cena, x, y);
+    return id ? { externalId: id, zOrder: 'top', cursorStyle: 'pointer' } : null;
+  };
+  Overlay.prototype.draw = function (target, passe) {
     var o = this.o, chart = this.chart, series = this.series;
     if (!o || !chart || !series) return;
     var ts = chart.timeScale();
@@ -151,92 +174,64 @@
     var Y = function (p) { return series.priceToCoordinate(p); };
     target.useMediaCoordinateSpace(function (scope) {
       var ctx = scope.context, H = scope.mediaSize.height, W = scope.mediaSize.width;
-      var x0 = X(o.now.t), y0 = Y(o.now.p);
+      var x0 = X(o.now.t), y0 = Y(o.now.p), ini = performance.now();
       if (x0 === null || y0 === null) return;
       ctx.save();
-      try { drawAnalysis(ctx, pass, o, ts, Y, x0, W, H); } catch (e) { /* um desenho com erro nao pode apagar o grafico */ }
-      if (pass !== 'bottom') { ctx.restore(); return; }
+      if (passe === 'fundo') drawModel(ctx, o, X, Y, x0, y0, H);
+      ctx.restore();
+      try {                                            // um desenho com erro nao pode apagar o grafico
+        M.pinta(ctx, montaCena(o, ts, Y, x0, W, H), passe);
+        if (passe === 'fundo') { state.desenho.ms = performance.now() - ini; state.desenho.erro = null; }
+      } catch (e) { state.desenho.erro = String(e && e.message || e); }
+    });
+  };
 
-      // linha "agora"
-      ctx.strokeStyle = 'rgba(0,0,0,.22)';
+  /* Previsao do TimesFM e plano do modelo (extras do modo Completo). */
+  function drawModel(ctx, o, X, Y, x0, y0, H) {
+    if (o.fc) {
+      ctx.strokeStyle = 'rgba(0,0,0,.18)';             // onde termina o passado e comeca a previsao
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, H); ctx.stroke();
       ctx.setLineDash([]);
-
-      if (o.fc && o.showBands) {
-        var band = function (lo, hi, alpha) {
-          var top = [[x0, y0]], bot = [[x0, y0]];
-          for (var i = 0; i < o.fc.times.length; i++) {
-            var x = X(o.fc.times[i]), yh = Y(o.fc.q[i][hi]), yl = Y(o.fc.q[i][lo]);
-            if (x === null || yh === null || yl === null) continue;
-            top.push([x, yh]); bot.push([x, yl]);
-          }
-          if (top.length < 2) return;
-          ctx.beginPath();
-          ctx.moveTo(top[0][0], top[0][1]);
-          for (var a = 1; a < top.length; a++) ctx.lineTo(top[a][0], top[a][1]);
-          for (var b = bot.length - 1; b >= 0; b--) ctx.lineTo(bot[b][0], bot[b][1]);
-          ctx.closePath();
-          ctx.fillStyle = rgba(FC, alpha);
-          ctx.fill();
-        };
-        band(0, 8, 0.08);  // 10%-90%
-        band(2, 6, 0.13);  // 30%-70%
-      }
-
-      var p = o.plan;
-      if (p) {
-        var x1 = X(p.entryT), x2 = X(p.exitT), ye = Y(p.entry), yt = Y(p.target), ys = Y(p.stop);
-        if (x1 !== null && x2 !== null && ye !== null && yt !== null && ys !== null) {
-          var a1 = p.tradable ? 1 : 0.5;
-          var w = Math.max(x2 - x1, 2);
-          var hline = function (y, color, dash) {
-            ctx.strokeStyle = color;
-            ctx.setLineDash(dash || []);
-            ctx.beginPath(); ctx.moveTo(x1, Math.round(y) + 0.5); ctx.lineTo(x1 + w, Math.round(y) + 0.5); ctx.stroke();
-            ctx.setLineDash([]);
-          };
-          ctx.fillStyle = rgba(UP, 0.1 * a1);
-          ctx.fillRect(x1, Math.min(ye, yt), w, Math.abs(ye - yt));
-          ctx.fillStyle = rgba(DOWN, 0.09 * a1);
-          ctx.fillRect(x1, Math.min(ye, ys), w, Math.abs(ye - ys));
-          ctx.lineWidth = 1;
-          hline(yt, rgba(UP, 0.9 * a1));
-          hline(ys, rgba(DOWN, 0.9 * a1));
-          hline(ye, rgba(INK, 0.7 * a1), [4, 3]);
-          // borda direita: saida por tempo
-          ctx.strokeStyle = rgba(INK, 0.4 * a1);
-          ctx.setLineDash([2, 3]);
-          ctx.beginPath(); ctx.moveTo(Math.round(x1 + w) + 0.5, Math.min(yt, ys)); ctx.lineTo(Math.round(x1 + w) + 0.5, Math.max(yt, ys)); ctx.stroke();
-          ctx.setLineDash([]);
-
-          if (w >= 110) {  // rotulos so quando cabem
-            var long = p.dir === 'long';
-            ctx.font = '600 11px Inter, -apple-system, "Segoe UI", Roboto, sans-serif';
-            ctx.textAlign = 'left';
-            ctx.fillStyle = rgba(UP, a1);
-            ctx.textBaseline = long ? 'top' : 'bottom';
-            ctx.fillText('Alvo ' + fmt(p.target) + '  (+' + trimNum(p.rr, 2) + 'R)', x1 + 6, yt + (long ? 4 : -4));
-            ctx.fillStyle = rgba(DOWN, a1);
-            ctx.textBaseline = long ? 'bottom' : 'top';
-            ctx.fillText('Stop ' + fmt(p.stop) + '  (−1R)', x1 + 6, ys + (long ? -4 : 4));
-            ctx.fillStyle = rgba(MUTED, 0.9 * a1);
-            ctx.textAlign = 'right';
-            ctx.textBaseline = long ? 'bottom' : 'top';
-            ctx.font = '500 10.5px Inter, -apple-system, "Segoe UI", Roboto, sans-serif';
-            ctx.fillText('prazo', x1 + w - 5, ys + (long ? -4 : 4));
-          }
+      var band = function (lo, hi, alpha) {
+        var top = [[x0, y0]], bot = [[x0, y0]];
+        for (var i = 0; i < o.fc.times.length; i++) {
+          var x = X(o.fc.times[i]), yh = Y(o.fc.q[i][hi]), yl = Y(o.fc.q[i][lo]);
+          if (x === null || yh === null || yl === null) continue;
+          top.push([x, yh]); bot.push([x, yl]);
         }
-      }
-      ctx.restore();
-    });
-  };
-
-  // --------------------------------- desenhos da analise (liquidez, armadilhas, cenarios, noticias)
-  function rgba(hex, a) {
-    var n = parseInt(hex.slice(1), 16);
-    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+        if (top.length < 2) return;
+        ctx.beginPath();
+        ctx.moveTo(top[0][0], top[0][1]);
+        for (var a = 1; a < top.length; a++) ctx.lineTo(top[a][0], top[a][1]);
+        for (var b = bot.length - 1; b >= 0; b--) ctx.lineTo(bot[b][0], bot[b][1]);
+        ctx.closePath();
+        ctx.fillStyle = M.rgba(FC, alpha);
+        ctx.fill();
+      };
+      band(0, 8, 0.07);  // 10%-90%
+      band(2, 6, 0.11);  // 30%-70%
+    }
+    var p = o.plan;
+    if (!p) return;
+    var x1 = X(p.entryT), x2 = X(p.exitT), ye = Y(p.entry), yt = Y(p.target), ys = Y(p.stop);
+    if (x1 === null || x2 === null || ye === null || yt === null || ys === null) return;
+    var a1 = p.tradable ? 1 : 0.5, w = Math.max(x2 - x1, 2), cor = p.dir === 'long' ? BUY : SELL;
+    var hline = function (y, color, dash) {
+      ctx.strokeStyle = color;
+      ctx.setLineDash(dash || []);
+      ctx.beginPath(); ctx.moveTo(x1, Math.round(y) + 0.5); ctx.lineTo(x1 + w, Math.round(y) + 0.5); ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    ctx.fillStyle = M.rgba(cor, 0.1 * a1);
+    ctx.fillRect(x1, Math.min(ye, yt), w, Math.abs(ye - yt));
+    ctx.fillStyle = M.rgba(MUTED, 0.1 * a1);
+    ctx.fillRect(x1, Math.min(ye, ys), w, Math.abs(ye - ys));
+    ctx.lineWidth = 1;
+    hline(yt, M.rgba(cor, 0.9 * a1));
+    hline(ys, M.rgba(MUTED, 0.9 * a1));
+    hline(ye, M.rgba(INK, 0.6 * a1), [4, 3]);
   }
 
   /* Horario real (UTC) -> coordenada x, inclusive entre barras e no futuro. */
@@ -263,232 +258,49 @@
     };
   }
 
-  function drawAnalysis(ctx, pass, o, ts, Y, x0, W, H) {
-    var an = o.an, L = o.layers || {};
-    if (!state.rows.length) return;
-    var XT = makeXT(ts, o.tf, x0), bs = ts.options().barSpacing || 6, top = pass === 'top';
-    var lg = $('legend');
-    var boxes = [[0, 0, lg.offsetLeft + lg.offsetWidth + 6, lg.offsetTop + lg.offsetHeight + 3]];   // nao escrever sobre a legenda
+  var larguras = {}, regua = document.createElement('canvas').getContext('2d');
+  function mede(texto, pequeno) {
+    var k = (pequeno ? 'p' : 'n') + texto;
+    if (larguras[k] === undefined) { regua.font = pequeno ? M.LETRA.p : M.LETRA.n; larguras[k] = regua.measureText(texto).width; }
+    return larguras[k];
+  }
 
-    function line(x1, y1, x2, y2) {
-      ctx.beginPath();
-      if (y1 === y2) { y1 = y2 = Math.round(y1) + 0.5; }
-      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    }
-    /* Rotulo com fundo; desvia de outros rotulos e desiste se nao houver lugar. */
-    function place(text, x, y, color, align, base, bold) {
-      ctx.font = (bold ? '650 ' : '550 ') + '10.5px ' + FONT;
-      var w = ctx.measureText(text).width + 8, h = 15;
-      var left = align === 'right' ? x - w : (align === 'center' ? x - w / 2 : x);
-      var tp = base === 'bottom' ? y - h : (base === 'middle' ? y - h / 2 : y);
-      var dir = base === 'bottom' ? -1 : 1, k, i, hit;
-      left = Math.max(2, Math.min(W - w - 2, left));
-      for (k = 0; k < 4; k++) {
-        hit = false;
-        for (i = 0; i < boxes.length; i++) {
-          if (left < boxes[i][2] && left + w > boxes[i][0] && tp < boxes[i][3] && tp + h > boxes[i][1]) { hit = true; break; }
-        }
-        if (!hit) break;
-        tp += dir * (h + 1);
-      }
-      if (hit || tp < 0 || tp + h > H) return;
-      boxes.push([left, tp, left + w, tp + h]);
-      ctx.fillStyle = 'rgba(255,255,255,.9)';
-      ctx.fillRect(left, tp, w, h);
-      ctx.fillStyle = color;
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, left + 4, tp + h / 2 + 0.5);
-    }
-    /* Rotulo na borda direita; se o preco estiver fora da tela, prende na borda com uma seta. */
-    function edge(text, y, color) {
-      if (y < 9) { place(text + ' ↑', W - 6, 2, color, 'right', 'top', true); return; }
-      if (y > H - 9) { place(text + ' ↓', W - 6, H - 2, color, 'right', 'bottom', true); return; }
-      place(text, W - 6, y - 2, color, 'right', 'bottom', true);
-    }
-    ctx.lineWidth = 1;
+  /* O que esta na tela deixou de ser atual? (sem MetaTrader 5, sem resposta do programa ou sem ticks) */
+  function velho() {
+    return !!(state.suspended || (state.mudo && state.mudo.code === 'falha') || (state.data && state.data.feed && state.data.feed.stale));
+  }
 
-    // 1. regioes de incerteza (janela em torno de indicador ou noticia de alto impacto)
-    if (L.newsl && o.sc) {
-      (o.sc.uncertainty || []).forEach(function (r) {
-        var x1 = XT(r.from), x2 = XT(r.to);
-        if (x1 === null || x2 === null || x2 < 0 || x1 > W) return;
-        var w = Math.max(x2 - x1, 4);
-        if (!top) {
-          ctx.save();
-          ctx.beginPath(); ctx.rect(x1, 0, w, H); ctx.clip();
-          ctx.fillStyle = 'rgba(0,0,0,.035)'; ctx.fillRect(x1, 0, w, H);
-          ctx.strokeStyle = 'rgba(0,0,0,.14)';
-          ctx.beginPath();
-          for (var k = x1 - H; k < x1 + w; k += 8) { ctx.moveTo(k, H); ctx.lineTo(k + H, 0); }
-          ctx.stroke();
-          ctx.restore();
-        } else {
-          place('incerteza', x1 + 3, H - 3, MUTED, 'left', 'bottom', false);
-        }
-      });
-    }
-    if (!an) { if (top) drawNews(); return; }
-
-    // 2. order blocks e FVG
-    if (L.zones) {
-      an.order_blocks.map(function (z) { return [z, 'OB']; }).concat(an.fvgs.map(function (z) { return [z, 'FVG']; })).forEach(function (it) {
-        var z = it[0], x1 = XT(z.t), yh = Y(z.hi), yl = Y(z.lo);
-        if (x1 === null || yh === null || yl === null) return;
-        var col = z.dir === 'bull' ? UP : DOWN;
-        var ty = Math.min(yh, yl), h = Math.max(Math.abs(yh - yl), 2);
-        if (!top) { ctx.fillStyle = rgba(col, it[1] === 'OB' ? 0.13 : 0.08); ctx.fillRect(x1, ty, W - x1, h); return; }
-        ctx.strokeStyle = rgba(col, 0.55);
-        ctx.setLineDash(it[1] === 'FVG' ? [3, 3] : []);
-        ctx.strokeRect(Math.round(x1) + 0.5, Math.round(ty) + 0.5, Math.round(W - x1), Math.round(h));
-        ctx.setLineDash([]);
-        place(it[1] + (z.dir === 'bull' ? ' demanda' : ' oferta'), x1 + 4, ty + 2, col, 'left', 'top', false);
-      });
-    }
-
-    // 3. regioes de liquidez (onde ficam os stops)
-    if (L.liq && top) {
-      an.levels.above.concat(an.levels.below).forEach(function (l) {
-        var y = Y(l.price), x1 = XT(l.t0);
-        if (y === null || x1 === null || y < -20 || y > H + 20) return;
-        ctx.strokeStyle = rgba(GOLD, 0.8);
-        ctx.setLineDash([5, 4]); line(Math.max(x1, 0), y, W, y); ctx.setLineDash([]);
-        place('liquidez · ' + l.label + (l.touches > 1 ? ' ×' + l.touches : '') + '  ' + fmt(l.price), W - 6, y - 2, GOLD, 'right', 'bottom', false);
-      });
-    }
-
-    // 4. estrutura: BOS e CHOCH
-    if (L.struct && top) {
-      an.events.slice(-5).forEach(function (e) {
-        var x1 = XT(e.swing_t), x2 = XT(e.t), y = Y(e.level);
-        if (x1 === null || x2 === null || y === null) return;
-        var up = e.dir === 'up', choch = e.type === 'CHOCH';
-        ctx.strokeStyle = rgba(PALE, e.provisional ? 0.35 : 0.75);
-        ctx.setLineDash([1, 3]); line(x1, y, x2, y); ctx.setLineDash([]);
-        place(e.type + (up ? ' ▲' : ' ▼') + (e.provisional ? ' ?' : ''), (x1 + x2) / 2, up ? y - 3 : y + 3,
-          choch ? INK : PALE, 'center', up ? 'bottom' : 'top', choch);
-      });
-    }
-
-    // 4b. divergencias de RSI: liga os dois topos (ou fundos) em que o indicador nao acompanhou o preco
-    if (L.divs && top && an.indicators) {
-      (an.indicators.divergences || []).forEach(function (dv) {
-        var x1 = XT(dv.t1), x2 = XT(dv.t2), y1 = Y(dv.p1), y2 = Y(dv.p2);
-        if (x1 === null || x2 === null || y1 === null || y2 === null) return;
-        var bear = dv.type === 'bear', col = bear ? DOWN : UP;
-        ctx.strokeStyle = rgba(col, 0.9);
-        ctx.lineWidth = 1.5; line(x1, y1, x2, y2); ctx.lineWidth = 1;
-        place('div. RSI ' + (bear ? '▼' : '▲'), x2 + 5, bear ? y2 - 3 : y2 + 3, col, 'left', bear ? 'bottom' : 'top', false);
-      });
-    }
-
-    // 5. armadilhas: nivel capturado, regiao de entrada precipitada, ponto de reversao, confirmacao e direcao
-    if (L.traps) {
-      an.traps.forEach(function (tr) {
-        var bull = tr.side === 'bull_trap';
-        var dead = tr.state === 'invalidated' || tr.state === 'failed', forming = tr.state === 'forming';
-        var col = dead ? GREY : (bull ? MAG : CYAN);
-        var xs = XT(tr.t_start), xr = XT(tr.t_reclaim), xe = XT(tr.t_extreme);
-        var yl = Y(tr.level), yx = Y(tr.extreme), yc = Y(tr.confirm);
-        if (xs === null || xr === null || xe === null || yl === null || yx === null) return;
-        var half = Math.max(3, bs / 2);
-        var bx = xs - half, bw = Math.max(xr - xs, 0) + 2 * half, by = Math.min(yl, yx), bh = Math.max(Math.abs(yl - yx), 2);
-        if (!top) {
-          ctx.fillStyle = rgba(col, dead ? 0.08 : (forming ? 0.13 : 0.26));
-          ctx.fillRect(bx, by, bw, bh);
-          return;
-        }
-        var xl = XT(tr.t_level);
-        if (xl !== null && xl < bx) {                       // a liquidez que foi capturada
-          ctx.strokeStyle = rgba(GOLD, dead ? 0.3 : 0.75);
-          ctx.setLineDash([5, 4]); line(xl, yl, bx, yl); ctx.setLineDash([]);
-        }
-        ctx.strokeStyle = rgba(col, dead ? 0.5 : 0.95);     // regiao de entrada precipitada
-        ctx.setLineDash(forming || dead ? [4, 3] : []);
-        ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.round(bw), Math.round(bh));
-        ctx.setLineDash([]);
-        ctx.fillStyle = rgba(col, dead ? 0.5 : 1);          // ponto de reversao
-        ctx.beginPath(); ctx.arc(xe, yx, 3.5, 0, Math.PI * 2); ctx.fill();
-        if (!dead && yc !== null) {
-          var xc = tr.t_confirm ? XT(tr.t_confirm) : x0;
-          if (xc !== null) {
-            ctx.setLineDash(forming ? [3, 3] : []);         // nivel de confirmacao
-            line(xr, yc, Math.max(xc, xr + half), yc);
-            ctx.setLineDash([]);
-            if (forming) {
-              place('confirma em ' + fmt(tr.confirm), Math.max(xc, xr + half) + 4, yc, col, 'left', 'middle', false);
-            } else if (num(tr.target)) {                   // direcao provavel do proximo movimento
-              var yt = Y(tr.target);
-              if (yt !== null) {
-                var xa = xc + Math.max(46, 7 * bs), ya = yc + Math.max(-70, Math.min(70, yt - yc));
-                ctx.setLineDash([4, 3]); line(xc, yc, xa, ya); ctx.setLineDash([]);
-                var ang = Math.atan2(ya - yc, xa - xc);
-                ctx.beginPath();
-                ctx.moveTo(xa, ya);
-                ctx.lineTo(xa - 8 * Math.cos(ang - 0.42), ya - 8 * Math.sin(ang - 0.42));
-                ctx.lineTo(xa - 8 * Math.cos(ang + 0.42), ya - 8 * Math.sin(ang + 0.42));
-                ctx.closePath(); ctx.fill();
-                place((tr.hit_target ? 'alvo atingido ' : 'alvo provável ') + fmt(tr.target), xa + 5, ya, col, 'left', 'middle', false);
-              }
-            }
-          }
-        }
-        var name = (bull ? 'Bull trap ' : 'Bear trap ') + (forming ? 'em formação' : dead ? 'invalidada' : 'confirmada') +
-          (num(tr.score) && !dead ? ' · ' + tr.score : '');
-        place(name, bx, bull ? by - 3 : by + bh + 3, col, 'left', bull ? 'bottom' : 'top', !forming && !dead);
-      });
-    }
-
-    // 6. cenarios: regiao de entrada, stop tecnico e alvo
-    if (L.scen && o.sc) {
-      o.sc.scenarios.forEach(function (s) {
-        if (s.id === 'wait' || !s.entry || !num(s.stop)) return;
-        var buy = s.id === 'buy', col = buy ? UP : DOWN;
-        var a = s.prevails ? 1 : (s.blocked ? 0.4 : 0.7);
-        var yh = Y(s.entry.hi), ylo = Y(s.entry.lo), ys = Y(s.stop), yt = Y(s.target);
-        if (yh === null || ylo === null) return;
-        var ty = Math.min(yh, ylo), h = Math.max(Math.abs(yh - ylo), 3);
-        if (!top) { ctx.fillStyle = rgba(col, 0.18 * a); ctx.fillRect(x0, ty, W - x0, h); return; }
-        ctx.strokeStyle = rgba(col, 0.85 * a);
-        line(x0, ty, W, ty); line(x0, ty + h, W, ty + h);
-        place((buy ? 'Possível compra' : 'Possível venda') + ' · ' + s.state_label, x0 + 6, buy ? ty + h + 3 : ty - 3,
-          rgba(col, Math.max(a, 0.75)), 'left', buy ? 'top' : 'bottom', true);
-        if (ys !== null) {
-          ctx.setLineDash([2, 3]); line(x0, ys, W, ys); ctx.setLineDash([]);
-          edge('SL ' + (buy ? 'compra ' : 'venda ') + fmt(s.stop), ys, rgba(col, Math.max(a, 0.75)));
-        }
-        if (yt !== null && num(s.target)) {
-          ctx.setLineDash([7, 4]); line(x0, yt, W, yt); ctx.setLineDash([]);
-          edge('TP ' + (buy ? 'compra ' : 'venda ') + fmt(s.target) + ' · R:R ' + trimNum(s.rr, 1), yt, rgba(col, Math.max(a, 0.75)));
-        }
-      });
-    }
-
-    if (top) drawNews();
-
-    // 7. noticias de alto impacto e indicadores dos EUA
-    function drawNews() {
-      if (!L.newsl) return;
-      (o.news || []).forEach(function (it) {
-        var x = XT(it.published);
-        if (x === null || x < 0 || x > W) return;
-        ctx.strokeStyle = rgba(VIOLET, 0.55);
-        ctx.setLineDash([2, 4]); line(x, 16, x, H); ctx.setLineDash([]);
-        ctx.fillStyle = VIOLET;
-        ctx.beginPath(); ctx.moveTo(x - 5, 4); ctx.lineTo(x + 5, 4); ctx.lineTo(x, 13); ctx.closePath(); ctx.fill();
-        place(NEWS_CODE[it.category] || 'NOTÍCIA', x + 7, 2, VIOLET, 'left', 'top', true);
-      });
-      (o.events || []).forEach(function (ev) {
-        var x = XT(ev.time);
-        if (x === null || x < 0 || x > W) return;
-        ctx.strokeStyle = rgba(WARN, 0.7);
-        ctx.setLineDash([4, 3]); line(x, 16, x, H); ctx.setLineDash([]);
-        place(eventShortName(ev.title), x + 4, 2, WARN, 'left', 'top', true);
-      });
-    }
+  /* Coordenadas de agora -> marcas.js decide o lugar de cada traco e etiqueta. So refaz quando algo muda na tela. */
+  function montaCena(o, ts, Y, x0, W, H) {
+    var rows = state.rows, n = rows.length;
+    if (!n || !state.spec) { state.cena = null; return null; }
+    var bs = n > 1 ? x0 - ts.timeToCoordinate(rows[n - 2].time) : 6, p = rows[n - 1].close, nivel = MODES[S.mode] || 1;
+    var parado = velho(), realce = state.over ? state.over.id : state.sel;
+    var key = [state.ver, W, H, x0.toFixed(2), bs.toFixed(3), Y(p).toFixed(2), Y(p * 1.001).toFixed(2), rows[n - 1].high, rows[n - 1].low,
+      nivel, S.off, S.hide, parado, realce].join('|');
+    if (state.cenaKey === key && state.cena) return state.cena;
+    var a = Math.max(0, Math.floor(n - 1 - x0 / bs) - 1), b = Math.min(n - 1, Math.ceil(n - 1 + (W - x0) / bs) + 1), bars = [], emas = {}, i;
+    for (i = a; i <= b; i++) bars.push({ x: x0 - (n - 1 - i) * bs, yh: Y(rows[i].high), yl: Y(rows[i].low) });
+    Object.keys(state.emas).forEach(function (id) {
+      var v = state.emas[id], pts = [];
+      for (i = a; i <= b; i++) if (num(v[i])) pts.push([x0 - (n - 1 - i) * bs, Y(v[i])]);
+      emas[id] = pts;
+    });
+    var lg = $('legend'), reservados = [], margem = x0 + bs + M.FAIXA + M.FOLGA, fim = o.fc ? ts.timeToCoordinate(o.fc.times[o.fc.times.length - 1]) : null;
+    if (lg.textContent) reservados.push([0, 0, lg.offsetLeft + lg.offsetWidth + 6, lg.offsetTop + lg.offsetHeight + 2]);
+    reservados.push([margem - 2, Y(p) - 1, W, Y(p) + 2]);                       // a linha do preco nao risca os textos
+    if (o.ask && num(o.ask)) reservados.push([margem - 2, Y(o.ask) - 1, W, Y(o.ask) + 2]);
+    state.cena = M.cena({
+      marks: S.hide ? [] : state.marks, spec: state.spec, nivel: nivel, off: lista(S.off), parado: parado, W: W, H: H, bs: bs, xLast: x0,
+      X: makeXT(ts, o.tf, x0), Y: Y, bars: bars, emas: emas, mede: mede, reservados: reservados, escolhida: realce, fmt: fmt,
+      xTexto: num(fim) && fim + 10 < W - 110 ? fim + 10 : 0, curto: W < 480
+    });
+    state.cenaKey = key;
+    return state.cena;
   }
 
   // ----------------------------------------------------------------- grafico
-  var chart, candles, medLine, loLine, hiLine, volSeries, overlay, emaSeries = {};
+  var chart, candles, medLine, loLine, hiLine, volSeries, overlay;
 
   function initChart() {
     chart = LWC.createChart($('chart'), {
@@ -528,18 +340,12 @@
       }
     });
     var bandOpts = {
-      color: rgba(FC, 0.45), lineWidth: 1, lineStyle: LWC.LineStyle.Dotted,
+      color: M.rgba(FC, 0.45), lineWidth: 1, lineStyle: LWC.LineStyle.Dotted,
       priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false
     };
     loLine = chart.addLineSeries(bandOpts);
     hiLine = chart.addLineSeries(bandOpts);
     medLine = chart.addLineSeries({ color: FC, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 3 });
-    ['ema200', 'ema50', 'ema20'].forEach(function (key) {
-      emaSeries[key] = chart.addLineSeries({
-        color: EMA_COLORS[key], lineWidth: key === 'ema200' ? 2 : 1, priceLineVisible: false, lastValueVisible: false,
-        crosshairMarkerVisible: false
-      });
-    });
     volSeries = chart.addHistogramSeries({
       priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false
     });
@@ -547,6 +353,8 @@
     overlay = new Overlay();
     candles.attachPrimitive(overlay);
     chart.subscribeCrosshairMove(onCrosshair);
+    chart.subscribeClick(onChartClick);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(function () { if (!state.toque) hideTip(); });
   }
 
   function ascending(rows) {
@@ -565,18 +373,11 @@
   }
   function addPriceLine(opts) { state.priceLines.push(candles.createPriceLine(opts)); }
 
-  function eventShortName(title) {
-    var rules = [[/Non-Farm/i, 'Payroll'], [/CPI/, 'CPI'], [/PPI/, 'PPI'], [/PCE/, 'PCE'], [/Federal Funds|FOMC Statement/i, 'Fed'],
-      [/FOMC/, 'FOMC'], [/GDP/, 'PIB'], [/Retail Sales/i, 'Varejo'], [/ISM/, 'ISM'], [/Unemployment Rate/i, 'Desemprego'],
-      [/Fed Chair/i, 'Fed']];
-    for (var i = 0; i < rules.length; i++) if (rules[i][0].test(title)) return rules[i][1];
-    return String(title).split(' ')[0].slice(0, 9);
-  }
-
+  /* Desenha o grafico. O modo e as categorias so filtram a tela: os dados e a analise sao sempre os mesmos. */
   function render() {
     var d = state.data;
     if (!d) return;
-    var tf = d.tf;
+    var tf = d.tf, completo = S.mode === 'completo', aberta = state.over;
     state.srcId = (d.source || {}).id || null;
     state.offsetH = d.mt5 && num(d.mt5.utc_offset_h) ? d.mt5.utc_offset_h : null;
     var rows = ascending(d.candles.map(function (c) {
@@ -584,35 +385,32 @@
     }));
     candles.setData(rows);
     state.rows = rows;
-    var hasVol = rows.some(function (r) { return r.volume > 0; });
-    volSeries.setData(S.vol && hasVol ? rows.map(function (r) {
-      return { time: r.time, value: r.volume, color: VOL };
-    }) : []);
+    state.marks = d.marks || [];
+    state.spec = d.visual || state.spec;
+    state.ver += 1;
+    var hasVol = completo && S.vol && rows.some(function (r) { return r.volume > 0; });
+    // o volume fica sempre carregado e so muda de visivel para oculto: a biblioteca (4.2) perde os candles quando uma
+    // segunda serie entra depois de os candles, sozinhos, serem recarregados nos mesmos horarios
+    volSeries.setData(rows.map(function (r) { return { time: r.time, value: r.volume, color: VOL }; }));
+    volSeries.applyOptions({ visible: hasVol });
     var lastRow = rows[rows.length - 1];
-    var nowSec = Date.now() / 1000;
-    var fc = d.forecast, ov = {
-      now: { t: lastRow.time, p: d.last }, fc: null, plan: null, showBands: S.bands, tf: tf,
-      an: d.analysis || null, sc: d.scenario || null,
-      layers: { liq: S.liq, traps: S.traps, struct: S.struct, zones: S.zones, scen: S.scen, newsl: S.newsl, divs: S.divs },
-      news: [], events: []
-    };
-    var marks = [];
+    var fc = d.forecast, ov = { now: { t: lastRow.time, p: d.last }, fc: null, plan: null, tf: tf, ask: null };
+    var marks = [], ft = null, fq = null;
     state.fcByTime = {};
     state.scaleExtra = null;
     state.future = [];
 
     if (fc) {
-      var times = fc.times.map(function (t) { return shift(t, tf); });
-      var keep = [];
-      var prev = lastRow.time;
+      var times = fc.times.map(function (t) { return shift(t, tf); }), keep = [], prev = lastRow.time;
       for (var i = 0; i < times.length; i++) {
         if (times[i] > prev) { keep.push(i); prev = times[i]; }
       }
-      var ft = keep.map(function (i) { return times[i]; });
-      var fq = keep.map(function (i) { return fc.q[i]; });
+      ft = keep.map(function (i) { return times[i]; });
+      fq = keep.map(function (i) { return fc.q[i]; });
       if (!ft.length) fc = null;
     }
-    if (fc) {
+    var prever = !!fc && completo && S.bands;          // a previsao do modelo so aparece no modo Completo
+    if (prever) {
       var start = [{ time: lastRow.time, value: d.last }];
       medLine.setData(start.concat(ft.map(function (t, i) { return { time: t, value: fq[i][4] }; })));
       loLine.setData(start.concat(ft.map(function (t, i) { return { time: t, value: fq[i][0] }; })));
@@ -623,94 +421,65 @@
     } else {
       medLine.setData([]); loLine.setData([]); hiLine.setData([]);
     }
-    loLine.applyOptions({ visible: S.bands });
-    hiLine.applyOptions({ visible: S.bands });
 
-    // medias exponenciais (mesma formula do MetaTrader 5)
-    var ser = S.ema && d.analysis && d.analysis.indicators ? d.analysis.indicators.series : null;
-    Object.keys(emaSeries).forEach(function (key) {
-      var vals = ser && ser[key] && ser[key].length === d.candles.length ? ser[key] : null;
-      emaSeries[key].setData(vals ? ascending(d.candles.map(function (c, i) {
-        return { time: shift(c.time, tf), value: vals[i] };
-      }).filter(function (pt) { return num(pt.value); })) : []);
+    // medias exponenciais (mesma formula do MetaTrader 5), alinhadas com as barras; quem desenha e marcas.js
+    var ser = d.analysis && d.analysis.indicators ? d.analysis.indicators.series : null, porHora = {};
+    state.emas = {};
+    d.candles.forEach(function (c, i) { porHora[shift(c.time, tf)] = i; });
+    Object.keys(ser || {}).forEach(function (key) {
+      if (!ser[key] || ser[key].length !== d.candles.length) return;
+      state.emas[key] = rows.map(function (r) { return ser[key][porHora[r.time]]; });
     });
 
-    // noticias de alto impacto e indicadores dos EUA que cabem no trecho desenhado
-    var firstT = d.candles[0].time;
-    var lastT = fc ? fc.times[fc.times.length - 1] : d.candles[d.candles.length - 1].time + 15 * TF_SEC[tf];
-    if (state.news && state.news.news) {
-      ov.news = state.news.news.items.filter(function (it) {
-        return it.relevance === 'alto' && it.confirmed && it.stance !== 'relato' && it.published >= firstT;
-      });
-    }
-    if (tf !== '1d') {
-      ov.events = state.calendar.filter(function (ev) {
-        return ev.impact === 'alto' && ev.time >= nowSec - 2 * 3600 && ev.time <= lastT;
-      });
-    }
-
-    // plano do modelo (camada opcional): seta de entrada, zonas no overlay, rotulos no eixo de precos
+    // plano do modelo (extra do modo Completo): zonas atras dos candles, rotulos no eixo de precos
     clearPriceLines();
-    var plan = fc && S.plan ? d.plan : null;
-    var ext = [];
+    var plan = prever && S.plan ? d.plan : null, ext = [];
     if (plan) {
-      var long = plan.dir === 'long';
-      var xT = shift(plan.exit_time, tf);
-      var lastFc = ov.fc.times[ov.fc.times.length - 1];
+      var long = plan.dir === 'long', mc = plan.tradable ? (long ? BUY : SELL) : MUTED;
       ov.plan = {
-        entryT: lastRow.time, exitT: Math.min(xT, lastFc), entry: plan.entry, target: plan.target, stop: plan.stop,
+        entryT: lastRow.time, exitT: Math.min(shift(plan.exit_time, tf), ft[ft.length - 1]), entry: plan.entry, target: plan.target, stop: plan.stop,
         dir: plan.dir, tradable: plan.tradable, rr: plan.rr
       };
-      var mc = plan.tradable ? (long ? UP : DOWN) : MUTED;
       marks.push({ time: lastRow.time, position: long ? 'belowBar' : 'aboveBar', color: mc, shape: long ? 'arrowUp' : 'arrowDown' });
       var axis = { lineVisible: false, axisLabelVisible: true, lineWidth: 1 };
-      addPriceLine(Object.assign({ price: plan.target, color: UP, title: 'Alvo' }, axis));
-      addPriceLine(Object.assign({ price: plan.stop, color: DOWN, title: 'Stop' }, axis));
+      addPriceLine(Object.assign({ price: plan.target, color: mc, title: 'Alvo' }, axis));
+      addPriceLine(Object.assign({ price: plan.stop, color: MUTED, title: 'Stop' }, axis));
       ext.push(plan.stop, plan.target);
     }
-    marks.sort(function (a, b) { return a.time - b.time; });
     medLine.setMarkers(marks);
 
-    // mantem na escala os precos dos cenarios que estao perto (ate 5 ATR); os distantes ficam so com o rotulo na borda
-    if (S.scen && d.scenario && num(d.atr)) {
-      d.scenario.scenarios.forEach(function (sc) {
-        if (sc.id === 'wait' || !sc.entry || !num(sc.stop)) return;
-        [sc.entry.lo, sc.entry.hi, sc.stop, sc.target].forEach(function (px) {
-          if (num(px) && Math.abs(px - d.last) <= 5 * d.atr) ext.push(px);
-        });
+    // mantem na escala o suporte, a resistencia e o sinal mais proximos (ate 3 ATR); o que esta longe fica so no painel
+    if (num(d.atr) && !S.hide) {
+      M.visiveis(state.marks, 1, lista(S.off), false).forEach(function (m) {
+        if (num(m.price) && (m.cat === 'sr' || m.cat === 'sinal') && Math.abs(m.price - d.last) <= 3 * d.atr) ext.push(m.price);
       });
     }
     if (ext.length) state.scaleExtra = { min: Math.min.apply(null, ext), max: Math.max.apply(null, ext) };
 
-    if (d.quote && num(d.quote.ask)) {       // preco de compra (ask) da corretora; o candle mostra o de venda (bid)
+    if (completo && d.quote && num(d.quote.ask)) {     // preco de compra (Ask); o candle mostra o de venda (Bid)
+      ov.ask = d.quote.ask;
       state.askLine = candles.createPriceLine({
-        price: d.quote.ask, color: ASK, lineWidth: 1, lineStyle: LWC.LineStyle.Dotted,
-        axisLabelVisible: true, title: 'Ask'
+        price: d.quote.ask, color: ASK, lineWidth: 1, lineStyle: LWC.LineStyle.Dotted, axisLabelVisible: true, title: ''
       });
       state.priceLines.push(state.askLine);
-    }
-    if (S.liq && d.levels) {
-      var drawn = d.analysis ? d.analysis.levels.above.concat(d.analysis.levels.below) : [];
-      [['PDH', d.levels.PDH], ['PDL', d.levels.PDL]].forEach(function (lv) {
-        var dup = drawn.some(function (l) { return Math.abs(l.price - lv[1]) < 0.05; });   // ja desenhado como liquidez
-        if (num(lv[1]) && !dup) {
-          addPriceLine({ price: lv[1], color: rgba(GOLD, 0.8), lineWidth: 1, lineStyle: LWC.LineStyle.Dotted, axisLabelVisible: true, title: lv[0] });
-        }
-      });
     }
 
     renderPastMarkers();
     overlay.set(ov);
 
-    var viewKey = sourceKey(d) + '|' + tf + '|' + d.horizon + '|' + (fc ? 1 : 0) + '|' + (S.tzsrv ? 1 : 0);
-    if (state.viewKey !== viewKey) {
-      state.viewKey = viewKey;
-      var n = rows.length, extra = Math.max(fc ? fc.times.length : 0, 14);   // espaco a direita para os cenarios
-      var fit = Math.floor(($('chart').clientWidth || 900) / 5.5) - extra - 3;  // barras que cabem com largura legivel
-      var back = Math.max(36, Math.min(160, extra * 4, fit));
-      chart.timeScale().setVisibleLogicalRange({ from: n - back, to: n + extra + 3 });
-    }
+    var viewKey = sourceKey(d) + '|' + tf + '|' + (prever ? d.horizon : 0) + '|' + (S.tzsrv ? 1 : 0);
+    if (state.viewKey !== viewKey) { state.viewKey = viewKey; enquadra(prever ? ft.length : 0); }
     legendDefault();
+    renderKeys();
+    if (aberta) requestAnimationFrame(function () { if (state.data === d) showTip(aberta.id, aberta.x, aberta.y); });    // a explicacao aberta acompanha a leitura nova
+  }
+
+  /* Enquadramento inicial: barras com largura legivel e uma margem a direita onde cabem as etiquetas. */
+  function enquadra(futuro) {
+    var W = ($('chart').clientWidth || 900) - 64, n = state.rows.length, margem = Math.min(150, Math.max(104, W * 0.2));
+    var back = Math.max(30, Math.min(150, Math.floor((W - margem) / 6.5)));
+    var extra = futuro ? futuro + Math.ceil(back * margem / W) : back * margem / (W - margem);
+    chart.timeScale().setVisibleLogicalRange({ from: n - back, to: n + extra });
   }
 
   function btMatches() {
@@ -720,13 +489,13 @@
 
   function renderPastMarkers() {
     var d = state.data, rows = state.rows, marks = [];
-    if (S.past && btMatches() && rows.length) {
+    if (S.past && S.mode === 'completo' && btMatches() && rows.length) {
       var first = rows[0].time, last = rows[rows.length - 1].time;
       bt.data.trades.forEach(function (t) {
         var e = shift(t.entry_time, d.tf), x = shift(t.exit_time, d.tf), long = t.dir === 'long';
         if (e < first || x > last) return;
-        marks.push({ time: e, position: long ? 'belowBar' : 'aboveBar', color: long ? UP : DOWN, shape: long ? 'arrowUp' : 'arrowDown', size: 0.9 });
-        marks.push({ time: x, position: long ? 'aboveBar' : 'belowBar', color: t.r > 0 ? UP : DOWN, shape: 'circle', size: 0.7, text: signed(t.r, 1) + 'R' });
+        marks.push({ time: e, position: long ? 'belowBar' : 'aboveBar', color: long ? BUY : SELL, shape: long ? 'arrowUp' : 'arrowDown', size: 0.9 });
+        marks.push({ time: x, position: long ? 'aboveBar' : 'belowBar', color: MUTED, shape: 'circle', size: 0.7, text: signed(t.r, 1) + 'R' });
       });
       marks.sort(function (a, b) { return a.time - b.time; });
     }
@@ -754,6 +523,7 @@
   }
   function onCrosshair(param) {
     var d = state.data;
+    if (param && param.point && !state.toque) passaMouse(param.point.x, param.point.y); else if (!state.toque) hideTip();
     if (!d || !param || param.time === undefined || !param.seriesData) { legendDefault(); return; }
     var c = param.seriesData.get(candles);
     if (c && c.open !== undefined) { legendCandle(c, 'Ouro · ' + TF_LABEL[d.tf]); return; }
@@ -770,6 +540,308 @@
     legendDefault();
   }
 
+  // ------------------------------------------------- explicacao ao passar o mouse e painel de detalhes
+  var INFO = [['significado', 'Significado'], ['motivo', 'Motivo'], ['criterios', 'Critérios'], ['interpretacao', 'Interpretação'],
+    ['confirmacao', 'Confirma se'], ['invalidacao', 'Invalida se'], ['confianca', 'Confiança']];
+  function markById(id) { return state.marks.filter(function (m) { return m.id === id; })[0] || null; }
+  function estadoDe(m) { return (state.spec.states[m.state] || {}).label || ''; }
+  function corDe(m, qual) { return state.spec.palette[m.color][qual || 'text']; }
+
+  function simboloDe(m) {                      // o mesmo simbolo do grafico, num desenho pequeno
+    var c = document.createElement('canvas'), k = window.devicePixelRatio || 1, x = c.getContext('2d');
+    c.width = c.height = 14 * k; c.className = 'sym'; c.setAttribute('aria-hidden', 'true');
+    x.scale(k, k);
+    if (!m.dir && (m.state === 'confirmed' || m.state === 'possible')) {      // suporte, liquidez, media: um pedaco da linha
+      x.strokeStyle = corDe(m, 'hex'); x.lineWidth = 2;
+      x.setLineDash(m.state === 'possible' ? [4, 2.5] : []);
+      x.beginPath(); x.moveTo(0, 7); x.lineTo(14, 7); x.stroke();
+      return c;
+    }
+    var forma = m.state === 'invalidated' ? 'x' : m.state === 'neutral' ? 'ponto' : m.state === 'confirmed' ? 'cheio' : 'vazado';
+    M.simbolo(x, forma, m.dir === 'up', 7, 7, forma === 'ponto' ? 14 : 11, corDe(m, 'hex'));
+    return c;
+  }
+
+  /* Explicacao completa de uma marcacao: nome, estado e os campos preenchidos. longa: textos inteiros (painel lateral). */
+  function explica(m, longa) {
+    var box = el('div', 'expl ' + m.state), head = el('div', 'expl-head'), dl = el('dl'), junto = [];
+    head.appendChild(simboloDe(m));
+    head.appendChild(el('b', '', m.info.nome));
+    var st = el('span', 'estado ' + m.state, estadoDe(m));
+    st.title = (state.spec.states[m.state] || {}).text || '';
+    head.appendChild(st);
+    box.appendChild(head);
+    box.style.setProperty('--cor', corDe(m, 'hex'));
+    INFO.forEach(function (f) {
+      if (!m.info[f[0]]) return;
+      var linha = el('div', f[0]);
+      linha.appendChild(el('dt', '', f[1]));
+      linha.appendChild(el('dd', '', m.info[f[0]]));
+      dl.appendChild(linha);
+    });
+    box.appendChild(dl);
+    if (state.cena) {
+      junto = (state.cena.junto[m.id] || []).concat(Object.keys(state.cena.carona).filter(function (id) { return state.cena.carona[id] === m.id; }));
+    }
+    junto.map(markById).filter(Boolean).forEach(function (o) {
+      var p = el(longa ? 'button' : 'p', 'junto', 'Junto: ' + o.summary);
+      if (longa) { p.type = 'button'; p.addEventListener('click', function () { seleciona(o.id); }); }
+      box.appendChild(p);
+    });
+    return box;
+  }
+
+  function hideTip() {
+    if (!state.over) return;
+    state.over = null;
+    $('tip').hidden = true;
+    if (overlay.o) overlay.set(overlay.o);
+  }
+  function showTip(id, x, y) {
+    var tip = clear($('tip')), m = markById(id), c = state.cena, area = $('chart');
+    if (!m || !c || !c.marks.some(function (v) { return v.id === id; })) { hideTip(); tip.hidden = true; return; }
+    var nova = !state.over || state.over.id !== id;
+    state.over = { id: id, x: x, y: y };
+    if (nova && overlay.o) overlay.set(overlay.o);
+    tip.appendChild(explica(m, false));
+    tip.className = 'tip' + (state.toque ? ' toque' : '');
+    if (state.toque) {                         // sem mouse: a janela fica embaixo do grafico, ate tocar fora ou no X
+      var fecha = el('button', 'tip-x', '×');
+      fecha.type = 'button'; fecha.setAttribute('aria-label', 'Fechar a explicação');
+      fecha.addEventListener('click', function () { seleciona(null); hideTip(); });
+      tip.appendChild(fecha);
+      tip.style.left = tip.style.top = '';
+      tip.hidden = false;
+      return;
+    }
+    tip.appendChild(el('p', 'tip-foot', 'Clique para abrir no painel'));
+    tip.style.left = tip.style.top = '0px';
+    tip.hidden = false;
+    for (var n = 4; n >= 1 && tip.offsetHeight > area.clientHeight - 8; n--) tip.style.setProperty('--linhas', n);   // grafico baixo: textos mais curtos
+    var p = M.lugar(c, x, y, tip.offsetWidth, tip.offsetHeight);
+    tip.style.left = (area.offsetLeft + p.x) + 'px';
+    tip.style.top = (area.offsetTop + p.y) + 'px';
+  }
+  function passaMouse(x, y) {
+    var id = M.acha(state.cena, x, y);
+    if (!id || (id === state.sel && S.open && S.tab === 'resumo')) { hideTip(); return; }     // ja aberta no painel lateral
+    if (state.over && state.over.id === id) return;       // continua na mesma marcacao: a janela nao fica pulando
+    showTip(id, x, y);
+  }
+  function estreito() { return !!(window.matchMedia && window.matchMedia('(max-width: 899px)').matches); }
+  function onChartClick(param) {
+    if (!param || !param.point) return;
+    var id = M.acha(state.cena, param.point.x, param.point.y, state.toque ? 14 : 0);
+    if (!id) { seleciona(null); hideTip(); return; }
+    var folha = state.toque && (estreito() || !S.open);       // no toque, sem painel ao lado: a explicacao abre embaixo da tela
+    if (!folha) hideTip();
+    seleciona(id, folha);
+    if (folha) showTip(id, param.point.x, param.point.y);
+  }
+
+  /* Abre a analise detalhada no painel lateral (e destaca a marcacao no grafico). soDestaque: tela estreita, o texto ja esta na janela. */
+  function seleciona(id, soDestaque) {
+    if (!id && !state.sel) return;
+    state.sel = id || null;
+    if (id && !soDestaque) {
+      if (!S.open) { S.open = true; saveSettings(); syncControls(); }
+      if (S.tab !== 'resumo') selectTab('resumo');
+    }
+    renderDetail();
+    if (overlay.o) overlay.set(overlay.o);
+    if (id && !soDestaque) $('lateral').scrollTop = 0;
+  }
+  function renderDetail() {
+    var box = clear($('detail')), m = state.sel ? markById(state.sel) : null;
+    if (state.sel && !m) state.sel = null;                // a marcacao saiu da analise
+    box.hidden = !m;
+    if (!m) return;
+    var volta = el('button', 'btn voltar', '‹ Voltar ao resumo');
+    volta.type = 'button';
+    volta.addEventListener('click', function () { seleciona(null); });
+    box.appendChild(volta);
+    box.appendChild(explica(m, true));
+  }
+
+  // ------------------------------------------------------------------ resumo (painel lateral)
+  function secao(id, titulo, dica) {
+    var det = $('sec-' + id);
+    if (det) return det.querySelector('dl');
+    det = el('details', 'sec');
+    det.id = 'sec-' + id;
+    det.open = !lista(S.secs)[id];
+    var sm = el('summary', '', titulo);
+    if (dica) sm.title = dica;
+    det.appendChild(sm);
+    det.appendChild(el('dl'));
+    det.addEventListener('toggle', function () { if (det.open === !!lista(S.secs)[id]) alterna('secs', id); });
+    $('resumo-box').appendChild(det);
+    return det.querySelector('dl');
+  }
+  function linhaResumo(dl, r) {
+    var div = el('div'), dd = el('dd', r.tone || ''), alvo = r.mark && markById(r.mark);
+    div.appendChild(el('dt', '', r.k));
+    if (alvo) {
+      var b = el('button', 'ver', r.v);
+      b.type = 'button'; b.title = (r.hint ? r.hint + ' ' : '') + 'Clique para ver a análise desta marcação.';
+      b.addEventListener('click', function () { seleciona(r.mark); });
+      dd.appendChild(b);
+    } else {
+      dd.textContent = r.v;
+      if (r.hint) dd.title = r.hint;
+    }
+    if (r.impact) dd.appendChild(el('small', '', r.impact));
+    div.appendChild(dd);
+    dl.appendChild(div);
+    return dd;
+  }
+  function renderResumo() {
+    var d = state.data, p = d && d.panel, mudo = state.mudo && state.mudo.code === 'falha' ? state.mudo : null, sus = state.suspended || mudo;
+    renderDetail();
+    if (!p) return;
+    (p.titles || []).forEach(function (t) {
+      var dl = clear(secao(t[0], t[1])), rows = p[t[0]] || [];
+      if (sus && t[0] === 'status') rows = mudo ? [{ k: 'Programa', v: mudo.curto.toLowerCase(), tone: 'falha', hint: mudo.texto }] : statusSuspenso();
+      if (sus && (t[0] === 'mercado' || t[0] === 'ia')) rows = [{ k: 'Análise', v: mudo ? 'suspensa até os dados voltarem' : 'suspensa até os preços voltarem', tone: 'falha' }];
+      if (t[0] === 'mercado' && !sus) { state.vivo = {}; rows.forEach(function (r) { state.vivo[r.k] = linhaResumo(dl, r); }); return; }
+      rows.forEach(function (r) { linhaResumo(dl, r); });
+    });
+    // lista das marcacoes que estao no grafico: a mesma informacao em texto (teclado, leitor de tela, toque)
+    var dl2 = clear(secao('marcas', 'Marcações no gráfico', 'Tudo o que está desenhado agora, neste modo'));
+    var vis = S.hide || sus ? [] : M.visiveis(state.marks, MODES[S.mode], lista(S.off), velho());
+    $('sec-marcas').querySelector('summary').textContent = 'Marcações no gráfico (' + vis.length + ')';
+    if (!vis.length) linhaResumo(dl2, { k: 'Nenhuma', v: S.hide ? 'todas ocultas: clique em Mostrar, no alto' : 'nada a mostrar neste modo', tone: 'neutro' });
+    vis.forEach(function (m) { linhaResumo(dl2, { k: estadoDe(m), v: m.summary, mark: m.id }); });
+  }
+  function statusSuspenso() {
+    var sd = state.saude;
+    if (!sd) return [{ k: 'MetaTrader 5', v: 'sem conexão', tone: 'falha' }];
+    return [['Módulo de IA', sd.ai], ['MetaTrader 5', sd.data], ['Notícias', sd.news], ['Stop e alvo', sd.robot]].map(function (x) {
+      return { k: x[0], v: x[1].short, tone: x[1].code, hint: x[1].text };
+    });
+  }
+
+  // ------------------------------------------------------------------ legenda embaixo do grafico: so o que esta a vista
+  function renderKeys() {
+    var box = clear($('keys')), spec = state.spec;
+    if (!spec) return;
+    var nivel = MODES[S.mode], off = lista(S.off), vis = S.hide ? [] : M.visiveis(state.marks, nivel, off, velho()), usa = {}, est = {};
+    vis.forEach(function (m) { usa[m.color] = true; est[m.state] = true; });
+    [['suporte', 'linha', 'Suporte'], ['resistencia', 'linha', 'Resistência'], ['compra', 'cima', 'Compra'], ['venda', 'baixo', 'Venda'],
+      ['liquidez', 'faixa', 'Liquidez'], ['tendencia', 'linha', nivel > 1 ? 'Tendência e estrutura' : 'Tendência (média 200)'], ['neutro', 'linha', 'Neutro']].forEach(function (k) {
+      if (!usa[k[0]]) return;
+      var sp = el('span'), i = el('i', 'k ' + k[1], k[1] === 'cima' ? '▲' : k[1] === 'baixo' ? '▼' : '');
+      i.style.color = spec.palette[k[0]].hex;
+      sp.appendChild(i); sp.appendChild(document.createTextNode(k[2]));
+      sp.title = spec.palette[k[0]].nome + ': ' + spec.palette[k[0]].uso;
+      box.appendChild(sp);
+    });
+    if (est.confirmed || est.possible) {
+      [['confirmed', 'cont', 'confirmada'], ['possible', 'trac', 'possível']].forEach(function (k) {
+        var sp = el('span', k[1] === 'cont' ? 'sep' : ''), i = el('i', 'k ' + k[1]);
+        sp.appendChild(i); sp.appendChild(document.createTextNode(k[2]));
+        sp.title = cap(spec.states[k[0]].text);
+        box.appendChild(sp);
+      });
+    }
+    if (nivel === 3 && state.data && state.data.quote && num(state.data.quote.ask)) {
+      var ask = el('span'), linha = el('i', 'k pont');
+      linha.style.color = ASK;
+      ask.appendChild(linha); ask.appendChild(document.createTextNode('Ask'));
+      ask.title = 'Preço por que você compra agora. O candle usa o Bid, por que você vende.';
+      box.appendChild(ask);
+    }
+    if (S.hide) box.appendChild(el('span', '', 'Marcações ocultas. A IA continua analisando: clique em Mostrar para vê-las.'));
+    if (nivel === 3 && S.bands && state.data && !state.data.forecast) {
+      box.appendChild(el('span', '', state.data.model.error ? 'Previsão indisponível: veja a aba Risco' : 'Previsão: carregando o modelo'));
+    }
+  }
+
+  // ------------------------------------------------------------------ menu de categorias
+  function renderCats() {
+    var box = clear($('cats-list')), spec = state.spec, off = lista(S.off), n = 0;
+    if (!spec) return;
+    spec.categories.forEach(function (c) {
+      var lab = el('label', 'chk'), inp = el('input');
+      inp.type = 'checkbox'; inp.checked = !off[c.id]; inp.setAttribute('data-cat', c.id);
+      inp.addEventListener('change', function () { alterna('off', c.id); changed(false); });
+      lab.appendChild(inp); lab.appendChild(el('span', '', c.label));
+      if (c.level > MODES[S.mode]) lab.appendChild(el('small', '', 'modo ' + spec.modes[c.level - 1].label));
+      box.appendChild(lab);
+      if (off[c.id]) n += 1;
+    });
+    $('cats-btn').firstChild.nodeValue = 'Categorias' + (n ? ' (' + n + (n === 1 ? ' desligada) ' : ' desligadas) ') : ' ');
+    $('hide-all').setAttribute('aria-pressed', String(!!S.hide));
+    $('hide-all').textContent = S.hide ? 'Mostrar' : 'Ocultar';
+  }
+
+  // ------------------------------------------------------------------ saude do sistema
+  var ESTADO = { ok: ['ok', '✓', 'certo'], aviso: ['aviso', '!', 'atenção'], falha: ['falha', '✕', 'falha'], neutro: ['neutro', '•', 'em espera'] };
+  function renderHealthPill(sd) {
+    if (sd) state.saude = sd;
+    sd = state.saude;
+    if (!sd) return;
+    var pill = $('pill-health');
+    pill.className = 'pill ' + ({ ok: 'ok', aviso: 'late', falha: 'bad' }[sd.code] || '');
+    pill.querySelector('i').textContent = (ESTADO[sd.code] || ESTADO.neutro)[1];
+    pill.lastElementChild.textContent = sd.text;
+    pill.title = [sd.data.text, sd.ai.text, sd.news.text].join(' · ') + (sd.total ? ' · ' + sd.ok + ' de ' + sd.total + ' verificações certas' : '') + '. Clique para ver.';
+    pintaMudo();
+  }
+  function renderHealth(r) {
+    var sd = r.resumo, badge = $('health-badge'), dl = clear($('health-mods')), ol = clear($('health-list'));
+    renderHealthPill(sd);
+    badge.className = 'badge ' + ({ ok: 'okc', aviso: 'wait', falha: 'bad' }[sd.code] || '');
+    badge.textContent = sd.ok + ' DE ' + sd.total;
+    setText('health-text', sd.text);
+    setText('health-when', 'medido às ' + fmtClockS(r.agora));
+    [['Dados', sd.data], ['Inteligência artificial', sd.ai], ['Notícias', sd.news], ['Robô de stop e alvo', sd.robot]].forEach(function (x) {
+      var div = el('div');
+      div.appendChild(el('dt', '', x[0]));
+      div.appendChild(el('dd', 'wrap ' + x[1].code, x[1].text));
+      dl.appendChild(div);
+    });
+    (r.itens || []).forEach(function (x) {
+      var e = ESTADO[x.estado] || ESTADO.neutro, li = el('li', e[0]), i = el('i', '', e[1]);
+      i.setAttribute('role', 'img'); i.setAttribute('aria-label', e[2]);
+      li.appendChild(i);
+      var t = el('div');
+      t.appendChild(el('b', '', x.titulo));
+      t.appendChild(el('span', '', x.texto));
+      if (x.prova) t.appendChild(el('small', '', x.prova));
+      li.appendChild(t);
+      ol.appendChild(li);
+    });
+  }
+  function loadHealth(agora) {
+    var btn = $('health-now');
+    if (agora) { btn.disabled = true; btn.textContent = 'Medindo…'; autoteste(true); }
+    getJson('/api/saude' + (agora ? '?agora=1' : ''), 30000).then(renderHealth).catch(function (e) {      // sem medicao, nada fica verde
+      var badge = $('health-badge');
+      badge.className = 'badge bad'; badge.textContent = 'SEM MEDIÇÃO';
+      setText('health-text', 'Não foi possível medir: ' + e.message);
+      clear($('health-mods')); clear($('health-list'));
+    })
+      .then(function () { btn.disabled = false; btn.textContent = 'Verificar agora'; });
+  }
+
+  /* A pagina testa a si mesma: acha cada etiqueta pelo mesmo caminho do mouse, monta a explicacao fora da tela e confere se
+     tem conteudo. O resultado vai para a verificacao 9 (explicacoes ao passar o mouse). */
+  function autoteste(jaja) {
+    var c = state.cena, agora = Date.now();
+    if (!c || document.hidden || (!jaja && agora - state.teste.at < 60000)) return;
+    var n = 0, ok = 0, alvos = c.alvos.filter(function (a) { return a.tipo === 'texto'; });
+    alvos.forEach(function (a) {
+      var id = M.acha(c, (a.b[0] + a.b[2]) / 2, (a.b[1] + a.b[3]) / 2), m = id && markById(id);
+      n += 1;
+      if (m && id === a.id && explica(m, false).querySelectorAll('dd').length >= 5 && M.lugar(c, a.b[0], a.b[1], 340, 220)) ok += 1;
+    });
+    if (!n && !state.desenho.erro) return;                 // nada desenhado agora: nao ha o que testar
+    state.teste = { at: agora, ok: n > 0 && ok === n && !state.desenho.erro };
+    postJson('/api/saude/pagina', { hover: state.teste.ok, marks: c.marks.length, draw_ms: Math.round(state.desenho.ms * 10) / 10 })
+      .catch(function () { state.teste.at = 0; });
+  }
+
   // ------------------------------------------------------------------ paineis
   function sourceKey(d) {
     var s = (d && d.source) || {};
@@ -777,59 +849,37 @@
   }
 
   function renderHeader() {
-    var d = state.data, feed = d.feed || {}, mt5 = d.source && d.source.id === 'mt5';
+    var d = state.data, mt5 = d.source && d.source.id === 'mt5';
     setText('instrument', mt5 ? d.source.symbol + ' · ' + String(d.source.broker || 'corretora').split(' ').slice(0, 2).join(' ') : d.instrument);
     $('instrument').title = d.instrument;
-    var ref = d.levels && num(d.levels.PDC) ? d.levels.PDC : d.prev_close;
-    setText('st-atr', fmt(d.atr));
-    setText('st-pdh', d.levels ? fmt(d.levels.PDH) : '—');
-    setText('st-pdl', d.levels ? fmt(d.levels.PDL) : '—');
-    var lbl = $('st-basis-lbl');
-    if (mt5) {
-      lbl.textContent = 'Spread';
-    } else {
-      var prov = feed.basis_source === 'provisório';
-      lbl.textContent = 'Basis';
-      setText('st-basis', num(d.basis) ? (prov ? '≈ ' : '') + signed(d.basis) : '—');
-      lbl.title = 'Diferença entre o futuro GC e o spot, descontada dos preços.' +
-        (prov ? ' Valor provisório: fica preciso depois de uns 10 minutos com o painel aberto.' : '') +
-        (feed.basis_source === 'salvo' ? ' Usando o valor medido na última sessão.' : '');
-    }
-    var day = d.day;
-    setText('st-day', day ? fmt(day.high) + ' / ' + fmt(day.low) : '—');
-    if (day) $('st-day').title = 'Máxima e mínima do pregão de hoje. Amplitude: ' + fmt(day.high - day.low) + '.';
     renderSource();
-    renderQuote(ref);
-
-    var pmod = $('pill-model');
-    if (d.model.error) { pmod.className = 'pill bad'; pmod.lastElementChild.textContent = 'Erro no modelo'; }
-    else if (d.model.ready) { pmod.className = 'pill ok'; pmod.lastElementChild.textContent = 'TimesFM 2.5 pronto'; }
-    else { pmod.className = 'pill wait'; pmod.lastElementChild.textContent = 'Carregando modelo…'; }
-    pmod.title = d.model.error || d.model.id;
+    renderQuote();
+    renderHealthPill(d.saude);
   }
 
   /* Tudo o que muda a cada tick: preco, compra/venda, spread, idade do ultimo preco e aviso de dados parados. */
-  function renderQuote(refPrice) {
+  function renderQuote() {
     var d = state.data, feed = d.feed || {}, q = d.quote, mt5 = d.source && d.source.id === 'mt5';
-    var ref = num(refPrice) ? refPrice : (d.levels && num(d.levels.PDC) ? d.levels.PDC : d.prev_close);
+    var ref = d.levels && num(d.levels.PDC) ? d.levels.PDC : d.prev_close;
     setText('price', fmt(d.last));
     var chg = d.last - ref;
     setText('chg', signed(chg) + '  (' + signed(ref ? chg / ref * 100 : 0) + '%)', 'quote-chg ' + (chg > 0 ? 'up' : chg < 0 ? 'down' : ''));
     var ba = clear($('bidask'));
     ba.hidden = !(mt5 && q && num(q.bid) && num(q.ask));
     if (!ba.hidden) {
-      ba.appendChild(document.createTextNode('Venda (bid) '));
-      ba.appendChild(el('b', '', fmt(q.bid)));
-      ba.appendChild(document.createTextNode(' · Compra (ask) '));
-      ba.appendChild(el('b', '', fmt(q.ask)));
-    }
-    if (mt5) {
+      [['Bid ', q.bid], [' · Ask ', q.ask], [' · Spread ', q.spread]].forEach(function (x) {
+        if (!num(x[1])) return;
+        ba.appendChild(document.createTextNode(x[0]));
+        ba.appendChild(el('b', '', fmt(x[1])));
+      });
       var tk = d.ticks;
-      setText('st-basis', q && num(q.spread) ? fmt(q.spread) : (d.mt5 && num(d.mt5.spread) ? fmt(d.mt5.spread) : '—'));
-      $('st-basis-lbl').title = 'Diferença entre o preço de compra e o de venda na corretora, agora.' +
-        (tk ? ' Nos últimos 5 minutos: média ' + fmtN(tk.spread_avg, 2) + ', máximo ' + fmt(tk.spread_max) + ', em ' + tk.ticks + ' ticks.' : '');
+      ba.title = 'Bid: por quanto você vende agora. Ask: por quanto você compra agora. Spread: a diferença, o custo de entrar.' +
+        (tk ? ' Nos últimos 5 minutos: spread médio ' + fmtN(tk.spread_avg, 2) + ', máximo ' + fmt(tk.spread_max) + ', em ' + tk.ticks + ' ticks.' : '');
+      var vivo = state.vivo || {};                     // as mesmas linhas, ao vivo, no painel lateral
+      if (vivo['Preço'] && !state.suspended) vivo['Preço'].textContent = fmt(q.bid);
+      if (vivo['Bid / Ask'] && !state.suspended) vivo['Bid / Ask'].textContent = fmt(q.bid) + ' / ' + fmt(q.ask);
+      if (vivo.Spread && num(q.spread) && !state.suspended) vivo.Spread.textContent = fmt(q.spread);
     }
-
     // estado do mercado e idade do ultimo preco
     var pm = $('pill-market'), txt, cls, tip;
     var age = fmtAge(feed.delay_s);
@@ -873,6 +923,7 @@
       up += ' · corretora ' + serverClock(Date.now() / 1000) + ' (UTC' + (state.offsetH >= 0 ? '+' : '−') + trimNum(Math.abs(state.offsetH), 1) + ')';
     }
     setText('updated', up);
+    pintaMudo();
   }
 
   function renderSource() {
@@ -895,7 +946,9 @@
     wrap.title = mt5 ? 'Os preços da corretora já são spot: não há basis a descontar.'
       : 'Desconta o basis do futuro para aproximar o XAUUSD da corretora';
     setText('src-note', 'Dados: ' + (mt5 ? (s.broker || 'corretora') + ' via MetaTrader 5 (' + s.symbol + ')'
-      : 'Yahoo Finance (GC=F)' + (d.feed && d.feed.live ? ' + spot ao vivo' : '')) + ' · Modelo: TimesFM 2.5, Google Research');
+      : 'Yahoo Finance (GC=F)' + (d.feed && d.feed.live ? ' + spot ao vivo' : '') +
+        (num(d.basis) ? ', descontado o basis de ' + ((d.feed || {}).basis_source === 'provisório' ? '≈ ' : '') + signed(d.basis) : '')) +
+      ' · Modelo: TimesFM 2.5, Google Research');
 
     // spread real da corretora, quando o MetaTrader 5 informa
     var hint = $('sp-hint');
@@ -1544,26 +1597,20 @@
   }
 
   function renderNewsPanel() {
-    var nd = state.news, pill = $('pill-radar');
+    var nd = state.news;
     if (!nd) return;
     var n = nd.news, radar = nd.radar || {}, now = Date.now() / 1000, st = $('radar-status');
     var stale = n.ready && now - n.last_run > 2.5 * n.period_s;
     if (!radar.enabled) {
       st.textContent = 'O monitor automático está desligado neste programa (radar_enabled em config.json).';
-      pill.className = 'pill bad'; pill.lastElementChild.textContent = 'Notícias desligadas';
     } else if (!n.ready) {
       st.textContent = 'Primeira verificação das fontes em andamento…';
-      pill.className = 'pill wait'; pill.lastElementChild.textContent = 'Notícias: verificando';
     } else {
       var left = Math.max(0, n.next_run - now);
       st.textContent = 'Última verificação às ' + fmtClockS(n.last_run) + ' · próxima em ' +
         (left >= 60 ? Math.floor(left / 60) + ' min ' : '') + Math.round(left % 60) + ' s · ' +
         n.sources_ok + ' de ' + n.sources_total + ' fontes responderam' + (radar.news_error ? ' · erro: ' + radar.news_error : '') + '.';
-      var bad = n.sources_ok === 0 || stale;
-      pill.className = 'pill ' + (bad ? 'bad' : n.sources_ok < n.sources_total ? 'late' : 'ok');
-      pill.lastElementChild.textContent = bad ? 'Notícias sem resposta' : 'Notícias há ' + fmtAge(Math.max(1, now - n.last_run));
-      pill.title = 'Monitor de notícias: verifica ' + n.sources_total + ' fontes a cada ' + Math.round(n.period_s / 60) +
-        ' minutos, com o gráfico aberto ou não. ' + n.sources_ok + ' responderam na última verificação.';
+      if (n.sources_ok === 0 || stale) st.textContent += ' As notícias mostradas podem estar desatualizadas.';
     }
 
     var mc = clear($('macro'));
@@ -1646,15 +1693,14 @@
   }
 
   function toast(a) {
-    var box = $('toasts'), t = el('div', 'toast');
-    // no celular, um aviso por vez e por menos tempo: a tela e pequena e o grafico nao pode ficar coberto
-    var compacto = !!(window.matchMedia && window.matchMedia('(max-width: 560px)').matches);
+    var box = clear($('toasts')), t = el('button', 'toast');
+    t.type = 'button';
     t.appendChild(el('b', '', a.title));
     t.appendChild(el('span', '', a.text));
-    t.addEventListener('click', function () { selectTab('alerts'); if (t.parentNode) box.removeChild(t); });
+    t.title = a.text;
+    t.addEventListener('click', function () { abreLateral('alerts'); if (t.parentNode) box.removeChild(t); });
     box.appendChild(t);
-    while (box.children.length > (compacto ? 1 : 4)) box.removeChild(box.firstChild);
-    setTimeout(function () { if (t.parentNode) box.removeChild(t); }, compacto ? 8000 : 15000);
+    setTimeout(function () { if (t.parentNode) box.removeChild(t); }, 10000);
   }
 
   function announce(a) {
@@ -1663,7 +1709,7 @@
     if ('Notification' in window && Notification.permission === 'granted') {
       try {
         var n = new Notification('Gold TFM · ' + a.title, { body: a.text, tag: 'goldtfm-' + a.seq });
-        n.onclick = function () { window.focus(); selectTab('alerts'); n.close(); };
+        n.onclick = function () { window.focus(); abreLateral('alerts'); n.close(); };
       } catch (e) { /* notificacao indisponivel */ }
     }
     if (S.tab !== 'alerts') state.unread += 1;
@@ -1673,7 +1719,7 @@
     var btn = $('notif-btn'), note = $('notif-note');
     if (!('Notification' in window)) {
       btn.disabled = true; btn.textContent = 'Notificações indisponíveis';
-      note.textContent = 'Este navegador não oferece notificações. Os alertas aparecem aqui e no canto da tela.';
+      note.textContent = 'Este navegador não oferece notificações. Os alertas aparecem aqui e na faixa embaixo do gráfico.';
     } else if (Notification.permission === 'granted') {
       btn.disabled = true; btn.textContent = 'Notificações ativadas';
       note.textContent = 'Você será avisado pelo sistema enquanto esta página estiver aberta em alguma aba.';
@@ -1682,7 +1728,7 @@
       note.textContent = 'O navegador bloqueou as notificações desta página. Libere-as no cadeado ao lado do endereço para receber avisos do sistema.';
     } else {
       btn.disabled = false; btn.textContent = 'Ativar notificações';
-      note.textContent = 'Sem as notificações do navegador, os alertas aparecem só nesta página (lista e aviso no canto da tela).';
+      note.textContent = 'Sem as notificações do navegador, os alertas aparecem só nesta página (nesta lista e na faixa embaixo do gráfico).';
     }
   }
 
@@ -1929,7 +1975,7 @@
 
   // ------------------------------------------------------------------- abas
   function selectTab(name) {
-    if (TABS.indexOf(name) < 0) name = 'scen';
+    if (TABS.indexOf(name) < 0) name = 'resumo';
     S.tab = name;
     saveSettings();
     Array.prototype.forEach.call($('tabs').children, function (b) {
@@ -1937,8 +1983,14 @@
     });
     TABS.forEach(function (t) { $('pane-' + t).hidden = t !== name; });
     if (name === 'alerts') { state.unread = 0; renderAlertsPanel(); }
-    if (name === 'mt5') loadCelular();
+    if (name === 'mt5') { loadCelular(); loadHealth(false); }
     if (name === 'scalp') loadScalp(true);
+  }
+  function abreLateral(aba) {              // abre o painel lateral (se estiver recolhido) na aba pedida
+    if (!S.open) { S.open = true; syncControls(); }
+    selectTab(aba);
+    $('lateral').scrollTop = 0;
+    if (estreito()) $('lateral').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   // -------------------------------------------------------------------- dados
@@ -1947,12 +1999,15 @@
       '&rr=' + S.rr + '&sp=' + S.sp + '&side=' + S.side + '&spot=' + (S.spot ? 1 : 0);
   }
 
-  function getJson(url) {
-    return fetch(url, { cache: 'no-store' }).catch(function () {
-      throw new Error('o servidor local não respondeu (o app.py está rodando?)');
+  /* ms: tempo maximo de espera (sem ele, um tablet que perde a rede ficaria esperando para sempre) */
+  function getJson(url, ms) {
+    var ctl = ms && window.AbortController ? new AbortController() : null, fim = ctl ? setTimeout(function () { ctl.abort(); }, ms) : 0;
+    return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).catch(function () {
+      throw new Error('o programa não respondeu');
     }).then(function (r) {
-      return r.json().catch(function () { throw new Error('resposta inválida do servidor (HTTP ' + r.status + ')'); })
+      return r.json().catch(function () { throw new Error('resposta inválida do programa (HTTP ' + r.status + ')'); })
         .then(function (j) {
+          clearTimeout(fim);
           if (!r.ok || j.error) {
             var err = new Error(j.error || 'HTTP ' + r.status);
             err.payload = j;
@@ -1961,6 +2016,40 @@
           return j;
         });
     });
+  }
+
+  /* O programa nao respondeu (janela fechada, computador suspenso, tablet sem rede) ou respondeu com erro: o que esta na tela e
+     antigo. Nada pode continuar verde, "ao vivo" ou com cor de sinal ativo. Sem erro (e = null): so avisa que esta atualizando. */
+  function showMudo(e) {
+    var erro = e && e.payload, longe = ['127.0.0.1', 'localhost', '[::1]'].indexOf(location.hostname) < 0;
+    state.mudo = {
+      code: e ? 'falha' : 'neutro', programa: !!erro,
+      curto: !e ? 'Atualizando' : erro ? 'Análise não atualizada' : 'Programa sem resposta',
+      texto: !e ? 'Buscando os dados de agora.' : erro ? 'Motivo: ' + String(e.message).replace(/[.\s]+$/, '') + '.' :
+        'Confira se a janela do Gold TFM continua aberta no computador' + (longe ? ' e se o Tailscale está ligado nos dois aparelhos.' : '.')
+    };
+    pintaMudo();
+    if (!e) return;
+    hideTip();
+    if (overlay.o) overlay.set(overlay.o);
+    renderResumo();
+    renderKeys();
+    renderScenarioSuspended(state.mudo.curto.toLowerCase());
+  }
+  function pintaMudo() {
+    var m = state.mudo, cls = m && m.code === 'falha' ? 'pill bad' : 'pill';
+    if (!m) return;
+    var ph = $('pill-health'), pm = $('pill-market'), sb = $('stale-banner'), desde = state.data ? ' desde ' + fmtClockS(state.lastGood / 1000) : '';
+    ph.className = cls; ph.title = m.texto; ph.lastElementChild.textContent = m.curto;
+    ph.querySelector('i').textContent = (ESTADO[m.code] || ESTADO.neutro)[1];
+    if (!m.programa) {                         // com o programa no ar, o preco continua chegando a cada segundo
+      pm.className = cls; pm.title = m.texto; pm.lastElementChild.textContent = m.code === 'falha' ? 'Parado' + desde : 'Atualizando';
+      $('pill-src').className = 'pill';
+    }
+    if (m.code !== 'falha') return;
+    sb.hidden = false;
+    sb.textContent = m.curto + desde + '. ' + m.texto + (state.data ? ' O que está na tela é anterior a isso.' : '');
+    document.querySelector('.chart-card').classList.add('stale');
   }
 
   function schedule(ms) {
@@ -1999,6 +2088,10 @@
     pill.title = message;
     var pm = $('pill-market');
     pm.className = 'pill bad'; pm.lastElementChild.textContent = 'Análise suspensa'; pm.title = message;
+    hideTip();
+    if (payload.saude) state.saude = payload.saude;
+    renderHealthPill();
+    renderResumo();
     renderScenarioSuspended(message);
     renderMt5Tab();
   }
@@ -2016,16 +2109,18 @@
     var my = ++state.seq;
     if (showSpinner) $('chart-loading').hidden = false;
     loadCalendar();
-    getJson('/api/data?' + query()).then(function (d) {
+    getJson('/api/data?' + query(), 60000).then(function (d) {
       if (my !== state.seq) return;
       state.data = d;
-      state.lastGood = Date.now();
+      state.lastGood = state.vivoEm = Date.now();
+      state.mudo = null;
       hideOffline();
       $('chart-loading').hidden = true;
-      render(); renderHeader(); renderScenario(); renderIndicators(); renderSignal(); renderRisk(); renderForecast();
+      render(); renderHeader(); renderResumo(); renderCats(); renderScenario(); renderIndicators(); renderSignal(); renderRisk(); renderForecast();
       renderCalendar(); renderBacktest(); renderMt5Tab();
-      banner(d.model.error ? 'O modelo não carregou: ' + d.model.error
-        : (d.warnings || []).filter(function (w) { return !(d.feed && d.feed.stale && w.indexOf(d.feed.text) === 0); }).join(' '), !!d.model.error);
+      // o erro do modelo opcional aparece na aba Risco e na legenda do modo Completo: nao ocupa o alto da tela
+      banner((d.warnings || []).filter(function (w) { return !(d.feed && d.feed.stale && w.indexOf(d.feed.text) === 0); }).join(' '), false);
+      setTimeout(autoteste, 600);
       schedule(d.model.ready || d.model.error ? (d.refresh_s || 30) * 1000 : 3000);
       maybeRunBacktest();
     }).catch(function (e) {
@@ -2033,13 +2128,15 @@
       $('chart-loading').hidden = true;
       if (e.payload && e.payload.suspended) {       // a corretora nao esta disponivel: explica e tenta de novo sozinho
         banner('', false);
+        state.mudo = null;
+        state.vivoEm = Date.now();
         showOffline(e.payload, e.message);
         schedule(3000);
         return;
       }
-      banner('Não foi possível atualizar os dados: ' + String(e.message).replace(/[.\s]+$/, '') +
-        '. Nova tentativa em 10 s.', true);
-      schedule(10000);
+      // uma falha isolada (rede do celular) tem segunda chance; passados 10 s sem dados, a tela para de parecer atual
+      if (!state.data || showSpinner || Date.now() - state.lastGood > 10000) showMudo(e);
+      schedule(state.mudo ? 5000 : 2000);
     });
   }
 
@@ -2049,8 +2146,10 @@
     if (!d || document.hidden || state.suspended || state.quoteBusy || !d.source || d.source.id !== 'mt5' || S.src !== 'mt5') return;
     var tf = d.tf;
     state.quoteBusy = true;
-    getJson('/api/quote?src=mt5&tf=' + encodeURIComponent(tf)).then(function (q) {
+    getJson('/api/quote?src=mt5&tf=' + encodeURIComponent(tf), 6000).then(function (q) {
       state.quoteBusy = false;
+      state.vivoEm = Date.now();
+      if (state.mudo && !state.mudo.programa) { state.mudo.programa = true; loadData(false); return; }      // o programa voltou: refaz tudo ja
       if (state.data !== d || d.tf !== S.tf || q.source !== 'mt5' || !state.rows.length) return;
       var rows = state.rows, last = rows[rows.length - 1], t = shift(q.bar.time, tf);
       if (t < last.time) return;                     // resposta atrasada
@@ -2058,9 +2157,7 @@
       if (t > last.time) { rows.push(row); schedule(400); }       // comecou uma barra nova: refaz a analise em seguida
       else rows[rows.length - 1] = row;
       candles.update({ time: row.time, open: row.open, high: row.high, low: row.low, close: row.close });
-      if (S.vol && row.volume > 0) {
-        volSeries.update({ time: t, value: row.volume, color: VOL });
-      }
+      volSeries.update({ time: t, value: row.volume || 0, color: VOL });
       d.last = row.close;
       var raw = { time: q.bar.time, open: row.open, high: row.high, low: row.low, close: row.close, volume: row.volume };
       if (d.candles[d.candles.length - 1].time === q.bar.time) d.candles[d.candles.length - 1] = raw;
@@ -2075,6 +2172,7 @@
     }).catch(function (e) {
       state.quoteBusy = false;
       if (e.payload && e.payload.suspended) loadData(false);     // a conexao caiu: mostra o aviso ja
+      else if (!e.payload && !state.mudo && Date.now() - state.vivoEm > 8000) showMudo(e);
     });
   }
 
@@ -2089,8 +2187,12 @@
     pressed('tf', S.tf);
     pressed('side', S.side);
     pressed('nfilter', S.nfilter);
-    LAYERS.concat(['sound', 'ainfo', 'simple', 'nhist']).forEach(function (id) { $(id).checked = !!S[id]; });
-    document.body.classList.toggle('simple', !!S.simple);
+    pressed('mode', S.mode);
+    LAYERS.concat(['sound', 'ainfo', 'nhist']).forEach(function (id) { $(id).checked = !!S[id]; });
+    document.body.classList.toggle('sem-lateral', !S.open);
+    $('side-toggle').textContent = S.open ? 'Recolher painel' : 'Abrir painel';
+    $('side-toggle').setAttribute('aria-expanded', String(!!S.open));
+    renderCats();
     $('src').value = S.src;
     $('h').value = String(S.h);
     ['k', 'sm', 'rr', 'sp', 'riskPct', 'contract'].forEach(function (id) { $(id).value = S[id]; });
@@ -2108,11 +2210,14 @@
       loadNews();                 // a relacao de cada noticia com o grafico depende do periodo e da fonte
     } else {
       render();
+      if (state.data) renderResumo();
     }
   }
 
-  function postJson(url) {
-    return fetch(url, { method: 'POST', cache: 'no-store', headers: { 'X-Requested-With': 'goldtfm' } }).catch(function () {
+  function postJson(url, body) {
+    var opts = { method: 'POST', cache: 'no-store', headers: { 'X-Requested-With': 'goldtfm' } };
+    if (body) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
+    return fetch(url, opts).catch(function () {
       throw new Error('o servidor local não respondeu');
     }).then(function (r) {
       return r.json().catch(function () { throw new Error('resposta inválida do servidor (HTTP ' + r.status + ')'); })
@@ -2154,17 +2259,41 @@
     LAYERS.forEach(function (id) {
       $(id).addEventListener('change', function () { S[id] = $(id).checked; changed(false); });
     });
-    // menu de camadas
-    var menu = $('layers-menu'), lbtn = $('layers-btn');
-    function closeMenu() { menu.hidden = true; lbtn.setAttribute('aria-expanded', 'false'); }
-    lbtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      menu.hidden = !menu.hidden;
-      lbtn.setAttribute('aria-expanded', String(!menu.hidden));
+    // modo de visualizacao, categorias e painel lateral: so mudam a tela, nunca a analise
+    $('mode').addEventListener('click', function (ev) {
+      var v = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-v');
+      if (!MODES[v] || (v === S.mode && !S.hide)) return;
+      S.mode = v;
+      S.hide = false;                      // escolher um modo volta a mostrar as marcacoes
+      changed(false);
     });
-    menu.addEventListener('click', function (ev) { ev.stopPropagation(); });
-    document.addEventListener('click', closeMenu);
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeMenu(); });
+    $('hide-all').addEventListener('click', function () { S.hide = !S.hide; hideTip(); changed(false); });
+    $('side-toggle').addEventListener('click', function () { S.open = !S.open; saveSettings(); syncControls(); });
+    $('pill-health').addEventListener('click', function () { abreLateral('mt5'); });
+    $('health-now').addEventListener('click', function () { loadHealth(true); });
+    // menus "Categorias" e "Ajustes": um aberto por vez; fecham com clique fora ou Esc
+    var menus = [['cats-btn', 'cats-menu'], ['set-btn', 'set-menu']];
+    function fechaMenus(menos) {
+      menus.forEach(function (m) { if (m[1] !== menos) { $(m[1]).hidden = true; $(m[0]).setAttribute('aria-expanded', 'false'); } });
+    }
+    menus.forEach(function (m) {
+      $(m[0]).addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        fechaMenus(m[1]);
+        $(m[1]).hidden = !$(m[1]).hidden;
+        $(m[0]).setAttribute('aria-expanded', String(!$(m[1]).hidden));
+      });
+      $(m[1]).addEventListener('click', function (ev) { ev.stopPropagation(); });
+    });
+    document.addEventListener('click', function () { fechaMenus(); });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      fechaMenus(); hideTip(); seleciona(null);
+    });
+    // mouse ou toque: no toque a explicacao abre com um toque curto, em vez de ao passar por cima
+    $('chart').addEventListener('pointerdown', function (ev) { state.toque = ev.pointerType === 'touch' || ev.pointerType === 'pen'; }, true);
+    $('chart').addEventListener('pointermove', function (ev) { if (ev.pointerType === 'mouse') state.toque = false; }, true);
+    $('chart').addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'mouse') hideTip(); });
     // abas, filtro de noticias e alertas
     $('tabs').addEventListener('click', function (ev) {
       var b = ev.target.closest ? ev.target.closest('button[data-tab]') : null;
@@ -2186,13 +2315,12 @@
       } catch (e) { renderNotifState(); }
       if (S.sound) beep();
     });
-    $('simple').addEventListener('change', function () { S.simple = $('simple').checked; saveSettings(); syncControls(); });
     $('nhist').addEventListener('change', function () {
       S.nhist = $('nhist').checked; saveSettings(); state.newsSig = null; loadNews();
     });
     // tela de "MetaTrader 5 nao conectado"
     $('off-yahoo').addEventListener('click', function () { S.src = 'yahoo'; hideOffline(); changed(true); });
-    $('off-mt5tab').addEventListener('click', function () { selectTab('mt5'); });
+    $('off-mt5tab').addEventListener('click', function () { abreLateral('mt5'); });
     $('cel-copy').addEventListener('click', function () {
       var url = $('cel-url').textContent, btn = $('cel-copy');
       var ok = function () { btn.textContent = 'Copiado'; setTimeout(function () { btn.textContent = 'Copiar'; }, 2000); };
@@ -2202,7 +2330,7 @@
         window.prompt('Copie o endereço:', url);
       }
     });
-    // aba MT5: copiar arquivos e diagnostico (as marcacoes ficam so no painel)
+    // aba Sistema: copiar arquivos para o MetaTrader 5 e diagnostico
     $('mt5-install').addEventListener('click', function () {
       var out = $('mt5-install-out');
       out.textContent = 'Copiando…';
@@ -2218,14 +2346,25 @@
         .then(function () { btn.disabled = false; });
     });
     $('refresh').addEventListener('click', function () { loadData(true); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) loadData(false); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (state.data && !state.suspended && Date.now() - state.lastGood > 15000) showMudo(null);      // tela religada: ainda nao e o preco de agora
+      loadData(false);
+    });
     setInterval(function () { if (!document.hidden) renderCalendar(); }, 60000);   // contagem regressiva da agenda
     setInterval(pollQuote, 1000);                                                  // rotina de mercado: cotacao a cada tick
+    setInterval(function () { if (!document.hidden && S.tab === 'mt5' && S.open) loadHealth(false); }, 10000);   // aba Sistema aberta: estado atual
     setInterval(function () { if (!document.hidden && S.tab === 'scalp') loadScalp(false); }, 15000);   // aba Scalp aberta: a cada minuto
     setInterval(loadNews, 30000);                                                  // painel de noticias (o servidor verifica a cada 5 min)
     setInterval(loadAlerts, 5000);                                                 // alertas novos, mesmo com a aba em segundo plano
     setInterval(function () { if (!document.hidden && state.news) renderNewsPanel(); }, 10000);   // contagem da proxima verificacao
   }
+
+  // para conferir de fora (testes e suporte): so leitura do que esta desenhado agora
+  window.GoldPainel = {
+    cena: function () { return state.cena; }, dados: function () { return state.data; }, teste: function () { return state.teste; },
+    desenho: function () { return state.desenho; }
+  };
 
   // --------------------------------------------------------------------- inicio
   if (!LWC) {

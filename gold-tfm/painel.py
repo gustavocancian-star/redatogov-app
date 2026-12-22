@@ -83,8 +83,9 @@ def market(quote, bars, tf, mtf, usable=True, note=None):
     bid, ask = q.get("bid"), q.get("ask")
     last = bars[-1][4] if bars else None
     out.append(row("Preço", preco(bid if bid else last) if (bid or last) else SEM, None if usable else "aviso",
-                   note or "Preço de compra do mercado (Bid), o mesmo que desenha os candles."))
-    out.append(row("Bid / Ask", "%s / %s" % (preco(bid), preco(ask)) if bid and ask else SEM))
+                   note or "Preço Bid da corretora: por ele você vende. É o mesmo que desenha os candles."))
+    out.append(row("Bid / Ask", "%s / %s" % (preco(bid), preco(ask)) if bid and ask else SEM, None,
+                   "Bid: por quanto você vende agora. Ask: por quanto você compra agora."))
     spread = q.get("spread")
     out.append(row("Spread", "%s" % preco(spread) if spread is not None else SEM, None,
                    "Diferença entre comprar e vender agora, em dólares por onça."))

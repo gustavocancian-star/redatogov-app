@@ -1,6 +1,8 @@
-/* Pagina do historico das marcacoes da IA. Usa as cores do app.css (padrao claro). */
+/* Pagina do historico das marcacoes da IA. Usa as cores do app.css (padrao claro). O resultado tem as cores do estado do
+   sistema (verde = acertou, vermelho = errou, cinza = sem resultado, listrado = inconclusivo) e vem sempre escrito tambem;
+   verde-azulado e laranja continuam so para a direcao (alta e baixa). */
 html, body.hist { height: auto; }
-body.hist { display: block; overflow-y: auto; background: var(--bg); }
+body.hist { --part: #4b7746; display: block; overflow-y: auto; background: var(--bg); }
 .hist .topbar { position: sticky; top: 0; z-index: 5; }
 .hist .topbar .status { margin-left: auto; }
 .h-main { max-width: 1320px; margin: 0 auto; padding: 16px 18px 40px; display: flex; flex-direction: column; gap: 14px; }
@@ -30,9 +32,9 @@ body.hist { display: block; overflow-y: auto; background: var(--bg); }
 .h-kpi dt { color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
 .h-kpi dd { margin: 4px 0 0; font-size: 21px; font-weight: 650; letter-spacing: -.01em; }
 .h-kpi dd small { display: block; font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-top: 2px; }
-.h-kpi.acerto dd { color: var(--up); }
-.h-kpi.erro dd { color: var(--down); }
-.h-kpi.parcial dd { color: #4f86d9; }
+.h-kpi.acerto dd { color: var(--ok); }
+.h-kpi.erro dd { color: var(--bad-text); }
+.h-kpi.parcial dd { color: var(--part); }
 
 /* graficos de desempenho */
 .h-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
@@ -44,9 +46,9 @@ body.hist { display: block; overflow-y: auto; background: var(--bg); }
 .h-bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
 .h-bar i { display: block; height: 100%; }
 .h-bar-note { grid-column: 2; color: var(--muted); font-size: 11.5px; margin-top: -3px; }
-.st-acerto { background: var(--up); }
-.st-parcial { background: #8fb4ee; }
-.st-erro { background: var(--down); }
+.st-acerto { background: var(--ok); }
+.st-parcial { background: #a9c9a4; }
+.st-erro { background: var(--bad); }
 .st-nao { background: #c3c8cf; }
 .st-inc { background: repeating-linear-gradient(135deg, #d9a640 0 3px, #f3dfb1 3px 6px); }
 .h-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--muted); margin-top: 10px; }
@@ -55,15 +57,15 @@ body.hist { display: block; overflow-y: auto; background: var(--bg); }
 .h-week { display: flex; align-items: flex-end; gap: 6px; height: 130px; padding: 6px 2px 0; overflow-x: auto; }
 .h-week .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; min-width: 38px; height: 100%; }
 .h-week .col b { font-size: 11px; font-weight: 600; }
-.h-week .col .v { width: 22px; background: var(--up); border-radius: 3px 3px 0 0; min-height: 2px; }
+.h-week .col .v { width: 22px; background: var(--ok); border-radius: 3px 3px 0 0; min-height: 2px; }
 .h-week .col small { font-size: 10px; color: var(--faint); white-space: nowrap; }
 .h-empty-chart { color: var(--faint); font-size: 12px; }
 
 /* sugestoes */
 .h-sugg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .h-sugg li { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); font-size: 12.5px; }
-.h-sugg li.pior { border-left: 3px solid var(--down); }
-.h-sugg li.melhor { border-left: 3px solid var(--up); }
+.h-sugg li.pior { border-left: 3px solid var(--bad); }
+.h-sugg li.melhor { border-left: 3px solid var(--ok); }
 .h-sugg li.info { border-left: 3px solid var(--line-2); color: var(--muted); }
 
 /* tabela */
@@ -80,9 +82,9 @@ body.hist { display: block; overflow-y: auto; background: var(--bg); }
 .dir-alta { color: var(--up); font-weight: 600; }
 .dir-baixa { color: var(--down); font-weight: 600; }
 .res { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; letter-spacing: .02em; white-space: nowrap; }
-.res.acerto { background: rgba(var(--up-rgb), .1); color: var(--up); box-shadow: inset 0 0 0 1px rgba(var(--up-rgb), .45); }
-.res.parcial { background: rgba(var(--up-rgb), .05); color: #3a6fc1; box-shadow: inset 0 0 0 1px rgba(var(--up-rgb), .25); }
-.res.erro { background: rgba(var(--down-rgb), .08); color: var(--down-text); box-shadow: inset 0 0 0 1px rgba(var(--down-rgb), .4); }
+.res.acerto { background: rgba(var(--ok-rgb), .1); color: var(--ok); box-shadow: inset 0 0 0 1px rgba(var(--ok-rgb), .45); }
+.res.parcial { background: rgba(var(--ok-rgb), .05); color: var(--part); box-shadow: inset 0 0 0 1px rgba(var(--ok-rgb), .25); }
+.res.erro { background: rgba(var(--bad-rgb), .07); color: var(--bad-text); box-shadow: inset 0 0 0 1px rgba(var(--bad-rgb), .4); }
 .res.nao { background: var(--panel-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
 .res.inc { background: rgba(var(--warn-rgb), .1); color: var(--warn-text); box-shadow: inset 0 0 0 1px rgba(var(--warn-rgb), .4); }
 .res.andamento { font-weight: 550; }
@@ -122,8 +124,8 @@ body.hist { display: block; overflow-y: auto; background: var(--bg); }
 .h-win { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
 .h-win th, .h-win td { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: right; }
 .h-win th:first-child, .h-win td:first-child { text-align: left; }
-.h-pos { color: var(--up); } .h-neg { color: var(--down); }
-.h-altered { color: var(--down-text); font-weight: 650; }
+.h-pos { color: var(--ok); } .h-neg { color: var(--bad-text); }
+.h-altered { color: var(--bad-text); font-weight: 650; }
 
 @media (max-width: 900px) {
   .h-m-body { grid-template-columns: 1fr; }

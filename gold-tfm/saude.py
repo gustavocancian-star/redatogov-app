@@ -27,6 +27,12 @@ ROBOT_MAX = 20            # segundos: o robo de stop e alvo da sinal de vida a c
 ROBOT_TF = {60: "M1", 120: "M2", 180: "M3", 300: "M5", 600: "M10", 900: "M15", 1800: "M30", 3600: "H1", 14400: "H4", 86400: "D1"}
 ROBOT_BLOCK = {"algo": "o botão Algo Trading está desligado", "robo": "falta marcar Permitir Algo Trading nas propriedades do robô",
                "conta": "a corretora não aceita robôs nesta conta"}
+# como a falha de cada verificacao aparece no alto do painel
+MODULE = {"conexao": "conexão com o MetaTrader 5", "ativo": "ativo monitorado", "precos": "preços diferentes dos do terminal",
+          "ticks": "ticks parados", "candles": "candles", "indicadores": "indicadores", "marcacoes": "marcações da IA",
+          "criterios": "critérios das marcações", "explicacoes": "explicações ao passar o mouse", "historico": "histórico das análises",
+          "noticias": "monitor de notícias", "erros": "erros nos registros", "desempenho": "velocidade e carga",
+          "comunicacao": "comunicação entre os módulos"}
 ROBOT_LEFT = (1, 4, 7)    # motivos de saida do MQL5: tirado do grafico, grafico fechado, outro modelo aplicado
 
 
@@ -693,7 +699,7 @@ def summary(c, items=None):
     head = data
     if data["code"] != FALHA:
         if failed:
-            head = {"code": FALHA, "text": "Falha em algum módulo: %s" % failed[0]["titulo"].lower()}
+            head = {"code": FALHA, "text": "Falha em algum módulo: %s" % MODULE[failed[0]["id"]]}
         elif ai["code"] == FALHA:
             head = ai
         elif news["code"] == FALHA:

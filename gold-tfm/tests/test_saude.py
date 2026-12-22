@@ -140,7 +140,7 @@ def test_estados_do_indicador():
     assert nome("text", readings=velha).startswith("Falha em algum módulo")
     assert nome("news")["text"] == "Monitoramento de notícias funcionando"
     assert nome("news", news={"last_run": AGORA - 3000})["code"] == "falha"
-    assert nome("text", history={"error": "OSError"}) == "Falha em algum módulo: histórico registrando as análises"
+    assert nome("text", history={"error": "OSError"}) == "Falha em algum módulo: histórico das análises"
     fechado = contexto(market_open=False, health={"phase": "mercado_fechado", "tick_age_s": 9000.0})
     s = saude.summary(fechado, saude.run(fechado))
     assert s["code"] == "neutro" and s["text"] == "Mercado fechado" and s["ai"]["text"] == "IA em espera"

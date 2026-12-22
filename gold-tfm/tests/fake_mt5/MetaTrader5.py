@@ -4,6 +4,7 @@ Simula o terminal de uma corretora com servidor em GMT+2: ouro no simbolo "GOLD"
 pausa diaria 17:00-18:00 de Nova York, fim de semana fechado e candles em passeio
 deterministico. Para usar no app: PYTHONPATH=tests/fake_mt5 python app.py
 """
+import functools
 import math
 import time
 from collections import namedtuple
@@ -155,7 +156,12 @@ def _open(t):
     do dia (inclusive na pausa diaria e no fim de semana)."""
     if STATE.get("aberto_agora") and 0 <= time.time() - t < 3 * 3600:
         return True
-    et = datetime.fromtimestamp(t, _ET)
+    return _aberto_na_hora(int(t) // 3600)
+
+
+@functools.lru_cache(maxsize=None)
+def _aberto_na_hora(hora):
+    et = datetime.fromtimestamp(hora * 3600, _ET)
     wd, h = et.weekday(), et.hour
     if wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 18):
         return False
@@ -177,6 +183,13 @@ def _points(t, end, step):
     return 4000 + 80 * np.sin(x / 400000.0) + 20 * np.sin(x / 30000.0) + 6 * np.sin(x / 2100.0)
 
 
+@functools.lru_cache(maxsize=None)
+def _candle(t, end, step):
+    """Um candle ja fechado nunca muda: a conta e feita uma vez so (o terminal de verdade tambem guarda os dele)."""
+    pts = _points(t, end, step).tolist()
+    return t, pts[0], max(pts), min(pts), pts[-1]
+
+
 def _bars_utc(step, count, now, fine=True):
     """Barras intraday em UTC real, da mais nova para a mais velha. fine=False: so seis precos por candle."""
     t = int(now) - int(now) % step
@@ -185,9 +198,8 @@ def _bars_utc(step, count, now, fine=True):
     while len(out) < count and guard < count * 4 + 10000:
         guard += 1
         if _open(t):
-            end = min(t + step, now) if t + step > now else t + step
-            pts = _points(t, end, step if fine else 60).tolist()
-            out.append((t, pts[0], max(pts), min(pts), pts[-1]))
+            em_formacao = t + step > now
+            out.append((_candle.__wrapped__ if em_formacao else _candle)(t, now if em_formacao else t + step, step if fine else 60))
         t -= step
     return out
 
@@ -214,10 +226,7 @@ def copy_rates_from_pos(symbol, timeframe, start_pos, count):
     else:
         step = _STEP[timeframe]
         rows = [(t + off, o, h, l, c) for t, o, h, l, c in reversed(_bars_utc(step, count, now))]
-    arr = np.zeros(len(rows), dtype=_DTYPE)
-    for i, (t, o, h, l, c) in enumerate(rows):
-        arr[i] = (t, o, h, l, c, 100, 25, 0)
-    return arr
+    return np.array([row + (100, 25, 0) for row in rows], dtype=_DTYPE)
 
 
 def symbol_info_tick(symbol):
@@ -239,7 +248,4 @@ def copy_ticks_range(symbol, date_from, date_to, flags):
     off = STATE["offset_h"] * 3600
     rows = [(t, _price(t - off), _price(t - off) + SPREAD + (0.5 if t % 97 == 0 else 0.0), 0.0, 0, t * 1000, 6, 0.0)
             for t in range(int(date_from), int(date_to)) if _open(t - off)]
-    arr = np.zeros(len(rows), dtype=_TICK_DTYPE)
-    for i, row in enumerate(rows):
-        arr[i] = row
-    return arr
+    return np.array(rows, dtype=_TICK_DTYPE)

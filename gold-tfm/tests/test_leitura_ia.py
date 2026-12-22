@@ -10,6 +10,7 @@ Precisa de g++ ou clang++ (sem compilador, os testes sao pulados). Nao substitui
 logica do indicador, nao o desenho do terminal.
 """
 import os
+import re
 import sys
 import tempfile
 
@@ -114,6 +115,13 @@ def titulo(rotulo):
     return "Motivo" if rotulo == "Por que a IA marcou" else rotulo
 
 
+def margem(tela):
+    """Precos escritos nas etiquetas da margem direita, de cima para baixo."""
+    fila = sorted((o["caixa"][1], o["texto"]) for o in marcas(tela, ("texto",)).values())
+    achados = (re.match(r"(?:R|S|SL|TP|Compra\??|Venda\??) (\d{1,3}(?:\.\d{3})*,\d\d)", texto) for _, texto in fila)
+    return [float(a.group(1).replace(".", "").replace(",", ".")) for a in achados if a]
+
+
 def ids(tela):
     return {n[len("XAUIA_M_"):].rsplit("_", 1)[0] for n in tela["objetos"] if n.startswith("XAUIA_M_")}
 
@@ -150,6 +158,8 @@ def test_nada_cobre_os_candles():
             for i, a in enumerate(nomes):
                 for b in nomes[i + 1:]:
                     assert not cruza(soltos[a]["caixa"], soltos[b]["caixa"], 0.6), (onde, a, b, soltos[a]["caixa"], soltos[b]["caixa"])
+            niveis = margem(tela)
+            assert niveis == sorted(niveis, reverse=True), (onde, niveis)             # etiquetas da margem na ordem dos precos
             for nome, o in marcas(tela, ("linha", "retangulo", "vertical")).items():
                 assert o["atras"] == 1 and o["espessura"] == 1, (onde, nome)          # linhas finas e faixas atras dos candles
             assert not marcas(tela, ("vertical",))                                    # nenhuma linha atravessa o grafico de cima a baixo
