@@ -1260,7 +1260,7 @@ void Tracos(const int i)
 //| Etiqueta sem lugar: o codigo dela entra na etiqueta vizinha mais |
 //| proxima ("R 3.666,39 . OB"). Nada e escrito por cima de nada.    |
 //+------------------------------------------------------------------+
-void Carona(const int a, const int x, const int h)
+void Carona(const int a, const int x, const int lugar, const int h)
   {
    string cod = g_e[a].texto;
    int esp = StringFind(cod, " ");
@@ -1269,9 +1269,9 @@ void Carona(const int a, const int x, const int h)
    string junto = " " + ShortToString(0x00B7) + " " + cod;
    int perto = -1;
    int menor = 1000000;
-   for(int b = 0; b < a; b++)
+   for(int b = 0; b < g_en; b++)
      {
-      if(g_e[b].posto < 0 || g_e[b].marca == g_e[a].marca)
+      if(b == a || g_e[b].posto < 0 || g_e[b].marca == g_e[a].marca)
          continue;
       int d = Dist(g_e[b].posto, g_e[a].y);
       if(d > 2 * h)
@@ -1280,8 +1280,8 @@ void Carona(const int a, const int x, const int h)
          d += h;                                 // de preferencia uma etiqueta da mesma cor
       string novo = g_e[b].texto + junto;
       bool ja = (StringFind(g_e[b].texto, junto) >= 0 || StringFind(g_e[b].texto, cod + " ") == 0);
-      int x1 = x + (g_e[b].seta != 0 ? Px(14) : 0) + g_e[b].w;
-      int x2 = x + (g_e[b].seta != 0 ? Px(14) : 0) + LarguraTexto(novo, 8, false);
+      int x1 = x + (g_e[b].seta != 0 ? lugar : 0) + g_e[b].w;
+      int x2 = x + (g_e[b].seta != 0 ? lugar : 0) + LarguraTexto(novo, 8, false);
       if(!ja && (x2 > g_dir - Px(2) || StringLen(novo) > MAX_TEXTO ||
                  !SemTexto(x1 + 1, g_e[b].posto - h / 2, x2, g_e[b].posto + (h + 1) / 2)))
          continue;                               // nao cabe nesta
@@ -1299,47 +1299,78 @@ void Carona(const int a, const int x, const int h)
       return;                                    // o codigo ja esta escrito ali
    g_e[perto].texto = g_e[perto].texto + junto;
    g_e[perto].w = LarguraTexto(g_e[perto].texto, 8, false);
-   Ocupa(x, g_e[perto].posto - h / 2, x + (g_e[perto].seta != 0 ? Px(14) : 0) + g_e[perto].w, g_e[perto].posto + (h + 1) / 2);
+   Ocupa(x, g_e[perto].posto - h / 2, x + (g_e[perto].seta != 0 ? lugar : 0) + g_e[perto].w, g_e[perto].posto + (h + 1) / 2);
   }
 
 //+------------------------------------------------------------------+
 //| Na margem, a ordem das etiquetas e a dos precos: as alturas ja   |
 //| escolhidas sao repartidas de cima para baixo. Repartir em ordem  |
 //| nunca aumenta o maior deslocamento, entao toda etiqueta continua |
-//| perto do nivel dela. n = lugares ocupados antes das etiquetas.   |
+//| perto do nivel dela. Se um texto largo nao couber na altura que  |
+//| lhe toca, a menos importante das trocadas deixa a margem e entra |
+//| na etiqueta vizinha. n = lugares ocupados antes das etiquetas.   |
 //+------------------------------------------------------------------+
 void OrdenaMargem(const int n, const int x, const int lugar, const int h)
   {
    int quem[];
    int altura[];
-   int k = 0;
-   for(int a = 0; a < g_en; a++)
+   for(int volta = 0; volta <= g_en; volta++)
      {
-      if(g_e[a].posto < 0)
-         continue;
-      ArrayResize(quem, k + 1, 32);
-      ArrayResize(altura, k + 1, 32);
-      int b = k - 1;                             // quem: do preco mais alto para o mais baixo
-      while(b >= 0 && (g_e[quem[b]].nivel < g_e[a].nivel || (g_e[quem[b]].nivel == g_e[a].nivel && g_e[quem[b]].posto > g_e[a].posto)))
+      int k = 0;
+      for(int a = 0; a < g_en; a++)
         {
-         quem[b + 1] = quem[b];
-         b--;
+         if(g_e[a].posto < 0)
+            continue;
+         ArrayResize(quem, k + 1, 32);
+         ArrayResize(altura, k + 1, 32);
+         int b = k - 1;                          // quem: do preco mais alto para o mais baixo
+         while(b >= 0 && (g_e[quem[b]].nivel < g_e[a].nivel || (g_e[quem[b]].nivel == g_e[a].nivel && g_e[quem[b]].posto > g_e[a].posto)))
+           {
+            quem[b + 1] = quem[b];
+            b--;
+           }
+         quem[b + 1] = a;
+         b = k - 1;                              // altura: as alturas escolhidas, de cima para baixo
+         while(b >= 0 && altura[b] > g_e[a].posto)
+           {
+            altura[b + 1] = altura[b];
+            b--;
+           }
+         altura[b + 1] = g_e[a].posto;
+         k++;
         }
-      quem[b + 1] = a;
-      b = k - 1;                                 // altura: as alturas escolhidas, de cima para baixo
-      while(b >= 0 && altura[b] > g_e[a].posto)
+      bool cabem = true;
+      int cede = -1;
+      for(int c = 0; c < k; c++)
         {
-         altura[b + 1] = altura[b];
-         b--;
+         int e = quem[c];
+         if(!Livre(n, x, altura[c] - h / 2, x + (g_e[e].seta != 0 ? lugar : 0) + g_e[e].w, altura[c] + (h + 1) / 2))
+            cabem = false;                       // um texto largo nao pode ir para cima dos botoes
+         if(altura[c] != g_e[e].posto && (cede < 0 || g_e[e].prio < g_e[cede].prio))
+            cede = e;
         }
-      altura[b + 1] = g_e[a].posto;
-      k++;
-     }
-   for(int c = 0; c < k; c++)                    // um texto largo nao pode ir para cima dos botoes
-      if(!Livre(n, x, altura[c] - h / 2, x + (g_e[quem[c]].seta != 0 ? lugar : 0) + g_e[quem[c]].w, altura[c] + (h + 1) / 2))
+      if(cabem)
+        {
+         for(int c = 0; c < k; c++)
+            g_e[quem[c]].posto = altura[c];
          return;
-   for(int c = 0; c < k; c++)
-      g_e[quem[c]].posto = altura[c];
+        }
+      if(cede < 0)
+         return;
+      g_e[cede].posto = -1;
+      g_on = n;
+      for(int c = 0; c < k; c++)
+        {
+         int e = quem[c];
+         if(e != cede)
+            Ocupa(x, g_e[e].posto - h / 2, x + (g_e[e].seta != 0 ? lugar : 0) + g_e[e].w, g_e[e].posto + (h + 1) / 2);
+        }
+      Carona(cede, x, lugar, h);
+      int saiu = g_e[cede].marca;                // quem estava de carona nela vai junto para a vizinha
+      for(int i = 0; i < g_mn; i++)
+         if(g_m[i].carona == saiu && i != saiu && g_m[saiu].carona != i)
+            g_m[i].carona = g_m[saiu].carona;
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -1407,7 +1438,7 @@ void Margem()
       g_e[a].posto = -1;
       if(melhor < 0)
         {
-         Carona(a, x, h);
+         Carona(a, x, lugar, h);
          continue;
         }
       g_e[a].posto = melhor;
@@ -1443,8 +1474,36 @@ void Margem()
   }
 
 //+------------------------------------------------------------------+
+//| Texto junto de um candle: cabe nesta caixa? E escreve nela.      |
+//| lado: 0 em cima ou embaixo; -1 a esquerda e 1 a direita da seta  |
+//| (ai o candle marcado, que fica entre os dois, nao conta).        |
+//+------------------------------------------------------------------+
+bool CabeJunto(const int x1, const int y1, const int w, const int h, const bool linhas, const int lado)
+  {
+   if(x1 < 2 || x1 + w > g_dir - 2 || y1 < 0 || y1 + h > g_H)
+      return(false);
+   int a = (lado > 0 ? x1 + g_passo : x1);
+   int b = (lado < 0 ? x1 + w - g_passo : x1 + w);
+   if(!SemTexto(x1, y1, x1 + w, y1 + h) || !SemCandle(a, y1, b, y1 + h))
+      return(false);
+   return(!linhas || SemLinha(x1, y1, x1 + w, y1 + h));
+  }
+
+//+------------------------------------------------------------------+
+void PoeJunto(const int i, const string texto, const datetime t, const int ancora, const int x1, const int y1, const int w, const int h)
+  {
+   TracaTexto(PFX + "M_" + g_m[i].id + "_e", t, Py(y1), texto, CorTexto(i), ancora, Dica(i));
+   Ocupa(x1, y1, x1 + w, y1 + h);
+   g_m[i].bx1 = x1;
+   g_m[i].by1 = y1;
+   g_m[i].bx2 = x1 + w;
+   g_m[i].by2 = y1 + h;
+  }
+
+//+------------------------------------------------------------------+
 //| Etiqueta curta junto de um candle (BOS, CHOCH, TRAP): procura um |
-//| lugar sem candle e sem outro texto, afastando-se do preco.       |
+//| lugar sem candle e sem outro texto, afastando-se do preco. Sem   |
+//| espaco (topo na borda da tela), vai para o lado da seta.         |
 //+------------------------------------------------------------------+
 void JuntoDoCandle(const int i)
   {
@@ -1480,18 +1539,27 @@ void JuntoDoCandle(const int i)
             x1 = xt;
          datetime t = Tx(x1);                    // o texto comeca na barra mais proxima de x1
          x1 = Xt(t);
-         if(x1 < 2 || x1 + w > g_dir - 2)
+         if(!CabeJunto(x1, y1, w, h, volta == 0, 0))
             continue;
-         if(!SemTexto(x1, y1, x1 + w, y1 + h) || !SemCandle(x1, y1, x1 + w, y1 + h))
-            continue;
-         if(volta == 0 && !SemLinha(x1, y1, x1 + w, y1 + h))
-            continue;
-         TracaTexto(PFX + "M_" + g_m[i].id + "_e", t, Py(y1), texto, CorTexto(i), ANCHOR_LEFT_UPPER, Dica(i));
-         Ocupa(x1, y1, x1 + w, y1 + h);
-         g_m[i].bx1 = x1;
-         g_m[i].by1 = y1;
-         g_m[i].bx2 = x1 + w;
-         g_m[i].by2 = y1 + h;
+         PoeJunto(i, texto, t, ANCHOR_LEFT_UPPER, x1, y1, w, h);
+         return;
+        }
+     }
+   if(!temseta)
+      return;
+   int ys = PontaDaSeta(xt, y0, g_m[i].lado > 0) + (g_m[i].lado > 0 ? -Px(6) : Px(6)) - h / 2;
+   ys = Maior(0, Menor(ys, g_H - h));
+   int pulo = ((Px(8) + g_passo - 1) / g_passo) * g_passo;       // ate a primeira barra fora da seta
+   for(int volta = 0; volta < 2; volta++)
+     {
+      if(CabeJunto(xt - pulo - w, ys, w, h, volta == 0, -1))
+        {
+         PoeJunto(i, texto, Tx(xt - pulo), ANCHOR_RIGHT_UPPER, xt - pulo - w, ys, w, h);
+         return;
+        }
+      if(CabeJunto(xt + pulo, ys, w, h, volta == 0, 1))
+        {
+         PoeJunto(i, texto, Tx(xt + pulo), ANCHOR_LEFT_UPPER, xt + pulo, ys, w, h);
          return;
         }
      }
@@ -2143,6 +2211,8 @@ void Desenha()
       if(g_m[i].onde == 3 && Visivel(i))
          Embaixo(i);
    Margem();
+   if(ChartGetInteger(0, CHART_SHOW_TICKER, 0) != 0)      // o nome do ativo, que o MetaTrader escreve no canto, fica livre
+      Ocupa(0, 0, LarguraTexto(_Symbol + ", M15:  " + SymbolInfoString(_Symbol, SYMBOL_DESCRIPTION), 9, false), AlturaTexto(9) + Px(2));
    for(int i = 0; i < g_mn; i++)                 // ja vem da mais importante para a menos importante
       if(g_m[i].onde == 2 && !g_m[i].semlugar && Visivel(i))
          JuntoDoCandle(i);

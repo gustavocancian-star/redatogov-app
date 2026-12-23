@@ -49,6 +49,7 @@ def test_nada_cobre_os_candles_no_painel():
     assert not r["falhas"], (r["fora"], r["falhas"])
     assert r["textos"] > 3000 and r["setas"] > 200, r                                   # o teste viu desenho de verdade
     assert r["semTexto"] <= 0.06 * r["visiveis"], r                                     # quase toda marcacao tem etiqueta propria ou dividida
+    assert r["trap"] > 150 and r["muda"] <= 0.03 * r["trap"], r                          # armadilha com seta e sem etiqueta: raridade
     assert r["limpo"] <= 9, r                                                           # modo Limpo: poucas etiquetas mesmo no pior caso
     assert r["tempo"] < 60, r                                                           # milissegundos para montar a cena mais pesada
 

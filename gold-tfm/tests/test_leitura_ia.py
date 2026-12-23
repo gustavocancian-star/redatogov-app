@@ -136,7 +136,8 @@ def test_nada_cobre_os_candles():
     for semente, tf, larg, alt, escala, dpi in (
             (1, "5m", 1300, 640, 3, 96), (2, "1m", 1300, 640, 3, 96), (3, "15m", 1000, 520, 3, 96), (4, "1h", 1600, 800, 4, 96),
             (5, "4h", 1300, 640, 2, 96), (6, "5m", 760, 420, 3, 96), (7, "5m", 1300, 640, 1, 96), (127, "4h", 1920, 420, 5, 96),
-            (180, "1m", 760, 640, 4, 144), (188, "5m", 760, 300, 1, 96), (191, "4h", 1600, 640, 5, 120), (216, "1h", 1600, 420, 2, 144)):
+            (180, "1m", 760, 640, 4, 144), (188, "5m", 760, 300, 1, 96), (191, "4h", 1600, 640, 5, 120), (216, "1h", 1600, 420, 2, 144),
+            (48, "1m", 1920, 420, 2, 120), (77, "15m", 760, 300, 2, 120)):                    # etiqueta larga que nao cabe na ordem dos precos
         t = Caso(semente, tf).abre(larg, alt, escala, dpi=dpi)
         for modo in ("limpo", "analise", "completo"):
             if modo != "limpo":
@@ -168,6 +169,35 @@ def test_nada_cobre_os_candles():
                     assert o["dica"] == "\n" and not o["selecionavel"] and o["oculto"], (onde, nome)     # sem dica amarela nem selecao
         t.fecha()
     assert n > 200, n
+
+
+def test_armadilha_na_borda_da_tela_tem_etiqueta():
+    """Bull trap no ponto mais alto (ou bear trap no mais baixo): sem espaco alem da seta, a etiqueta fica ao lado dela."""
+    if pulado():
+        return
+    borda = 0
+    for semente, tf, larg, alt, escala in ((53, "15m", 1600, 640, 3), (58, "1h", 1300, 640, 4), (59, "1h", 1000, 420, 4), (4, "1m", 1600, 420, 4),
+                                           (5, "4h", 1300, 420, 4), (0, "1h", 1300, 420, 3)):
+        t = Caso(semente, tf).abre(larg, alt, escala)
+        for modo in ("limpo", "analise"):
+            if modo != "limpo":
+                botao(t, MODOS[modo])
+            tela = t.mostra()
+            for nome, o in marcas(tela, ("seta",)).items():
+                if "_M_TR_" not in nome:
+                    continue
+                onde, s = (semente, tf, modo, nome), o["caixa"]
+                texto = tela["objetos"].get(nome.rsplit("_", 1)[0] + "_e")
+                assert texto and texto["texto"].startswith("TRAP"), onde                 # nenhuma seta muda
+                c = texto["caixa"]
+                assert c[0] >= 0 and c[1] >= 0 and c[2] <= larg and c[3] <= alt, (onde, c)
+                assert not (c[0] < 200 and c[1] < 14), (onde, c)                          # nem por cima do nome do ativo, no canto
+                if s[1] < 16 or s[3] > alt - 16:
+                    borda += 1
+                    vao = max(s[0] - c[2], c[0] - s[2])
+                    assert 0 <= vao <= max(12, tela["passo"]) and cruza((0, c[1], 1, c[3]), (0, s[1], 1, s[3])), (onde, s, c)
+        t.fecha()
+    assert borda >= 8, borda
 
 
 def test_faixas_claras_e_estados():

@@ -255,7 +255,14 @@
       else if (x > xf + 3 * FOLGA) t.guia = [xr, t.nivel, x - 3, t.y];                          // etiqueta depois da previsao
     });
 
-    /* Etiqueta curta junto de um candle (BOS, CHOCH, TRAP): procura um lugar sem candle e sem outro texto, afastando-se do preco. */
+    /* Etiqueta curta junto de um candle (BOS, CHOCH, TRAP): procura um lugar sem candle e sem outro texto, afastando-se do preco.
+       Sem espaco (topo na borda da tela), vai para o lado da seta. */
+    function cabeJunto(b, linhas, aoLado) {
+      return b[0] >= 2 && b[2] <= W - 2 && semTexto(b) && (aoLado ? ladoLivre(b) : semCandle(b)) && (!linhas || semLinha(b));
+    }
+    function ladoLivre(b) {                                         // como semCandle, sem contar o candle marcado, que fica fora da caixa
+      return !bars.some(function (q) { return q.x + bs * 0.45 > b[0] && q.x - bs * 0.45 < b[2] && q.yh - 2 < b[3] && q.yl + 2 > b[1]; });
+    }
     marks.forEach(function (m) {
       if (!m.label || m.label.at !== 'point' || m.old) return;
       var x = X(m.label.t), y0 = Y(m.label.p);
@@ -273,10 +280,20 @@
           for (v = 0; v < 3; v++) {
             var x1 = v === 0 ? x - w / 2 : v === 1 ? x - w : x;
             b = [x1, y1, x1 + w, y1 + ALT];
-            if (x1 < 2 || x1 + w > W - 2 || !semTexto(b) || !semCandle(b) || (volta === 0 && !semLinha(b))) continue;
+            if (!cabeJunto(b, volta === 0)) continue;
             escreve(m, texto, b, sinal);
             return;
           }
+        }
+      }
+      var ys = Math.max(0, Math.min(H - ALT, y0 + (acima ? -5 : 5) - ALT / 2)), vao = Math.max(8, bs / 2 + 2);
+      for (volta = 0; seta && volta < 2; volta++) {
+        for (v = 0; v < 2; v++) {
+          var xl = v ? x + vao : x - vao - w;
+          b = [xl, ys, xl + w, ys + ALT];
+          if (!cabeJunto(b, volta === 0, true)) continue;
+          escreve(m, texto, b, sinal);
+          return;
         }
       }
       out.semTexto.push(m.id);

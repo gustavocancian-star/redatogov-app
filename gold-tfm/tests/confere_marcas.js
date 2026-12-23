@@ -11,9 +11,9 @@ const ALT = 15;
 function cruza(a, b, f) { return a[0] < b[2] - f && b[0] < a[2] - f && a[1] < b[3] - f && b[1] < a[3] - f; }
 
 /* Grafico de mentira: as ultimas barras que cabem, com folga em cima e embaixo, como na pagina. */
-function monta(caso, W, H, bs, nivel, extra) {
+function monta(caso, W, H, bs, nivel, extra, respiro) {
   const margem = W < 560 ? 104 : 150, n = Math.max(20, Math.floor((W - margem) / bs)), b = caso.bars.slice(-n), passo = caso.bars[1][0] - caso.bars[0][0];
-  const alto = Math.max(...b.map(x => x[2])), baixo = Math.min(...b.map(x => x[3])), folga = (alto - baixo) * 0.16 || 1;
+  const alto = Math.max(...b.map(x => x[2])), baixo = Math.min(...b.map(x => x[3])), folga = (alto - baixo) * (respiro || 0.16) || 1;
   const t0 = b[0][0], x0 = bs / 2, max = alto + folga, min = baixo - folga;
   const X = t => x0 + (t - t0) / passo * bs, Y = p => (max - p) / (max - min) * H;
   const emas = {};
@@ -44,7 +44,7 @@ function gravador() {
 let entrada = '';
 process.stdin.on('data', d => { entrada += d; });
 process.stdin.on('end', () => {
-  const dados = JSON.parse(entrada), spec = dados.spec, out = { falhas: [], textos: 0, setas: 0, carona: 0, semTexto: 0, visiveis: 0, limpo: 0, tempo: 0, fora: 0 };
+  const dados = JSON.parse(entrada), spec = dados.spec, out = { falhas: [], textos: 0, setas: 0, carona: 0, semTexto: 0, visiveis: 0, limpo: 0, tempo: 0, fora: 0, trap: 0, muda: 0 };
   const falha = (onde, o, q) => { if (out.falhas.length < 12) out.falhas.push(onde.join(' ') + ': ' + o + (q === undefined ? '' : ' ' + JSON.stringify(q))); else out.fora++; };
   dados.casos.forEach((caso, ci) => {
     const antes = JSON.stringify(caso.marks);
@@ -52,7 +52,8 @@ process.stdin.on('end', () => {
       if ((ci + ti) % 2 && dados.casos.length > 12) return;                       // metade das combinacoes em cada tela
       let ids = null;
       Object.keys(NIVEL).forEach(modo => {
-        const onde = [caso.nome, tela.join('x'), modo], env = monta(caso, tela[0], tela[1], tela[2], NIVEL[modo], { spec: spec });
+        const respiro = ci % 3 ? 0.16 : 0.03;                                     // um terco dos graficos quase sem folga em cima e embaixo
+        const onde = [caso.nome, tela.join('x'), modo], env = monta(caso, tela[0], tela[1], tela[2], NIVEL[modo], { spec: spec }, respiro);
         const t0 = process.hrtime.bigint(), c = M.cena(env);
         out.tempo = Math.max(out.tempo, Number(process.hrtime.bigint() - t0) / 1e6);
         out.textos += c.textos.length; out.setas += c.setas.length; out.semTexto += c.semTexto.length; out.visiveis += c.marks.length;
@@ -86,6 +87,11 @@ process.stdin.on('end', () => {
           if (env.W > 700 && env.H > 470 && (p.x < 0 || p.y < 0 || p.x + 300 > env.W || p.y + 220 > env.H)) falha(onde, 'janela fora do grafico', p);
           if (env.W > 700 && env.H > 470 && mx > p.x && mx < p.x + 300 && t.y > p.y && t.y < p.y + 220) falha(onde, 'janela debaixo do mouse', t.texto);
         });
+        // seta de armadilha nunca fica muda: sem espaco alem dela, a etiqueta vai para o lado
+        c.setas.forEach(s => { const m = c.marks.find(x => x.id === s.id);
+          if (m.cat !== 'trap' || m.old) return;
+          out.trap++;
+          if (!c.textos.some(t => t.id === s.id)) out.muda++; });
         // o que cobre a area dos candles e pintado atras deles, fino e transparente
         const f = gravador(), g = gravador();
         M.pinta(f.ctx, c, 'fundo'); M.pinta(g.ctx, c, 'frente');

@@ -93,6 +93,7 @@ namespace sim
       g.n[CHART_SHOW_GRID] = 1;
       g.n[CHART_SHOW_VOLUMES] = CHART_VOLUME_TICK;
       g.n[CHART_SHOW_BID_LINE] = 1;
+      g.n[CHART_SHOW_TICKER] = 1;
       g.n[CHART_COLOR_BACKGROUND] = 0;                    // preto, com barras verdes
       g.n[CHART_COLOR_FOREGROUND] = 0xFFFFFF;
       g.n[CHART_COLOR_CHART_UP] = g.n[CHART_COLOR_CHART_DOWN] = g.n[CHART_COLOR_CHART_LINE] = 0x00FF00;
@@ -325,7 +326,7 @@ namespace sim
                                  "margem", "rolagem", "escala", "cor_fundo", "cor_texto", "cor_grade", "cor_alta", "cor_baixa",
                                  "cor_corpo_alta", "cor_corpo_baixa", "cor_linha", "cor_volume", "cor_bid", "cor_ask", "cor_ultimo",
                                  "cor_stop", "janelas_", "na_frente", "W", "H", "primeira_", "preco_na_frente", "eventos_mouse",
-                                 "linhas_negocio"};
+                                 "linhas_negocio", "nome_ativo"};
       printf("\"id\":%lld,\"simbolo\":%s,\"periodo\":\"%s\",\"robo\":%s,\"margem_pct\":%.2f", g.id, aspas(g.simbolo).c_str(),
              nome_periodo(g.periodo), aspas(g.robo).c_str(), g.d.count(CHART_SHIFT_SIZE) ? g.d.at(CHART_SHIFT_SIZE) : 0.0);
       for(std::map<int, long>::const_iterator k = g.n.begin(); k != g.n.end(); ++k)
@@ -525,7 +526,11 @@ bool   SymbolInfoTick(string, MqlTick &t)
    t.ask = sim::ask;
    return sim::bid > 0;
   }
-string SymbolInfoString(string nome, ENUM_SYMBOL_INFO_STRING) { return strstr(nome.texto, "EUR") ? "EUR" : "USD"; }
+string SymbolInfoString(string nome, ENUM_SYMBOL_INFO_STRING qual)
+  {
+   if(qual == SYMBOL_DESCRIPTION) return strstr(nome.texto, "EUR") ? "Euro vs US Dollar" : "Gold Spot";
+   return strstr(nome.texto, "EUR") ? "EUR" : "USD";
+  }
 std::vector<std::string> sim_simbolos()
   {
    std::vector<std::string> v;

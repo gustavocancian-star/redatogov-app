@@ -61,7 +61,7 @@ corrige um defeito importante do robô de stop e alvo (primeiro item abaixo).
 
 ### Testes
 
-- 267 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
+- 268 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
   gráficos sorteados, a página num navegador de verdade (inclusive com o terminal e o programa fechados) e o
   indicador e o script rodando num MetaTrader 5 simulado.
 - **Ainda não conferido num MetaTrader 5 de verdade.** O instalador faz essa conferência no seu computador e
