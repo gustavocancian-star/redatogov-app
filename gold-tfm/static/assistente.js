@@ -299,8 +299,10 @@
       cab.appendChild(el('span', 'fase f-' + c.fase, { formacao: 'em formação', oportunidade: 'possível oportunidade', reteste: 'aguardando reteste', incompleto: 'faltam critérios', confirmado: 'confirmado' }[c.fase] || c.estado));
       cab.appendChild(el('small', '', 'desde ' + quando(c.desde)));
       li.appendChild(cab);
-      var acima = c.dir > 0, cond = [];
-      if (c.fase !== 'confirmado' && c.confirma) cond.push('Confirma com fechamento ' + (acima ? 'acima' : 'abaixo') + ' de ' + io.fmt(c.confirma) + '.');
+      var acima = c.dir > 0, cond = [], alem = (acima ? 'acima' : 'abaixo') + ' de ' + io.fmt(c.confirma);
+      if (c.confirma && c.fase === 'reteste') cond.push('Já fechou ' + alem + '; falta o preço voltar à região.');
+      else if (c.confirma && c.fase === 'incompleto') cond.push('Já fechou ' + alem + ', sem o conjunto de critérios.');
+      else if (c.confirma && c.fase !== 'confirmado') cond.push('Confirma com fechamento ' + alem + '.');
       if (c.invalida) cond.push('Invalida ' + (acima ? 'abaixo' : 'acima') + ' de ' + io.fmt(c.invalida) + '.');
       li.appendChild(el('p', '', cond.join(' ')));
       ul.appendChild(li);

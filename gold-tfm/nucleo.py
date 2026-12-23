@@ -383,6 +383,7 @@ class Nucleo(scenario.AlertEngine):
                         "nivel": s["entry_ref"]}
         elif fase == "incompleto":
             tipo, classe, prio = "atencao", "oportunidade" if ja else "formacao", "media" if esperado else "baixa"
+            confirma["texto"] = "Falta o conjunto de critérios; o fechamento %s de %s já ocorreu." % (alem, money(conf))
             args = (tf, d, conf, codigos["miss"] if s else [])
             fala, breve = falas.incompleta(*args), falas.incompleta(*args, **curta)
             final = "O preço fechou %s de %s, mas isso sozinho não é confirmação operacional%s." % (
@@ -400,7 +401,7 @@ class Nucleo(scenario.AlertEngine):
             if crit else "", volta, money(inv))
         row = self._emite(
             [("cen", c["id"], fase)], {"formacao": "trap_forming", "confirmado": "scenario_confirmed"}.get(fase, "scenario"), tipo, classe, prio,
-            titulo, texto, fala, tf, conf, None, d, "%s. %s" % (titulo, confirma["texto"] if fase != "confirmado" else invalida["texto"].replace(
+            titulo, texto, fala, tf, conf, None, d, "%s. %s" % (titulo, confirma["texto"] if fase not in ("incompleto", "confirmado") else invalida["texto"].replace(
                 "Fechamento", "Invalida com fechamento", 1)), min(300, max(120, x["span"])), breve, c,
             list(s["confirm"] if s else []) + list(tr.get("evidence") or []), s["against"] if s else (), s["missing"] if s else (), crit,
             confirma, invalida, {"texto": s["target_label"], "preco": s["target"]} if s and s.get("target") is not None else None,

@@ -142,6 +142,9 @@ def test_confirmacao_aguardada_que_vem_incompleta_e_explicada():
     r = ditos[-1]
     assert len(ditos) == 2 and (r["tipo"], r["prioridade"], r["estado"]) == ("atencao", "media", "desenvolvimento")
     assert "Sem confirmação operacional" in r["fala"] and "sem o conjunto de critérios" in r["title"]
+    # o fechamento ja aconteceu: nao pode aparecer como algo que ainda falta
+    assert r["confirma"]["texto"].startswith("Falta o conjunto de critérios") and "já ocorreu" in r["confirma"]["texto"] and r["confirma"]["nivel"]
+    assert "Invalida com fechamento" in r["resumo"] and "Fechamento de" not in r["resumo"]
 
 
 def test_fim_de_cenario_que_ninguem_ouviu_fica_calado():

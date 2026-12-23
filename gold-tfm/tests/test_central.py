@@ -253,6 +253,12 @@ class PedidoCentral(Pedido):
 
     def do_GET(self):  # noqa: N802
         url = urllib.parse.urlparse(self.path)
+        if url.path == "/teste/cenarios":                  # um cenario em cada fase que o operador acompanha
+            for k, fase in enumerate(("confirmado", "reteste", "incompleto", "oportunidade")):
+                app.ALERTS.cenarios["teste%d" % k] = {"id": "teste%d" % k, "tf": "15m", "dir": 1 if k % 2 else -1, "fase": fase, "avisado": 2, "criado": int(time.time()),
+                                                      "mudou": time.time() - k, "confirma": 4016.0, "invalida": 3990.0, "alvo": 4040.0, "causa": "armadilha"}
+            app.ASSISTENTE.publica_estado()
+            return self.send_json({"ok": True})
         if url.path != "/teste/evento":
             return super().do_GET()
         q = {k: v for k, v in urllib.parse.parse_qsl(url.query)}

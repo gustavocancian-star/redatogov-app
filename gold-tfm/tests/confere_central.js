@@ -211,6 +211,14 @@ const ROTEIROS = {
         if (x.pequeno.length) falha(nome + ' ' + v, 'botao pequeno demais para o dedo', x.pequeno);
       }
       if (nome === 'computador') {
+        // expectativa, confirmacao e o que falta nao se misturam na lista de cenarios
+        await clica('#al-vistas button[data-v="agora"]');
+        await p.evaluate(() => fetch('/teste/cenarios'));
+        if (!await espera(p, () => document.querySelectorAll('#al-cenarios li').length === 4)) falha('cenarios', 'lista', await texto(p, '#al-cenarios'));
+        const linhas = await p.evaluate(() => [...document.querySelectorAll('#al-cenarios li p')].map(n => n.textContent));
+        const certo = ['Invalida acima de 3.990,00.', 'Já fechou acima de 4.016,00; falta o preço voltar à região. Invalida abaixo de 3.990,00.',
+          'Já fechou abaixo de 4.016,00, sem o conjunto de critérios. Invalida acima de 3.990,00.', 'Confirma com fechamento acima de 4.016,00. Invalida abaixo de 3.990,00.'];
+        if (JSON.stringify(linhas) !== JSON.stringify(certo)) falha('cenarios', 'texto de cada fase', linhas);
         await clica('#al-vistas button[data-v="historico"]');
         if (!await espera(p, () => document.querySelectorAll('#ah-lista .alcard').length === 5 && document.getElementById('ah-total').textContent === '5 avisos')) falha('historico', 'lista', await texto(p, '#ah-total'));
         await p.selectOption('#ah-tipo', 'risco');
