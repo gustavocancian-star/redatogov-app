@@ -186,6 +186,9 @@ ROTEIROS.ticks = async b => {
   await p.click('#pill-health');
   if (!await espera(p, () => document.querySelectorAll('#health-list li').length === 14)) falha('saude', 'a lista nao mostra as 14 verificacoes');
   if (!/ DE 14$/.test(await p.textContent('#health-badge'))) falha('saude', 'contagem', await p.textContent('#health-badge'));
+  const cont = await p.evaluate(() => { const c = e => document.querySelectorAll('#health-list li.' + e).length, b = document.getElementById('health-badge');
+    return { ok: c('ok'), aviso: c('aviso'), falha: c('falha'), verde: b.classList.contains('okc'), amarelo: b.classList.contains('wait') }; });
+  if (cont.verde !== (cont.ok === 14) || (cont.aviso && !cont.falha && !cont.amarelo)) falha('saude', 'cor do contador', JSON.stringify(cont));
   await p.click('.tabs button[data-tab="resumo"]').catch(() => p.click('#tab-resumo'));
   // mercado aberto e nenhum tick novo: primeiro o aviso, depois de 90 s os dados sao tratados como parados
   await muda(p, 'frozen=45');

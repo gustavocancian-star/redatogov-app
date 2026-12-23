@@ -794,7 +794,9 @@
   function renderHealth(r) {
     var sd = r.resumo, badge = $('health-badge'), dl = clear($('health-mods')), ol = clear($('health-list'));
     renderHealthPill(sd);
-    badge.className = 'badge ' + ({ ok: 'okc', aviso: 'wait', falha: 'bad' }[sd.code] || '');
+    var cod = sd.code;                                              // verde so com todas certas: um aviso deixa amarelo, uma em espera, sem cor
+    if (cod === 'ok' && sd.ok < sd.total) cod = (r.itens || []).some(function (x) { return x.estado === 'aviso'; }) ? 'aviso' : '';
+    badge.className = 'badge ' + ({ ok: 'okc', aviso: 'wait', falha: 'bad' }[cod] || '');
     badge.textContent = sd.ok + ' DE ' + sd.total;
     setText('health-text', sd.text);
     setText('health-when', 'medido às ' + fmtClockS(r.agora));
