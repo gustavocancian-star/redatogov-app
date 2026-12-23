@@ -68,9 +68,10 @@ def test_mesma_versao_aberta_so_abre_o_navegador():
 
 def test_instalador_pede_para_fechar_o_gold_tfm_aberto():
     text = open(os.path.join(ROOT, "instalar.ps1"), encoding="utf-8-sig").read()
-    assert "function GoldTfmAberto" in text and "'http://127.0.0.1:8765/api/status'" in text
-    assert text.index("if (GoldTfmAberto)") < text.index("Step 1 'Copiando a plataforma'")    # antes de copiar
-    assert "Stop-Process" not in text                                       # so pede; nao fecha nada a forca
+    comum = open(os.path.join(ROOT, "atalhos.ps1"), encoding="utf-8-sig").read()
+    assert "function Wait-GoldTfmFechado" in comum and "'http://127.0.0.1:8765/api/status'" in comum
+    assert text.index("Wait-GoldTfmFechado 'atualizar'") < text.index("Step 1 'Copiando a plataforma'")    # antes de copiar
+    assert "Stop-Process" not in text + comum                               # so pede; nao fecha nada a forca
     assert open(os.path.join(ROOT, "VERSION"), encoding="ascii").read().strip() == app.VERSION
 
 
@@ -99,7 +100,7 @@ def test_atualizar_guarda_a_versao_anterior():
     """A versao instalada (com historico e configuracoes) vai para Documentos antes de qualquer arquivo ser trocado."""
     text = open(os.path.join(ROOT, "instalar.ps1"), encoding="utf-8-sig").read()
     corpo = text[text.index("Step 1 'Copiando a plataforma'"):]
-    assert corpo.index("Save-VersaoAnterior $Dest") < corpo.index("& robocopy $Src $Dest")
+    assert corpo.index("Save-VersaoAnterior $Dest") < corpo.index("Copy-Plataforma $Src $Dest")
     if not PWSH or os.name != "posix":
         print("      (parte pulada: sem PowerShell (pwsh) ou fora de um sistema POSIX)")
         return

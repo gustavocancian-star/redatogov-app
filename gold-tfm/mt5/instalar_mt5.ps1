@@ -12,6 +12,9 @@
 #   5. fecha, põe o robô de stop e alvo num gráfico do ouro que fica salvo e abre o MetaTrader 5 do jeito normal;
 #   6. confere, depois dessa reabertura, se cada gráfico e o robô respondem de verdade, e escreve um relatório com fotos.
 #
+# Com -Remover (usado pelo desinstalador do Gold TFM) ele tira do MetaTrader 5 o indicador, os scripts e os robôs do Gold TFM,
+# depois de guardar uma cópia. Os gráficos, os modelos e os seus desenhos ficam.
+#
 # O que ele não faz: não envia ordens, não abre nem fecha posições, não pede nem lê senha, não apaga os seus desenhos,
 # modelos, indicadores ou robôs e nunca encerra o MetaTrader 5 à força.
 #
@@ -21,6 +24,7 @@
 param(
     [string]$Simbolo = '',             # nome do ouro na corretora (vazio = descobrir sozinho)
     [switch]$Restaurar,                # desfazer: põe de volta uma cópia de segurança
+    [switch]$Remover,                  # tira o Gold TFM do MetaTrader 5
     [switch]$SemRobo,                  # não mexer no robô de stop e alvo
     [switch]$SemPerguntas              # responde "sim" a tudo
 )
@@ -28,7 +32,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $script:Aqui = $PSScriptRoot
-$script:Versao = '3.0.0'
+$script:Versao = '4.0.0'
 $script:Modelo = 'XAUUSD_OPERACAO_LIMPA'
 $script:ModeloRobo = 'GoldTFM-robo'                     # modelo provisório gravado pelo script; apagado aqui
 $script:Robo = 'OURO_StopAlvo'
@@ -146,7 +150,12 @@ function Get-Painel([string]$rota) {
 }
 
 function Start-Painel([string]$pasta) {
-    Start-Process -FilePath ([IO.Path]::Combine($pasta, 'run.bat')) -WorkingDirectory $pasta | Out-Null
+    # o mesmo que o atalho Gold TFM faz; sem o ambiente ou em uma versão antiga, o run.bat
+    $janela = [IO.Path]::Combine($pasta, '.venv', 'Scripts', 'pythonw.exe')
+    $programa = [IO.Path]::Combine($pasta, 'programa.py')
+    if ((Test-Path -LiteralPath $janela) -and (Test-Path -LiteralPath $programa)) {
+        Start-Process -FilePath $janela -ArgumentList ('"' + $programa + '"') -WorkingDirectory $pasta | Out-Null
+    } else { Start-Process -FilePath ([IO.Path]::Combine($pasta, 'run.bat')) -WorkingDirectory $pasta | Out-Null }
 }
 
 # ------------------------------------------------------------------------------ textos e caminhos
@@ -476,19 +485,24 @@ function Install-Pecas($t) {
     return ,$prontas
 }
 
+function Remove-Blocos([string]$texto, [string]$bloco, [string]$nome) {
+    # tira de um gráfico ou modelo salvo os blocos <$bloco> que têm uma linha "name=", "path=" ou "short=" igual a $nome (expressão
+    # regular, sem diferença entre maiúsculas e minúsculas). O resto do texto não muda. -> texto; $script:conta soma o que saiu
+    $linha = '(?im)^\s*(?:name|path|short)=(?:' + $nome + ')\s*$'
+    return [regex]::Replace($texto, ('(?is)<' + $bloco + '>(?:(?!</?' + $bloco + '>).)*?</' + $bloco + '>[ \t]*(?:\r?\n)?'), [Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        if ([regex]::IsMatch($m.Value, $linha)) { $script:conta++; return '' }
+        return $m.Value
+    })
+}
+
 function Remove-MarcacoesAntigas([string]$pasta) {
     # o indicador OURO_Marcacoes e os desenhos dele (versões 1.x), só nos gráficos salvos; modelos não são tocados
     $tirados = 0
     foreach ($c in @(Read-Graficos $pasta)) {
         $script:conta = 0
-        $novo = [regex]::Replace($c.Texto, '(?is)<indicator>(?:(?!</?indicator>).)*?ouro_marcac(?:(?!</?indicator>).)*?</indicator>[ \t]*(?:\r?\n)?',
-                                 [Text.RegularExpressions.MatchEvaluator]{ param($m) $script:conta++; return '' })
-        $novo = [regex]::Replace($novo, '(?is)<object>(?:(?!</?object>).)*?</object>[ \t]*(?:\r?\n)?', [Text.RegularExpressions.MatchEvaluator]{
-            param($m)
-            $n = [regex]::Match($m.Value, '(?im)^\s*name=(.*?)\s*$').Groups[1].Value.ToLowerInvariant()
-            if ($n -and ($n.Contains('gtfm') -or $n.Contains('gold tfm') -or $n.Contains('marcac') -or $n.StartsWith('ouro_'))) { $script:conta++; return '' }
-            return $m.Value
-        })
+        $novo = Remove-Blocos $c.Texto 'indicator' '.*ouro_marcac.*'
+        $novo = Remove-Blocos $novo 'object' '.*(?:gtfm|gold tfm|marcac).*|ouro_.*'
         if ($script:conta -gt 0) {
             Write-File $c.Arquivo $novo $c.Formato
             $tirados += $script:conta
@@ -738,11 +752,11 @@ function Test-Sistema([bool]$perguntar) {
     }
     if ($s -is [int]) {
         Warn 'O painel Gold TFM aberto é de uma versão antiga: não dá para medir o conjunto'
-        Pendente 'Atualize o Gold TFM com o INSTALAR.bat do pacote novo. Se já atualizou, feche o programa (a janela preta) e abra de novo.'
+        Pendente 'Atualize o Gold TFM com o INSTALAR.bat do pacote novo. Se já atualizou, feche a janela do Gold TFM e abra de novo.'
         return
     }
     if (-not $s) {
-        if ($programa) { Warn 'O painel Gold TFM não respondeu: sem ele, os gráficos ficam sem as marcações novas'; Pendente 'Abra o Gold TFM (atalho na Área de Trabalho) e deixe a janela preta aberta: é ele que manda as marcações para os gráficos.' }
+        if ($programa) { Warn 'O painel Gold TFM não respondeu: sem ele, os gráficos ficam sem as marcações novas'; Pendente 'Abra o Gold TFM (atalho na Área de Trabalho) e deixe a janela dele aberta ou minimizada: é ele que manda as marcações para os gráficos.' }
         else { Warn 'O Gold TFM não está instalado neste computador: os gráficos ficam limpos, sem as marcações da IA'; Pendente 'Para ter as marcações da IA nos gráficos, instale o Gold TFM (INSTALAR.bat, no pacote do programa).' }
         return
     }
@@ -765,6 +779,15 @@ function Test-Sistema([bool]$perguntar) {
 
 function Html([string]$t) { return [Net.WebUtility]::HtmlEncode($t) }
 
+function Copy-Marca {
+    # o logotipo oficial vai junto do relatório. -> copiou?
+    foreach ($f in @([IO.Path]::Combine($script:Aqui, 'marca.png'), [IO.Path]::Combine((Split-Path -Parent $script:Aqui), 'static', 'marca', 'janela_200.png'))) {
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        try { Copy-Item -LiteralPath $f -Destination ([IO.Path]::Combine($script:PastaRelatorio, 'marca.png')) -Force; return $true } catch { return $false }
+    }
+    return $false
+}
+
 function Save-Report([string]$resumo, [string]$estado) {
     $nome = @{ ok = 'certo'; aviso = 'atenção'; falha = 'falhou'; neutro = 'sem medida' }
     $icone = @{ ok = '&#10003;'; aviso = '!'; falha = '&#10007;'; neutro = '&#8211;' }
@@ -775,7 +798,12 @@ function Save-Report([string]$resumo, [string]$estado) {
     [void]$h.Append('.resumo{padding:14px 18px;font-size:18px;border-left:5px solid #7b838f}.resumo.ok{border-left-color:#347e2f}.resumo.aviso{border-left-color:#b36b00}.resumo.falha{border-left-color:#b3261e}')
     [void]$h.Append('ul,ol{padding-left:22px;margin:10px 0}li{margin:6px 0}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid #eceff2;vertical-align:top}tr:last-child td{border-bottom:0}')
     [void]$h.Append('.e{white-space:nowrap;font-weight:600;width:112px}.e.ok{color:#2f6429}.e.aviso{color:#8a4b00}.e.falha{color:#b3261e}.e.neutro{color:#5a626d}figure{margin:0 0 18px}img{max-width:100%;border:1px solid #dfe3e8;border-radius:6px;display:block}figcaption{color:#5a626d;margin-top:4px}')
-    [void]$h.Append('.mudou{max-height:360px;overflow:auto}code{background:#eef0f3;padding:1px 5px;border-radius:4px;word-break:break-all}</style></head><body><main>')
+    [void]$h.Append('header{background:#0a1423;border-bottom:2px solid #e0b552;-webkit-print-color-adjust:exact;print-color-adjust:exact}header div{max-width:900px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;color:#97a6b9;font-size:14px}')
+    [void]$h.Append('header img{border:0;border-radius:0;height:84px;width:auto}header b{color:#eff3f8;font-size:22px;letter-spacing:.04em}header span{color:#e0b552;font-weight:600;letter-spacing:.08em}')
+    [void]$h.Append('.mudou{max-height:360px;overflow:auto}code{background:#eef0f3;padding:1px 5px;border-radius:4px;word-break:break-all}</style></head><body>')
+    $marca = '<b>GOLD TFM</b>'
+    if (Copy-Marca) { $marca = '<img src="marca.png" alt="Gold TFM">' }
+    [void]$h.Append('<header><div>' + $marca + '<span>CANCIAN</span></div></header><main>')
     [void]$h.Append('<h1>Gold TFM no MetaTrader 5</h1><p class="quando">' + (Html ($script:Titulo + ' de ' + (Get-Date -Format 'dd/MM/yyyy') + ' às ' + (Get-Date -Format 'HH:mm') + ' - versão ' + $script:Versao)) + '</p>')
     [void]$h.Append('<section class="resumo ' + $estado + '">' + (Html $resumo) + '</section>')
     if ($script:Falta.Count -gt 0) {
@@ -1081,10 +1109,85 @@ function Restore-Copia {
     return 0
 }
 
+function Find-Pecas($t) {
+    # os arquivos do Gold TFM que estão neste MetaTrader 5, contando os de versões antigas
+    foreach ($p in ($script:Pecas + @(@{ Nome = 'OURO_Marcacoes'; Pasta = @('Indicators') }, @{ Nome = 'OURO_Medias'; Pasta = @('Indicators') }))) {
+        foreach ($ext in @('.mq5', '.ex5', '.log')) {
+            $f = [IO.Path]::Combine((Get-PastaPeca $t $p), $p.Nome + $ext)
+            if (Test-Path -LiteralPath $f) { $f }
+        }
+    }
+    foreach ($d in @('Files', 'Images')) {
+        $f = [IO.Path]::Combine($t.MQL5, $d, 'GoldTFM')
+        if (Test-Path -LiteralPath $f) { $f }
+    }
+}
+
+function Remove-DosGraficos($t) {
+    # gráficos, perfis e modelos salvos: saem o indicador, os desenhos dele e os robôs do Gold TFM; o resto do arquivo não muda
+    $perfis = [IO.Path]::Combine($t.MQL5, 'Profiles')
+    if (-not (Test-Path -LiteralPath $perfis)) { return }
+    $quantos = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $perfis -Recurse -File | Where-Object { @('.chr', '.tpl') -contains $_.Extension.ToLowerInvariant() })) {
+        $x = Read-File $f.FullName
+        $script:conta = 0
+        $novo = Remove-Blocos $x.Texto 'indicator' '.*ouro_(?:leitura_ia|marcac).*'
+        $novo = Remove-Blocos $novo 'expert' 'ouro_(?:stopalvo|scalper8)'
+        $novo = Remove-Blocos $novo 'object' 'xauia_.*'
+        if ($script:conta -eq 0) { continue }
+        Write-File $f.FullName $novo $x.Formato
+        $quantos++
+        Registrar $f.Name ($script:conta.ToString() + ' itens do Gold TFM retirados')
+    }
+    if ($quantos -gt 0) { Ok ('Gráficos e modelos sem o indicador e os robôs do Gold TFM: ' + $quantos) }
+}
+
+function Remove-Tudo {
+    # usado pelo desinstalador do Gold TFM: vale para todos os MetaTrader 5 em que há peças dele
+    $script:Titulo = 'Retirada'
+    Say 'TIRAR O GOLD TFM DO METATRADER 5'
+    $alvos = @(Find-Instalacoes | Where-Object { @(Find-Pecas $_).Count -gt 0 })
+    if ($alvos.Count -eq 0) { Ok 'Não há nada do Gold TFM no MetaTrader 5 deste computador.'; return 0 }
+    Say '  Saem o indicador, os scripts e os robôs do Gold TFM. Os gráficos, os modelos e os seus desenhos ficam.'
+    Say '  Atenção: sem o robô de stop e alvo, as ordens novas que você abrir ficam SEM stop e alvo automáticos.'
+    $resp = (Ask '  Posso fechar o MetaTrader 5 e tirar? Digite S e tecle Enter').Trim().ToLowerInvariant()
+    if (@('s', 'sim', 'y', 'yes') -notcontains $resp) { Say 'Tudo bem: não mexi em nada.'; return 1 }
+    $certo = $true
+    New-PastaRelatorio
+    $raiz = $script:PastaRelatorio
+    foreach ($t in $alvos) {
+        Etapa ('MetaTrader 5 em ' + $t.Pasta)
+        $eraAberto = @(Get-DesteTerminal $t.Exe).Count -gt 0
+        if (-not (Close-Mt5 $t.Exe)) { Bad 'Continua aberto, então não mudei nada nele.'; $certo = $false; continue }
+        if ($alvos.Count -gt 1) { $script:PastaRelatorio = [IO.Path]::Combine($raiz, (Split-Path -Leaf $t.Dados)) }
+        try { Save-Backup $t } catch { Bad ('Não consegui fazer a cópia de segurança (' + $_.Exception.Message + '), então não mudei nada nele.'); $certo = $false; $script:PastaRelatorio = $raiz; continue }
+        $script:PastaRelatorio = $raiz
+        Remove-DosGraficos $t
+        $n = 0
+        foreach ($f in @(Find-Pecas $t)) {
+            Remove-Item -LiteralPath $f -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $f) { Warn ('Não consegui apagar ' + $f); $certo = $false } else { $n++; Registrar 'arquivos' ('apagado: ' + $f.Substring($t.Dados.Length + 1)) }
+        }
+        foreach ($p in $script:Pecas) {
+            $d = Get-PastaPeca $t $p
+            if ($p.Pasta.Count -gt 1 -and (Test-Path -LiteralPath $d) -and @(Get-ChildItem -LiteralPath $d -Force).Count -eq 0) { Remove-Item -LiteralPath $d -Force }
+        }
+        Ok ($n.ToString() + ' arquivos do Gold TFM retirados')
+        if ($eraAberto) { $a = @(); if ($t.Portatil) { $a += '/portable' }; Start-Terminal $t.Exe $a }
+    }
+    $estado = 'ok'; $resumo = 'O Gold TFM saiu do MetaTrader 5. As ordens novas ficam sem stop e alvo automáticos.'
+    if (-not $certo) { $estado = 'aviso'; $resumo = 'Parte do Gold TFM continua no MetaTrader 5: veja a lista abaixo.' }
+    Say ('  ' + $resumo)
+    [void](Save-Report $resumo $estado)
+    Say ('  Cópia de segurança e registro: ' + $script:PastaRelatorio)
+    if ($certo) { return 0 }
+    return 1
+}
+
 function Invoke-Instalador {
     $codigo = 1
     try {
-        if ($Restaurar) { $saida = @(Restore-Copia) } else { $saida = @(Install-Tudo) }
+        if ($Restaurar) { $saida = @(Restore-Copia) } elseif ($Remover) { $saida = @(Remove-Tudo) } else { $saida = @(Install-Tudo) }
         if ($saida.Count -gt 0) { $codigo = [int]$saida[$saida.Count - 1] }
     } catch {
         Say ''

@@ -388,6 +388,68 @@ def test_de_novo_e_desfazer():
     assert vazio.fim["codigo"] == 1 and "Não há cópia de segurança" in vazio.tela
 
 
+def test_tirar_do_metatrader():
+    """O desinstalador tira o indicador, os scripts e os robos do Gold TFM; graficos, modelos, desenhos e outros robos ficam."""
+    if not pronto():
+        return
+    pc = PC(graficos=dict(MEUS, **{"chart09.chr": chr_(19, "GOLD", 1, 24, robo="MeuRobo", indicadores=["RSI(14)"])}))
+    mql5 = os.path.join(pc.dados, "MQL5")
+    vazio = arvore(pc.dados)
+    pc.roda(aberto=False, remover=True)
+    assert pc.fim["codigo"] == 0 and "Não há nada do Gold TFM" in pc.tela and not pc.fim["prompts"] and arvore(pc.dados) == vazio
+    pc.roda()
+    for nome in ("Files/GoldTFM/avisos.txt", "Files/GoldTFM/aviso_1.wav", "Images/GoldTFM/marca_100.bmp", "Files/do usuario.txt", "Experts/MeuRobo.ex5", "Indicators/OURO_Medias.ex5"):
+        os.makedirs(os.path.dirname(os.path.join(mql5, nome)), exist_ok=True)
+        with open(os.path.join(mql5, nome), "w") as f:
+            f.write("x")
+    m15 = next(f for f in glob.glob(os.path.join(pc.perfil, "*.chr")) if "period_size=15" in le16(f))
+    grava16(m15, le16(m15).replace("</window>", "<object>\r\ntype=1\r\nname=XAUIA_P_fundo\r\n</object>\r\n<object>\r\ntype=1\r\nname=Meu XAUIA_ alvo\r\n</object>\r\n</window>", 1))
+    antes, eram = arvore(pc.dados), {g[:2]: g for g in pc.graficos()}
+    # resposta nao, ou um MetaTrader 5 que nao fecha: nada muda
+    pc.roda(remover=True, answers=["n"])
+    assert pc.fim["codigo"] == 1 and arvore(pc.dados) == antes and "SEM stop e alvo automáticos" in pc.tela
+    pc.roda(remover=True, sem_perguntas=True, fecha="nunca")
+    assert pc.fim["codigo"] == 1 and arvore(pc.dados) == antes and "Continua aberto" in pc.tela and "Parte do Gold TFM continua" in pc.html
+    pc.roda(remover=True, sem_perguntas=True)
+    f = pc.fim
+    assert f["codigo"] == 0 and f["events"] == ["fecha", "abre"] and f["launches"] == [""], (f["codigo"], f["events"], f["launches"], pc.tela)
+    depois = arvore(pc.dados)
+    sobra = [k for k in depois if re.search(r"GoldTFM|OURO_", k)]
+    assert not sobra and not os.path.exists(os.path.join(mql5, "Indicators", "GoldTFM")) and not os.path.exists(os.path.join(mql5, "Scripts", "GoldTFM")), sobra
+    assert all(os.path.join("MQL5", *n.split("/")) in depois for n in ("Files/do usuario.txt", "Experts/MeuRobo.ex5"))
+    sao = {g[:2]: g for g in pc.graficos()}
+    assert set(sao) == set(eram) and len(sao) == len(eram)
+    assert {k: g[2] for k, g in sao.items() if g[2]} == {("GOLD", "24h"): "MeuRobo"} and sao[("GOLD", "24h")][3] != "" and "short=RSI(14)" in sao[("GOLD", "24h")][3]
+    for k, g in sao.items():
+        assert "Leitura" not in g[3] and "OURO_" not in g[3] and "name=XAUIA_" not in g[3] and g[3].count("<window>") == eram[k][3].count("<window>"), k
+    assert "minha tendência" in sao[("GOLD", "5m")][3] and "short=Moving Average(9)" in sao[("GOLD", "5m")][3] and "name=Meu XAUIA_ alvo" in sao[("GOLD", "15m")][3]
+    iguais = [k for k in antes if re.search(r"MEU MODELO|USDJPY|Default.chart01|default-original", k)]
+    assert len(iguais) >= 3 and all(antes[k] == depois[k] for k in iguais)
+    limpo = le16(os.path.join(mql5, "Profiles", "Templates", "XAUUSD_OPERACAO_LIMPA.tpl"))
+    assert "Leitura" not in limpo and "<window>" in limpo                                                # o padrao de cores continua, sem o indicador
+    copia = arvore(os.path.join(pc.pasta, "copia-de-seguranca"))
+    assert sum("OURO_" in k for k in copia) >= 10 and any("chart01.chr" in k for k in copia) and "saiu do MetaTrader 5" in pc.html
+    # o desfazer devolve os graficos de antes da retirada
+    pc.roda(restaurar=True, answers=["1", "S"])
+    def sem_id(t):                                                             # o numero do grafico e o terminal de mentira que da
+        return re.sub(r"(?m)^id=\d+", "", t)
+    assert pc.fim["codigo"] == 0 and {g[:2]: sem_id(g[3]) for g in pc.graficos()} == {k: sem_id(g[3]) for k, g in eram.items()}
+
+
+def test_relatorio_tem_a_marca():
+    if not pronto():
+        return
+    pc = rodadas()["tudo certo"]
+    oficial = open(os.path.join(ROOT, "static", "marca", "janela_200.png"), "rb").read()
+    assert open(os.path.join(pc.pasta, "marca.png"), "rb").read() == oficial and '<header><div><img src="marca.png" alt="Gold TFM"><span>CANCIAN</span>' in pc.html
+    assert "http" not in re.sub(r"<[^>]*>|http://127\.0\.0\.1:8765\S*", " ", pc.html[:pc.html.index("<main>")])     # nada vem da internet
+    sozinho = os.path.join(pc.base, "so a pasta do MT5")                                              # o GoldTFM-MT5.zip sem a imagem: a marca em texto
+    shutil.copytree(os.path.join(ROOT, "mt5"), sozinho)
+    outro = PC()
+    outro.roda(pacote=sozinho)
+    assert "<b>GOLD TFM</b><span>CANCIAN</span>" in outro.html and not os.path.exists(os.path.join(outro.pasta, "marca.png"))
+
+
 def test_mais_de_um_metatrader():
     if not pronto():
         return

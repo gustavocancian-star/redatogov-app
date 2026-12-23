@@ -12,7 +12,7 @@ param([string]$Opcoes)
 $ErrorActionPreference = 'Stop'
 $cenario = Get-Content -LiteralPath $Opcoes -Raw | ConvertFrom-Json
 
-. ([IO.Path]::Combine($PSScriptRoot, '..', 'mt5', 'instalar_mt5.ps1')) -Simbolo ([string]$cenario.simbolo) -Restaurar:([bool]$cenario.restaurar) -SemRobo:([bool]$cenario.sem_robo) -SemPerguntas:([bool]$cenario.sem_perguntas)
+. ([IO.Path]::Combine($PSScriptRoot, '..', 'mt5', 'instalar_mt5.ps1')) -Simbolo ([string]$cenario.simbolo) -Restaurar:([bool]$cenario.restaurar) -Remover:([bool]$cenario.remover) -SemRobo:([bool]$cenario.sem_robo) -SemPerguntas:([bool]$cenario.sem_perguntas)
 if ($cenario.pacote) { $script:Aqui = $cenario.pacote }
 $env:ProgramData = $cenario.programdata
 $env:PUBLIC = $null

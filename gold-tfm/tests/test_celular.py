@@ -221,8 +221,8 @@ def test_arquivos_para_o_windows():
     for nome, extra in (("CELULAR_LIGAR.bat", b'celular.ps1"\r\n'), ("CELULAR_DESLIGAR.bat", b'celular.ps1" -Desligar\r\n')):
         bat = open(os.path.join(ROOT, nome), "rb").read()
         assert all(b < 128 for b in bat) and bat.startswith(b"@echo off\r\n") and extra in bat and b"-ExecutionPolicy Bypass" in bat
-    inst = open(os.path.join(ROOT, "instalar.ps1"), encoding="utf-8-sig").read()
-    assert "'Gold TFM no celular.lnk'" in inst and "'CELULAR_LIGAR.bat'" in inst
+    atalhos = open(os.path.join(ROOT, "atalhos.ps1"), encoding="utf-8-sig").read()
+    assert "Nome = 'Gold TFM no celular'" in atalhos and "'CELULAR_LIGAR.bat'" in atalhos
     # o servidor continua escutando so neste computador: o Tailscale entrega o painel aos seus aparelhos
     assert 'os.environ.get("HOST", "127.0.0.1")' in open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
 
