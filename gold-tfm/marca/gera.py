@@ -39,7 +39,9 @@ def main():
     salva(cheio.resize((180, 180), Image.LANCZOS), "apple-touch-icon.png")
     # assinatura completa: tela de abertura (pagina e janela do programa)
     salva(horizontal.resize((1200, 480), Image.LANCZOS), "marca", "logo.png")
-    salva(horizontal.resize((640, 256), Image.LANCZOS), "marca", "logo-janela.png")
+    for escala in (100, 125, 150, 200):       # janela do programa: uma por escala de tela, porque o Tk nao reduz imagem com qualidade
+        salva(horizontal.resize((320 * escala // 100, 128 * escala // 100), Image.LANCZOS), "marca", "janela_%d.png" % escala)
+        salva(icone.resize((36 * escala // 100, 36 * escala // 100), Image.LANCZOS), "marca", "cartao_%d.png" % escala)
     # "GOLD TFM" com o filete dourado, recortado da assinatura, para o cabecalho
     nome = horizontal.crop((699, 248, 1527, 428))
     salva(nome.resize((414, 90), Image.LANCZOS), "marca", "nome.png")

@@ -49,7 +49,7 @@ def test_versao_anterior_aberta_e_avisada():
     try:
         r = _abrir(srv.server_address[1])
         saida = r.stdout + r.stderr
-        assert r.returncode != 0 and "versao anterior do Gold TFM" in saida and "Feche a janela preta" in saida, saida
+        assert r.returncode != 0 and "versao anterior do Gold TFM" in saida and "Feche a janela dela" in saida, saida
         assert app.VERSION in saida
     finally:
         srv.shutdown()

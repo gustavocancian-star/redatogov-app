@@ -26,6 +26,7 @@ import json
 import math
 import os
 import queue
+import socket
 import sys
 import threading
 import time
@@ -909,6 +910,9 @@ def start_history():
     info = HISTORY.integrity()
     if not info["ok"]:
         print("ATENÇÃO: o histórico das marcações foi alterado fora do programa: %s" % "; ".join(info["problems"][:3]))
+
+
+JANELA = []                # programa.py: funcao que traz a janela do programa para a frente
 
 
 def start_radar():
@@ -1902,6 +1906,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(ASSISTENTE.aparelho(self.corpo(), self.local()))
             if url.path == "/api/assistente/voz":
                 return self.send_json(api_assistente_voz(self.corpo()))
+            if url.path == "/api/programa/mostrar":        # o atalho foi aberto de novo: a janela que ja existe vem para a frente
+                return self.send_json({"janela": bool(self.local() and JANELA and JANELA[0]())})
         except RuntimeError as e:
             return self.send_json({"error": str(e)}, 503)
         except Exception as e:  # noqa: BLE001
@@ -1910,9 +1916,41 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json({"error": "nao encontrado"}, 404)
 
 
-def main():
+class Servidor(ThreadingHTTPServer):
+    """Um programa por porta. No Windows a opcao padrao do Python (SO_REUSEADDR) deixaria duas copias do programa na mesma
+    porta, e cada aviso sairia duas vezes."""
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def endereco():
+    """-> (host, porta, endereco do painel neste computador)."""
     host, port = os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8765"))
-    url = "http://%s:%d" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
+    return host, port, "http://%s:%d" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
+
+
+def liga():
+    """Comeca o trabalho em segundo plano: modelo, MetaTrader 5, analise, noticias e assistente."""
+    threading.Thread(target=MODEL.load, daemon=True).start()
+    if MT5_ENABLED:
+        MT5.start()  # procura o MetaTrader 5 em segundo plano (so leitura de cotacoes)
+    if CONFIG.get("radar_enabled", True) is not False and os.environ.get("GOLD_TFM_RADAR", "1") != "0":
+        start_radar()   # rotina de mercado (2 s) e rotina de noticias (5 min), independentes
+
+
+def encerra(codigo=0):
+    """Fecha o programa sem cortar no meio a gravacao de um historico."""
+    for trava in (ASSISTENTE.trava, ALERTS.lock, HISTORY.lock):
+        trava.acquire(timeout=3)
+    os._exit(codigo)
+
+
+def main():
+    host, port, url = endereco()
     want_browser = os.environ.get("OPEN_BROWSER", "1") != "0"
 
     def open_browser(delay=1.0):
@@ -1924,7 +1962,7 @@ def main():
                 pass
 
     try:
-        srv = ThreadingHTTPServer((host, port), Handler)
+        srv = Servidor((host, port), Handler)
     except OSError as e:
         # porta ocupada: se for o proprio Gold TFM ja aberto, so abre o navegador nele; se for uma versao anterior
         # (que continuaria rodando com o codigo antigo), pede para fechar a janela dela
@@ -1938,16 +1976,12 @@ def main():
                 open_browser(0)
                 time.sleep(2)
                 return
-            raise SystemExit("Uma versao anterior do Gold TFM (%s) ainda esta aberta em %s. Feche a janela preta dela "
+            raise SystemExit("Uma versao anterior do Gold TFM (%s) ainda esta aberta em %s. Feche a janela dela "
                              "e abra o atalho Gold TFM de novo para usar a versao %s." % (st.get("version") or "antes da 1.10",
                                                                                          url, VERSION))
         raise SystemExit("Nao foi possivel abrir a porta %d (%s). Feche o programa que a usa "
                          "ou defina outra porta na variavel de ambiente PORT (ex.: 8766)." % (port, e))
-    threading.Thread(target=MODEL.load, daemon=True).start()
-    if MT5_ENABLED:
-        MT5.start()  # procura o MetaTrader 5 em segundo plano (so leitura de cotacoes)
-    if CONFIG.get("radar_enabled", True) is not False and os.environ.get("GOLD_TFM_RADAR", "1") != "0":
-        start_radar()   # rotina de mercado (2 s) e rotina de noticias (5 min), independentes
+    liga()
     print("Gold TFM em %s" % url, flush=True)
     print("Carregando o modelo TimesFM em segundo plano (na 1a vez ele e baixado, ~900 MB).", flush=True)
     print("Leitura da IA, monitor de noticias (a cada 5 min) e alertas rodando enquanto esta janela estiver aberta.",

@@ -213,7 +213,7 @@
     b.disabled = p !== 'default';
     b.textContent = p === null ? 'Notificações indisponíveis' : p === 'granted' ? 'Notificações ativadas' : p === 'denied' ? 'Notificações bloqueadas' : 'Ativar notificações';
     nota.textContent = p === null ? 'Este navegador não oferece notificações: os avisos aparecem nesta página.' :
-      p === 'granted' ? (st.tipo !== 'aparelho' && st.estado && st.estado.avisa_por === 'programa' ? 'O programa já mostra os avisos do Windows neste computador; o Chrome só mostra se ele estiver fechado.' :
+      p === 'granted' ? (st.tipo !== 'aparelho' && st.estado && st.estado.avisa_por === 'programa' ? 'O programa já mostra os avisos no canto da tela deste computador; o Chrome só mostra se ele estiver fechado.' :
         'Com a página em segundo plano ou o Chrome minimizado, o aviso aparece no sistema.') :
         p === 'denied' ? 'O navegador bloqueou as notificações desta página. Libere no cadeado ao lado do endereço.' :
           'Sem autorização, os avisos aparecem só nesta página.';

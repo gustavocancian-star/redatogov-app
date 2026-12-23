@@ -232,8 +232,11 @@ class Assistente:
                 "nivel": (row.get("invalida") or {}).get("nivel"), "kind": row["kind"], "excluidas": [], "pedido": False}
 
     def _avisa(self, row):
-        """Aviso visual no computador: um lugar so mostra (o programa; sem ele, a pagina)."""
+        """Aviso visual no computador: um lugar so mostra (o painel, se estiver na tela; senao o programa; sem ele, o navegador)."""
         if self.silenciado() or not self.cfg["ativo"] or not self.cfg["interfaces"]["programa"]["avisos"]:
+            return
+        now = self.clock()
+        if any(x["visivel"] and x.get("tipo") == "chrome" and now - x.get("visto", 0) < VIVO for x in self.aparelhos.values()):
             return
         for f in list(self.avisos):
             try:
