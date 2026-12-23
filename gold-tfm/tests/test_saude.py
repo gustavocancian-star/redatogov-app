@@ -84,7 +84,7 @@ def contexto(**troca):
          "ticks": {"ticks": 900, "seconds": 300, "spread_avg": 0.3},
          "history": {"enabled": True, "error": None, "last_scan": AGORA - 6, "count": 40, "last_record": AGORA - 400,
                      "integrity": {"ok": True, "problems": []}},
-         "news": {"last_run": AGORA - 120, "sources_ok": 9, "sources_total": 11, "error": None}, "errors": [], "logs": (1, []),
+         "news": {"last_run": AGORA - 120, "sources_ok": 9, "sources_total": 11, "error": None, "agenda": AGORA - 900, "agenda_erro": None}, "errors": [], "logs": (1, []),
          "perf": {"loop_age": 1.0, "read_ms": 300, "cpu": 4.0},
          "robot": {"installed": True, "life": robo()},
          "bridge": {"enabled": True, "installed": True, "error": None, "log": {"5m": [(AGORA - 60, 99), (AGORA - 20, 111)]}}}
@@ -288,6 +288,10 @@ def test_historico_noticias_erros_e_carga():
     acusa(11, "aviso", news={"sources_ok": 3})
     acusa(11, "neutro", news={"last_run": None}, uptime=20.0)
     acusa(11, "falha", news={"last_run": None}, uptime=600.0)
+    acusa(11, "ok", "agenda econômica recebida há 15 min")
+    acusa(11, "ok", "agenda econômica recebida há 3 h", news={"agenda": AGORA - 3 * 3600, "agenda_erro": "OSError"})
+    acusa(11, "aviso", "sem atualização há 7 h", news={"agenda": AGORA - 7 * 3600, "agenda_erro": "OSError"})
+    acusa(11, "aviso", "agenda: HTTPError", news={"agenda": None, "agenda_erro": "HTTPError"})
     erro = {"where": "rotina de mercado", "text": "KeyError: 'x'", "count": 3, "time": AGORA - 20, "first": AGORA - 90}
     acusa(12, "falha", "KeyError", errors=[erro])
     acusa(12, "aviso", errors=[dict(erro, time=AGORA - 1200)])

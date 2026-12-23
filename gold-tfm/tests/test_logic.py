@@ -253,8 +253,8 @@ def test_periodos_de_1_e_5_minutos():
     assert set(app.BT_MT5_COUNT) == set(app.TIMEFRAMES) == set(app.BT_RANGES)
 
 
-def test_agenda_fora_do_ar_nao_atrasa_as_analises():
-    """Uma busca por hora (dois minutos depois de uma falha) e uma rotina por vez; as outras usam o que ja havia."""
+def test_agenda_uma_vez_por_hora_e_ninguem_espera_por_ela():
+    """Uma busca por hora (dois minutos depois de uma falha), em segundo plano: um site lento ou fora do ar nao segura a analise."""
     chamadas, solta, dentro = [], threading.Event(), threading.Event()
     boa = [{"country": "USD", "impact": "High", "title": "CPI", "date": "2026-12-23T08:30:00-05:00"},
            {"country": "USD", "impact": "Low", "title": "pouco impacto", "date": "2026-12-23T08:30:00-05:00"},
@@ -271,51 +271,129 @@ def test_agenda_fora_do_ar_nao_atrasa_as_analises():
             return boa
         return resposta
 
-    def envelhece(seg):
-        """Finge que a ultima busca foi ha mais `seg` segundos."""
-        with app._cache_lock:
-            t, v = app._cache[("calendar",)]
-            app._cache[("calendar",)] = (t - seg, v)
+    def titulos():
+        return [e["title"] for e in app.calendar_events()]
 
-    antes, guardado = app.http_json, app._cache.pop(("calendar",), None)
-    app.http_json = responde
+    def termina():
+        """Espera a busca em segundo plano acabar."""
+        limite = time.time() + 5
+        while "agenda" in app.CONTAS.andando and time.time() < limite:
+            time.sleep(0.01)
+        assert "agenda" not in app.CONTAS.andando
+
+    antes, guardada, espera = app.http_json, app.AGENDA, app.AGENDA_ESPERA
+    app.http_json, app.AGENDA, app.AGENDA_ESPERA = responde, {"dados": None, "vence": 0.0, "recebida": None}, 0.4
     try:
-        resposta = boa
-        assert [e["title"] for e in app.calendar_events()] == ["CPI"] and app.api_calendar()["error"] is None
-        assert len(chamadas) == 1
-        envelhece(3500)
-        app.calendar_events()
-        assert len(chamadas) == 1                                           # ainda dentro da hora
-        # agenda fora do ar: guarda os eventos conhecidos, informa o erro e so tenta de novo depois de dois minutos
-        resposta = None
-        envelhece(200)
-        assert [e["title"] for e in app.calendar_events()] == ["CPI"] and app.api_calendar()["error"] == "OSError"
+        # o site nao responde logo na primeira vez: a espera e curta, contada uma vez so, e a lista chega depois
+        resposta, t0 = "lenta", time.time()
+        assert app.api_calendar() == {"events": [], "error": "aguardando"} and titulos() == [] and titulos() == []
+        assert 0.3 < time.time() - t0 < 0.8 and dentro.is_set() and len(chamadas) == 1
+        solta.set()
+        termina()
+        assert titulos() == ["CPI"] and app.api_calendar()["error"] is None and len(chamadas) == 1
+        assert abs(app.AGENDA["recebida"] - time.time()) < 5 and 3500 < app.AGENDA["vence"] - time.time() <= 3600
+        # nenhum outro valor guardado pelo programa a expulsa: ela era pedida de novo a cada 40 segundos
+        for n in range(300):
+            app.guarda(("teste", n), 60, n)
+        assert titulos() == ["CPI"] and len(chamadas) == 1
+        # fora do ar: guarda os eventos conhecidos, informa o erro e so tenta de novo depois de dois minutos
+        resposta, app.AGENDA["vence"], recebida = None, 0.0, app.AGENDA["recebida"]
+        assert titulos() == ["CPI"]
+        termina()
+        assert titulos() == ["CPI"] and app.api_calendar()["error"] == "OSError" and app.AGENDA["recebida"] == recebida
+        assert 100 < app.AGENDA["vence"] - time.time() <= 120
         for _ in range(20):
             app.calendar_events()
         assert len(chamadas) == 2, chamadas
-        envelhece(100)
-        app.calendar_events()
-        assert len(chamadas) == 2
-        # site lento: uma rotina espera a resposta, as outras seguem na hora com o que ja havia
-        resposta = "lenta"
-        envelhece(30)
-        busca = threading.Thread(target=app.calendar_events)
-        busca.start()
-        assert dentro.wait(5)
-        t0 = time.time()
+        # site lento com eventos ja conhecidos: todos seguem na hora, com uma busca so
+        solta.clear()
+        resposta, app.AGENDA["vence"], t0 = "lenta", 0.0, time.time()
         for _ in range(20):
-            assert [e["title"] for e in app.calendar_events()] == ["CPI"]
-        assert time.time() - t0 < 1.0 and len(chamadas) == 3
+            assert titulos() == ["CPI"]
+        assert time.time() - t0 < 0.3
         solta.set()
-        busca.join(5)
-        assert not busca.is_alive() and app.api_calendar()["error"] is None and len(chamadas) == 3
+        termina()
+        assert len(chamadas) == 3 and app.api_calendar()["error"] is None and app.AGENDA["recebida"] > recebida
+        # resposta estragada: os eventos conhecidos ficam e o site nao e chamado sem parar
+        for resposta, erro in (({"aviso": "pedidos demais"}, "resposta inesperada"), (["lixo", None, 7] + boa, None)):
+            app.AGENDA["vence"], n = 0.0, len(chamadas)
+            for _ in range(20):
+                app.calendar_events()
+                termina()
+            assert titulos() == ["CPI"] and app.api_calendar()["error"] == erro and len(chamadas) == n + 1, (erro, len(chamadas) - n)
+        busca, app._fetch_calendar = app._fetch_calendar, lambda conhecidos: 1 // 0
+        app.AGENDA["vence"], erros = 0.0, list(app._errors)
+        try:
+            for _ in range(20):
+                assert titulos() == ["CPI"]
+                termina()
+            assert app.AGENDA["vence"] > time.time() + 100 and sum(e["count"] for e in app.errors() if e["where"] == "agenda econômica") == 1
+        finally:
+            app._fetch_calendar = busca
+            app._errors.clear()
+            app._errors.extend(erros)
     finally:
         solta.set()
-        app.http_json = antes
+        termina()
+        app.http_json, app.AGENDA, app.AGENDA_ESPERA = antes, guardada, espera
         with app._cache_lock:
-            app._cache.pop(("calendar",), None)
-            if guardado:
-                app._cache[("calendar",)] = guardado
+            app._cache.clear()
+
+
+def test_memoria_temporaria_nao_expulsa_o_que_ainda_vale():
+    """A marca (candle, preco) troca o valor no mesmo lugar; com a memoria cheia sai primeiro o que ja venceu."""
+    contas = []
+
+    def pede(marca):
+        return app.cached(("teste", "previsao"), 3600, lambda: contas.append(marca) or len(contas), marca)
+
+    with app._cache_lock:
+        app._cache.clear()
+    try:
+        assert pede("candle 1") == 1 and pede("candle 1") == 1 and pede("candle 2") == 2 and pede("candle 2") == 2
+        assert contas == ["candle 1", "candle 2"] and len(app._cache) == 1
+        t, v, marca, ttl = app._cache[("teste", "previsao")]
+        app._cache[("teste", "previsao")] = (t - 3601, v, marca, ttl)
+        assert pede("candle 2") == 3 and pede("candle 2") == 3                  # venceu: refeita uma vez
+        for n in range(300):                                                    # 300 precos novos, cada um vencido em seguida
+            app.guarda(("preco", n), 0.0, n)
+        assert pede("candle 2") == 3 and len(app._cache) <= 64
+        for n in range(300):                                                    # sem nada vencido, sai o mais antigo
+            app.guarda(("valido", n), 600, n)
+        assert 48 <= len(app._cache) <= 64 and app.em_cache(("valido", 299), 600) == (True, 299)
+        assert app.em_cache(("valido", 0), 600) == (False, None)
+    finally:
+        with app._cache_lock:
+            app._cache.clear()
+
+
+def test_conta_em_segundo_plano():
+    """Uma conta por vez para cada chave; quem pede espera so o combinado; um erro fica nos registros."""
+    solta, feitas, erros = threading.Event(), [], list(app._errors)
+    app._errors.clear()
+
+    def lenta():
+        feitas.append(1)
+        solta.wait(5)
+        return "pronta"
+
+    contas = app.Contas()
+    try:
+        t0 = time.time()
+        assert contas.faz("teste", "a", lenta, 0.2) == (False, None) and contas.faz("teste", "a", lenta, 0.2)[0] is False
+        assert 0.15 < time.time() - t0 < 0.6 and feitas == [1]                  # a segunda espera ja tinha passado
+        espera = threading.Thread(target=lambda: feitas.append(contas.faz("teste", "a", lenta, 5)))
+        espera.start()
+        time.sleep(0.05)
+        solta.set()
+        espera.join(5)
+        assert feitas == [1, (True, "pronta")] and not contas.andando
+        assert contas.faz("teste", "b", lambda: 1 // 0, 2) == (True, None) and not contas.andando
+        assert [(e["where"], e["text"].split(":")[0]) for e in app.errors()] == [("teste", "ZeroDivisionError")]
+    finally:
+        solta.set()
+        app._errors.clear()
+        app._errors.extend(erros)
 
 
 def test_parametros_invalidos_caem_no_padrao():

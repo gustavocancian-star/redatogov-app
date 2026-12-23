@@ -1,7 +1,7 @@
 /* Abre a pagina do Gold TFM num navegador de verdade (Chromium, pelo Playwright) e usa como o operador usa: periodos, modos,
    mouse, clique, toque, painel recolhido, categorias e quedas de conexao. Usado por test_pagina.py.
 
-     node confere_pagina.js <endereco> <modos|mouse|controles|toque|abertura|ticks|programa>    -> JSON {falhas: [...], conferidos: {...}} */
+     node confere_pagina.js <endereco> <modos|mouse|controles|toque|abertura|modelo|ticks|programa>    -> JSON {falhas: [...], conferidos: {...}} */
 'use strict';
 const { chromium } = require('playwright');
 const [, , url, roteiro] = process.argv;
@@ -104,6 +104,20 @@ const ROTEIROS = {
     await p.click('#cats-list label:first-child'); await p.waitForTimeout(150);
     const v = await p.evaluate(() => { const c = {}; GoldPainel.cena().marks.forEach(m => { c[m.cat] = 1; }); return [Object.keys(c), GoldPainel.dados().marks.some(m => m.cat === 'sr')]; });
     if (v[0].includes('sr') || !v[0].length || !v[1]) falha('categorias', 'desligar suportes e resistencias', v);
+    // "Historico 7 dias" ligado e desligado em seguida: a resposta do primeiro pedido chega por ultimo e nao pode ficar na tela
+    let guardada = null;
+    await p.route('**/api/news*', async r => {
+      const hist = /history=1/.test(r.request().url()), resposta = await r.fetch(), j = await resposta.json();
+      Object.assign(j.news, { ready: true, count: hist ? 777 : 333, last_run: hist ? 2 : 1 });
+      if (hist) guardada = () => r.fulfill({ response: resposta, json: j }); else await r.fulfill({ response: resposta, json: j });
+    });
+    await p.evaluate(() => document.getElementById('nhist').click());
+    for (let i = 0; i < 60 && !guardada; i++) await p.waitForTimeout(100);
+    await p.evaluate(() => document.getElementById('nhist').click());
+    if (!await espera(p, () => / de 333$/.test(document.getElementById('news-shown').textContent))) falha('noticias', 'a lista nao atualizou', await p.textContent('#news-shown'));
+    if (guardada) await guardada(); else falha('noticias', 'o teste nao segurou a resposta');
+    await p.waitForTimeout(400);
+    if (!/ de 333$/.test(await p.textContent('#news-shown'))) falha('noticias', 'a resposta velha cobriu a nova', await p.textContent('#news-shown'));
     conta('controles');
   },
   toque: async b => {
@@ -178,6 +192,32 @@ ROTEIROS.abertura = async b => {
   const s = await olha();
   if (s.espera || s.instrucoes || s.faixa || s.cenario === 'CONECTANDO') falha('abertura', 'entrou pela metade', s);
   conta('aberturas');
+};
+
+/* Modelo de previsao ocupado: precos e analise nao esperam por ele. Agenda sem resposta: a pagina diz. */
+ROTEIROS.modelo = async b => {
+  const p = await abre(b, 'modelo', 1440, 900);
+  const olha = () => p.evaluate(() => ({ previsao: !!GoldPainel.dados().forecast, candles: GoldPainel.dados().candles.length, marcas: GoldPainel.dados().marks.length,
+    selo: document.getElementById('sig-dir').textContent, nota: document.getElementById('sig-note').textContent, grafico: document.querySelector('.chart-card').textContent }));
+  await p.click('#mode button[data-v="completo"]'); await p.waitForTimeout(100);
+  const s = await olha();
+  if (s.previsao) falha('modelo', 'a pagina esperou a previsao para abrir');
+  if (s.candles < 300 || !s.marcas) falha('modelo', 'abriu sem os precos ou sem a analise', [s.candles, s.marcas]);
+  if (s.selo !== 'AGUARDANDO' || !/calculando a previsão/.test(s.nota)) falha('modelo', 'nao diz que esta calculando', [s.selo, s.nota]);
+  if (!s.grafico.includes('Previsão: calculando')) falha('modelo', 'a legenda nao diz que esta calculando');
+  if (!await espera(p, () => !!GoldPainel.dados().forecast, null, 25000)) falha('modelo', 'a previsao nao entrou sozinha');
+  await p.waitForTimeout(150);
+  const f = await olha();
+  if (f.selo === 'AGUARDANDO' || /calculando/.test(f.nota) || f.grafico.includes('Previsão: calculando')) falha('modelo', 'o aviso ficou na tela depois da previsao', [f.selo, f.nota]);
+  conta('previsoes');
+  const muda = await p.evaluate(() => { const c = document.getElementById('card-cal'); return c.hidden ? '' : c.textContent; });
+  if (!muda.includes('A agenda não respondeu')) falha('agenda', 'a pagina nao avisa que a agenda nao respondeu', muda);
+  conta('agendas');
+  await p.waitForTimeout(9000);                      // o backtest esta usando o modelo: os pedidos de precos continuam rapidos
+  const t = await p.evaluate(() => performance.getEntriesByType('resource').filter(x => x.name.includes('/api/data')).map(x => Math.round(x.duration)));
+  // o primeiro faz toda a analise (devagar, com a maquina ocupada); a previsao leva 8 s, e nenhum pode ter esperado por ela
+  if (t[0] >= 8000 || Math.max(...t.slice(1)) >= 4000) falha('modelo', 'um pedido de precos esperou o modelo', t);
+  conta('pedidos', t.length);
 };
 
 /* O programa no ar e o problema no MetaTrader 5: ticks parados e terminal fechado. */

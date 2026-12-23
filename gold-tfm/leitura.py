@@ -89,7 +89,8 @@ class Leitura:
         c = {"now": now, "src": src, "health": app.mt5_health(now), "mt5": app.MT5.state(), "market_open": app.market_open(now),
              "uptime": now - (radar.get("started") or now), "radar": bool(radar.get("enabled")), "readings": dict(self.rows),
              "news": {"last_run": snap.get("last_run"), "sources_ok": snap.get("sources_ok") or 0,
-                      "sources_total": snap.get("sources_total") or 0, "error": radar.get("news_error")}}
+                      "sources_total": snap.get("sources_total") or 0, "error": radar.get("news_error"),
+                      "agenda": app.AGENDA["recebida"], "agenda_erro": (app.AGENDA["dados"] or {}).get("error")}}
         folder = (app.MT5.terminal or {}).get("data_path") if app.MT5.connected else None
         c["robot"] = app.cached(("robo", folder), 2, lambda: {"installed": mt5bridge.robot_installed(folder),
                                                               "life": mt5bridge.read_robot(folder)})
@@ -192,6 +193,10 @@ class Leitura:
         return wrong is None
 
     # ---------------------------------------------------------------- rotina
+
+    def pronta(self):
+        """Todos os periodos ja foram lidos ao menos uma vez?"""
+        return self.src is not None and len(self.rows) == len(PLAN[self.src])
 
     def step(self, now=None):
         """Um passo da rotina. Um periodo com problema nao impede os outros."""

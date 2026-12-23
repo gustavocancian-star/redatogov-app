@@ -153,6 +153,20 @@ def test_fvg_e_order_block():
     assert bull(run(bars).obs)["state"] == "invalido"
 
 
+def test_fvg_quase_preenchida_continua_aberta():
+    """99,8% preenchida ainda e uma lacuna: arredondada para 100%, a verificacao de saude a acusava como erro."""
+    import saude
+    bars = path(BASE + BASE + [100.6, 100.2])
+    add(bars, 100.2, 100.4, 99.6, 99.8)
+    add(bars, 99.8, 103.2, 99.7, 103.0)
+    add(bars, 103.0, 106.5, 102.9, 106.3)             # lacuna de 100,4 a 102,9
+    add(bars, 106.3, 106.4, 100.405, 101.9)           # desce quase ate o fim dela
+    an = st.analyze(bars, "1h", closed_upto=len(bars))
+    g = [x for x in an["fvgs"] if x["dir"] == "bull"][-1]
+    assert (g["lo"], g["hi"], g["fill"]) == (100.4, 102.9, 0.99), g
+    assert not [x for x in saude.check_marks(an, bars)[1] if "FVG" in x], saude.check_marks(an, bars)
+
+
 def test_volume_relativo():
     closes = [100 + (i % 2) * 0.3 for i in range(400)]
     vols = [100.0] * 400

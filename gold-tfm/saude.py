@@ -19,6 +19,7 @@ from visual import INFO_KEYS, TF_NAME, num, plural, preco
 OK, AVISO, FALHA, NEUTRO = "ok", "aviso", "falha", "neutro"
 TICK_OK = 20              # segundos sem tick, com o mercado aberto, antes de avisar
 NEWS_MAX = 720            # segundos entre duas verificacoes de noticias (a rotina roda a cada 300)
+AGENDA_MAX = 6 * 3600     # a agenda da semana e pedida a cada hora
 RETURN_MAX = 20           # segundos: idade maxima da resposta de um grafico do MetaTrader 5
 LOOP_MAX = 30             # segundos: a rotina de mercado roda a cada 2
 PAGE_MAX = 300            # segundos: validade do teste feito pela pagina aberta
@@ -535,6 +536,13 @@ def c_news(c):
         return item(n, key, title, FALHA, "Nenhuma fonte de notícias respondeu.", proof)
     if w["sources_ok"] < w["sources_total"] / 2.0:
         return item(n, key, title, AVISO, "Menos da metade das fontes respondeu.", proof)
+    agenda = w.get("agenda")
+    if agenda is None:
+        return item(n, key, title, AVISO, "A agenda econômica não respondeu: sem avisos antes dos indicadores importantes.",
+                    "%s; agenda: %s" % (proof, w.get("agenda_erro") or "sem resposta"))
+    proof += "; agenda econômica recebida há %s" % ago(c["now"] - agenda)
+    if c["now"] - agenda > AGENDA_MAX:
+        return item(n, key, title, AVISO, "A agenda econômica está sem atualização há %s." % ago(c["now"] - agenda), proof)
     return item(n, key, title, OK, "Fontes verificadas a cada 5 minutos.", proof)
 
 

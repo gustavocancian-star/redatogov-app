@@ -1,6 +1,6 @@
 /* Usa a Central de Alertas num navegador de verdade (Chromium, pelo Playwright). Usado por test_central.py.
 
-     node confere_central.js <endereco> <som|abas|silencio|avisos|telas|fechado>    -> JSON {falhas: [...], conferidos: {...}}
+     node confere_central.js <endereco> <som|abas|celular|silencio|avisos|telas|fechado>    -> JSON {falhas: [...], conferidos: {...}}
 
    O navegador roda com a regra normal de audio: sem um clique do usuario, nada toca. Cada inicio de audio fica anotado em __toques. */
 'use strict';
@@ -57,6 +57,11 @@ const ROTEIROS = {
     if (!await autoriza(p)) falha('autorizacao', 'o clique nao liberou o som', await como(p));
     if (await p.isVisible('#as-liberar')) falha('autorizacao', 'o pedido continua na tela');
     if (await texto(p, '#as-saida') !== 'Este navegador') falha('autorizacao', 'quem fala', await texto(p, '#as-saida'));
+    // clicar em testar no instante em que o som foi liberado: a pagina ainda guarda o estado de antes, e nao pode recusar
+    await p.evaluate(() => { const e = GoldAssistente.teste().estado; e.fala_por = null; e.saidas.forEach(s => { s.disponivel = false; }); document.getElementById('as-testar').click(); });
+    if (!await espera(p, () => window.__toques.length === 1)) falha('testar', 'o clique logo depois da autorizacao foi recusado', await texto(p, '#as-erro'));
+    if (!await espera(p, () => !GoldAssistente.teste().estado.falando && !GoldAssistente.teste().tocando, null, 9000)) falha('testar', 'nao terminou');
+    await p.evaluate(() => { window.__toques.length = 0; });
     // uma mensagem comum: sinal e fala em um audio so
     await evento(p, 'classe=oportunidade&prio=media&d=-1&titulo=Segundo');
     if (!await espera(p, () => window.__toques.length === 1)) falha('mensagem', 'nao tocou', await como(p));
@@ -82,7 +87,16 @@ const ROTEIROS = {
     if (!await espera(p, () => /Urgente/.test(document.getElementById('as-ultima').textContent))) falha('critica', 'nao virou a ultima comunicacao');
     conta('critica'); conta('ditas');
     await p.click('#al-vistas button[data-v="mensagens"]');
-    if (!await espera(p, () => document.querySelectorAll('#as-mensagens li.m-falado').length === 3 && document.querySelectorAll('#as-mensagens li.m-interrompido').length === 1)) falha('mensagens', 'registro', await texto(p, '#as-mensagens'));
+    if (!await espera(p, () => document.querySelectorAll('#as-mensagens li.m-falado').length === 4 && document.querySelectorAll('#as-mensagens li.m-interrompido').length === 1)) falha('mensagens', 'registro', await texto(p, '#as-mensagens'));
+    // uma resposta velha que chega por ultimo nao cobre a nova
+    let guardada = null;
+    await p.route('**/api/assistente/comunicacoes', r => { if (guardada) return r.continue(); guardada = () => r.fulfill({ json: { linhas: [] } }); });
+    await p.click('#al-vistas button[data-v="mensagens"]');
+    for (let i = 0; i < 60 && !guardada; i++) await p.waitForTimeout(100);
+    await p.click('#al-vistas button[data-v="mensagens"]'); await p.waitForTimeout(500);
+    if (guardada) await guardada(); else falha('mensagens', 'o teste nao segurou a resposta');
+    await p.waitForTimeout(400);
+    if (await p.evaluate(() => document.querySelectorAll('#as-mensagens li.m-falado').length) !== 4) falha('mensagens', 'a resposta velha cobriu a nova', await texto(p, '#as-mensagens'));
   },
 
   /* Duas abas do mesmo navegador: um aparelho, uma voz. Fechada a que tocava, a outra assume. */
@@ -112,6 +126,32 @@ const ROTEIROS = {
     await evento(p2, 'classe=confirmacao&prio=alta&d=-1&titulo=B');
     if (!await espera(p2, () => window.__toques.length === 1, null, 16000)) falha('aba 2', 'nao tocou depois de assumir', await como(p2));
     conta('trocas');
+  },
+
+  /* Acesso de fora, como pelo Tailscale: o celular so fala os avisos se for escolhido. O que e pedido nele toca nele. */
+  celular: async b => {
+    const p = await abre(await contexto(b, 390, 844, true, { extraHTTPHeaders: { 'X-Forwarded-For': '100.64.0.7' } }), 'celular');
+    if (!await espera(p, () => GoldAssistente.teste().tipo === 'aparelho')) falha('celular', 'nao foi reconhecido como outro aparelho', await como(p));
+    await evento(p, 'classe=confirmacao&prio=alta&titulo=Antes');
+    await p.waitForTimeout(3000);
+    if ((await toques(p)).length) falha('celular', 'tocou sem ser escolhido');
+    conta('mudo');
+    await central(p, true); await p.tap('#as-liberar-btn');
+    if (!await espera(p, () => { const t = GoldAssistente.teste(); return t.audio === 'pronto' && t.estado.config.quem_fala === 'aparelho' && t.estado.fala_por === 'aparelho'; })) falha('celular', 'o toque nao passou a voz para ele', await como(p));
+    await evento(p, 'classe=confirmacao&prio=alta&d=-1&titulo=No celular');
+    if (!await espera(p, () => window.__toques.length === 1, null, 16000)) falha('celular', 'o aviso nao tocou', await como(p));
+    if (!await espera(p, () => { const u = GoldAssistente.teste().estado.ultima; return !!u && u.titulo === 'No celular' && u.saida === 'aparelho'; })) falha('celular', 'o registro nao diz onde tocou', await como(p));
+    conta('ditas');
+    // a voz volta para o computador, que nao esta tocando: o celular se cala, mas responde ao que for pedido nele
+    await p.evaluate(() => fetch('/api/assistente', { method: 'POST', headers: { 'X-Requested-With': 'goldtfm', 'Content-Type': 'application/json' }, body: '{"quem_fala":"auto","intervalo":10}' }));
+    if (!await espera(p, () => { const e = GoldAssistente.teste().estado; return e.config.quem_fala === 'auto' && !e.fala_por && !e.falando; }, null, 16000)) falha('celular', 'a voz nao voltou para o computador', await como(p));
+    await p.waitForTimeout(11000);
+    await evento(p, 'classe=confirmacao&prio=alta&titulo=No computador');
+    await p.waitForTimeout(3000);
+    if ((await toques(p)).length !== 1) falha('celular', 'tocou um aviso que era do computador');
+    await p.tap('#as-agora');
+    if (!await espera(p, () => window.__toques.length === 2, null, 8000)) falha('celular', 'nao respondeu a "Ouvir a situacao agora"', await texto(p, '#as-erro'));
+    conta('pedidos');
   },
 
   silencio: async b => {
@@ -229,10 +269,21 @@ const ROTEIROS = {
         await p.selectOption('#aj-tipos label:nth-child(1) select', 'registro');
         await p.click('#aj-tfs label:nth-of-type(1) input');
         await p.click('#aj-onde tbody tr:nth-child(4) td:nth-child(3) input');
+        // duas mudancas seguidas, e a resposta da primeira chega depois da segunda: a tela nao pode voltar ao ajuste antigo
+        await p.route('**/api/assistente', async r => {
+          if (!/"intervalo"/.test(r.request().postData() || '')) return r.continue();
+          const resposta = await r.fetch();
+          guardada = () => r.fulfill({ response: resposta });
+        });
+        let guardada = null;
         await p.selectOption('#aj-intervalo', '300');
+        for (let i = 0; i < 60 && !guardada; i++) await p.waitForTimeout(100);
         await p.selectOption('#aj-quem', 'aparelho');
         if (!await espera(p, () => { const c = GoldAssistente.teste().estado.config; return Object.values(c.eventos).filter(x => x === 'registro').length === 1 && c.periodos['5m'] === false && c.interfaces.mt5.voz === false && c.intervalo === 300 && c.quem_fala === 'aparelho'; })) falha('ajustes', 'nao guardou', (await como(p)).estado.config);
-        if (await p.isHidden('#aj-aparelho-box')) falha('ajustes', 'falta escolher o aparelho');
+        if (guardada) await guardada(); else falha('ajustes', 'o teste nao segurou a primeira resposta');
+        await p.waitForTimeout(400);
+        if (await p.isHidden('#aj-aparelho-box') || await p.inputValue('#aj-quem') !== 'aparelho') falha('ajustes', 'a tela voltou ao ajuste antigo', (await como(p)).estado.config.quem_fala);
+        await p.unroute('**/api/assistente');
         if (await p.evaluate(() => document.querySelectorAll('#aj-onde tbody tr:nth-child(1) button:disabled').length) !== 1) falha('ajustes', 'Testar ligado em uma interface fechada');
         await p.selectOption('#aj-quem', 'auto'); await p.waitForTimeout(300);
         conta('ajustes');

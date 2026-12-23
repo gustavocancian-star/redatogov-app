@@ -139,7 +139,7 @@ class Model:
     def __init__(self):
         self.ready = threading.Event()
         self.error = None
-        self.lock = threading.Lock()
+        self.vez, self.ocupado, self.na_fila = threading.Condition(), False, 0
         self.model = None
         self.loaded_in = None
 
@@ -162,10 +162,23 @@ class Model:
             self.error = "%s: %s" % (e.__class__.__name__, e)
             traceback.print_exc()
 
-    def forecast(self, series_list, horizon):
-        """-> quantis (n_series, horizon, 9) para os niveis 10%..90%."""
-        with self.lock:
+    def forecast(self, series_list, horizon, ao_vivo=False):
+        """-> quantis (n_series, horizon, 9) para os niveis 10%..90%.
+
+        Uma conta por vez. A do grafico (ao_vivo) passa na frente da do backtest, que e longa e feita em blocos: com uma
+        trava simples o backtest a pegava de volta antes de quem esperava, e o grafico so era atendido no fim dele.
+        """
+        with self.vez:
+            self.na_fila += bool(ao_vivo)
+            self.vez.wait_for(lambda: not self.ocupado and (ao_vivo or not self.na_fila))
+            self.na_fila -= bool(ao_vivo)
+            self.ocupado = True
+        try:
             _, q = self.model.forecast(horizon=horizon, inputs=[np.asarray(s, dtype=np.float32) for s in series_list])
+        finally:
+            with self.vez:
+                self.ocupado = False
+                self.vez.notify_all()
         q = np.sort(np.asarray(q, dtype=np.float64)[:, :, 1:], axis=2)  # indice 0 e a media
         return q
 
@@ -175,22 +188,73 @@ MODEL = Model()
 
 # ------------------------------------------------------------------- dados
 
-_cache = {}
+_cache = {}                # chave -> (feito em, valor, marca, validade em segundos)
 _cache_lock = threading.Lock()
 
 
-def cached(key, ttl, fn):
+def em_cache(key, ttl, marca=None):
+    """-> (achou, valor)"""
     with _cache_lock:
         hit = _cache.get(key)
-        if hit and time.time() - hit[0] < ttl:
-            return hit[1]
-    val = fn()
+    achou = hit is not None and hit[2] == marca and time.time() - hit[0] < ttl
+    return achou, hit[1] if achou else None
+
+
+def guarda(key, ttl, val, marca=None):
     with _cache_lock:
-        _cache[key] = (time.time(), val)
-        if len(_cache) > 64:  # descarta as entradas mais antigas
-            for old in sorted(_cache, key=lambda k: _cache[k][0])[:len(_cache) - 48]:
-                del _cache[old]
+        now = time.time()
+        _cache[key] = (now, val, marca, ttl)
+        if len(_cache) > 64:  # sai primeiro o que ja venceu; so depois, o mais antigo
+            for k in [k for k, v in _cache.items() if now - v[0] >= v[3]]:
+                del _cache[k]
+            for k in sorted(_cache, key=lambda k: _cache[k][0])[:max(0, len(_cache) - 48)]:
+                del _cache[k]
+
+
+def cached(key, ttl, fn, marca=None):
+    """O resultado de fn, guardado por ttl segundos.
+
+    marca: de que dados ele saiu (o ultimo candle, o preco). Mudou a marca, ele e refeito no mesmo lugar. Posta na chave,
+    ela criaria um item a cada mudanca de preco e expulsaria o que ainda vale.
+    """
+    achou, val = em_cache(key, ttl, marca)
+    if not achou:
+        val = fn()
+        guarda(key, ttl, val, marca)
     return val
+
+
+class Contas:
+    """Contas demoradas (a previsao do modelo, a agenda da internet) fora do pedido da tela.
+
+    Cada uma roda uma vez so, em segundo plano. Quem pede espera ate `espera` segundos contados do comeco da conta; se nao
+    deu tempo, segue sem o resultado e o encontra pronto num dos proximos pedidos.
+    """
+
+    def __init__(self):
+        self.lock, self.andando = threading.Lock(), {}
+
+    def faz(self, nome, chave, fn, espera):
+        """-> (terminou, valor); uma conta que falhou termina com valor None."""
+        with self.lock:
+            conta = self.andando.get(chave)
+            if conta is None:
+                conta = self.andando[chave] = {"fim": threading.Event(), "valor": None, "inicio": time.monotonic()}
+                threading.Thread(target=self._roda, args=(nome, chave, conta, fn), name="conta", daemon=True).start()
+        return conta["fim"].wait(max(0.0, conta["inicio"] + espera - time.monotonic())), conta["valor"]
+
+    def _roda(self, nome, chave, conta, fn):
+        try:
+            conta["valor"] = fn()
+        except Exception as e:  # noqa: BLE001 - fica nos registros; a tela segue sem este resultado
+            note_error(nome, e)
+        finally:
+            with self.lock:
+                self.andando.pop(chave, None)
+            conta["fim"].set()
+
+
+CONTAS = Contas()
 
 
 def http_json(url, timeout=20):
@@ -419,8 +483,8 @@ def mtf_trends(src, main=None):
             bars = load_bars(tf, src)
             if len(bars) < 60:
                 continue
-            key = ("trend", src, tf, bars[-1][0], round(bars[-1][4], 1))
-            tr = cached(key, 120, lambda b=bars, t=tf: structure.trend_of(b[-800:], t))
+            tr = cached(("trend", src, tf), 120, lambda b=bars, t=tf: structure.trend_of(b[-800:], t),
+                        (bars[-1][0], round(bars[-1][4], 1)))
             if tr:
                 out.append(dict(tr, role=TF_ROLES[tf]))
         except Exception:  # noqa: BLE001 - um periodo sem dados nao derruba os outros
@@ -1207,6 +1271,33 @@ def prepare(p, live=True):
     return src, raw, bars, basis, warnings, feed
 
 
+ESPERA_MODELO = 0.7        # segundos que a tela espera pela previsao; passou disso, os precos e a analise saem sem ela
+ESPERA_TROCA = 2.0         # na troca de candle ja havia uma previsao na tela: espera um pouco mais, para ela nao piscar
+
+
+def previsao(src, symbol, tf, closes, steps, marca):
+    """-> (quantis, erro). Sem os dois, o modelo ainda esta calculando e a previsao sai num dos proximos pedidos."""
+    key, falha = ("fc", src, symbol, tf, steps), ("fc-falha",)
+    achou, q = em_cache(key, 3600, marca)
+    if achou:
+        return q, None
+
+    def conta():
+        try:
+            return cached(key, 3600, lambda: MODEL.forecast([closes], steps, ao_vivo=True)[0], marca)
+        except Exception as e:
+            guarda(falha, 60, "a previsão falhou (%s)" % e.__class__.__name__)       # um minuto sem tentar de novo
+            raise
+
+    if not em_cache(falha, 60)[0]:
+        with _cache_lock:
+            havia = key in _cache
+        terminou, q = CONTAS.faz("previsão do modelo", key + (marca,), conta, ESPERA_TROCA if havia else ESPERA_MODELO)
+        if terminou and q is not None:
+            return q, None
+    return None, em_cache(falha, 60)[1]
+
+
 def api_data(p):
     src, raw, bars, basis, warnings, feed = prepare(p)
     atr = atr_series(bars)
@@ -1286,8 +1377,11 @@ def api_data(p):
     skip = len(raw) - len(hist)
     closes = [b[4] for b in hist][-MAX_CONTEXT:]
     steps = p["h"] + skip
-    key = ("fc", src, info["symbol"], p["tf"], steps, hist[-1][0])
-    q = cached(key, 3600, lambda: MODEL.forecast([closes], steps)[0])[skip:] - (basis or 0.0)
+    q, erro = previsao(src, info["symbol"], p["tf"], closes, steps, hist[-1][0])
+    if q is None:                         # a pagina mostra o resto agora e pergunta de novo em seguida
+        out["model"]["error"] = erro
+        return out
+    q = q[skip:] - (basis or 0.0)
     times = future_times(bars[-1][0], p["h"], p["tf"], src)
     out["forecast"] = {"times": times, "q": np.round(q, 2).tolist(), "levels": [10, 20, 30, 40, 50, 60, 70, 80, 90]}
     plan = make_plan(last, last_atr, q, p["k"], p["sm"], p["rr"], p["side"])
@@ -1563,34 +1657,29 @@ def api_backtest(p):
 
 
 CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
-
-
-_calendar_lock = threading.Lock()
+AGENDA = {"dados": None, "vence": 0.0, "recebida": None}       # fora do _cache, de onde outros valores a expulsariam
+AGENDA_ESPERA = 3.0
 
 
 def api_calendar():
     """Indicadores dos EUA de impacto alto e medio desta semana (movem o ouro).
 
-    Vai a internet no maximo uma vez por hora (dois minutos depois de uma falha), e uma rotina por vez: as outras
-    usam o que ja havia. Sem isso, com a agenda fora do ar cada analise esperaria a tentativa terminar.
+    Vai a internet no maximo uma vez por hora (dois minutos depois de uma falha), em segundo plano. Ninguem fica preso a
+    um site lento: so a primeira busca e esperada, por 3 segundos no maximo.
     """
-    with _cache_lock:
-        hit = _cache.get(("calendar",))
-    if hit and time.time() - hit[0] < 3600:
-        return hit[1]
-    if not _calendar_lock.acquire(blocking=hit is None):
-        return hit[1]
-    try:
-        with _cache_lock:
-            new = _cache.get(("calendar",))
-        if new and new is not hit and time.time() - new[0] < 3600:
-            return new[1]                             # outra rotina buscou enquanto esta esperava
-        out = _fetch_calendar(hit[1]["events"] if hit else [])
-        with _cache_lock:
-            _cache[("calendar",)] = (time.time() - (3600 - 120 if out["error"] else 0), out)
-        return out
-    finally:
-        _calendar_lock.release()
+    if time.time() >= AGENDA["vence"]:
+        CONTAS.faz("agenda econômica", "agenda", _busca_agenda, 0.0 if AGENDA["dados"] else AGENDA_ESPERA)
+    return AGENDA["dados"] or {"events": [], "error": "aguardando"}
+
+
+def _busca_agenda():
+    now = time.time()
+    if now < AGENDA["vence"]:
+        return                            # a busca anterior acabou de terminar
+    AGENDA["vence"] = now + 120           # mesmo que a resposta venha estragada, a proxima tentativa espera dois minutos
+    out = _fetch_calendar(AGENDA["dados"]["events"] if AGENDA["dados"] else [])
+    now = time.time()
+    AGENDA.update(dados=out, vence=now + (120 if out["error"] else 3600), recebida=AGENDA["recebida"] if out["error"] else now)
 
 
 def _fetch_calendar(last_known):
@@ -1598,9 +1687,11 @@ def _fetch_calendar(last_known):
         data = http_json(CALENDAR_URL, timeout=12)
     except Exception as e:  # noqa: BLE001 - sem agenda o painel segue funcionando
         return {"events": last_known, "error": e.__class__.__name__}
+    if not isinstance(data, list):
+        return {"events": last_known, "error": "resposta inesperada"}
     events = []
-    for e in data if isinstance(data, list) else []:
-        if e.get("country") != "USD" or e.get("impact") not in ("High", "Medium"):
+    for e in data:
+        if not isinstance(e, dict) or e.get("country") != "USD" or e.get("impact") not in ("High", "Medium"):
             continue
         try:
             t = int(datetime.fromisoformat(e["date"]).timestamp())
@@ -1655,7 +1746,7 @@ def api_scalp():
         rows, sp = _m1_com_spread(SCALP_CANDLES_AGORA)
         return scalp.agora(rows, sp, spread_atual=q.get("spread"))
 
-    ag = cached(("scalp_agora", MT5.symbol, int(time.time() // 60)), 120, calc)
+    ag = cached(("scalp_agora", MT5.symbol), 120, calc, int(time.time() // 60))
     if q.get("spread"):
         ag = dict(ag, spread=q["spread"], custo_pct=round(100.0 * q["spread"] / scalp.ALVO, 1))
     return dict(base, symbol=MT5.symbol, agora=ag, contrato=MT5.spec.get("contract_size") or 100.0)
@@ -1679,7 +1770,7 @@ def api_scalp_lab():
         rows, sp = _m1_com_spread(count)
         return scalp.laboratorio(rows, sp)
 
-    out = cached(("scalp_lab", MT5.symbol, count, int(time.time() // 900)), 900, calc)
+    out = cached(("scalp_lab", MT5.symbol, count), 900, calc, int(time.time() // 900))
     return dict(out, symbol=MT5.symbol, contrato=MT5.spec.get("contract_size") or 100.0)
 
 
@@ -1933,13 +2024,21 @@ def endereco():
     return host, port, "http://%s:%d" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
 
 
+def carrega_modelo(limite=20.0):
+    """O modelo e opcional e pesado para abrir: espera a primeira analise ficar pronta, para os precos nao disputarem com ele."""
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim and RADAR["enabled"] and not LEITURA.pronta():
+        time.sleep(0.2)
+    MODEL.load()
+
+
 def liga():
-    """Comeca o trabalho em segundo plano: modelo, MetaTrader 5, analise, noticias e assistente."""
-    threading.Thread(target=MODEL.load, daemon=True).start()
+    """Comeca o trabalho em segundo plano: MetaTrader 5, analise, noticias, assistente e, por ultimo, o modelo."""
     if MT5_ENABLED:
         MT5.start()  # procura o MetaTrader 5 em segundo plano (so leitura de cotacoes)
     if CONFIG.get("radar_enabled", True) is not False and os.environ.get("GOLD_TFM_RADAR", "1") != "0":
         start_radar()   # rotina de mercado (2 s) e rotina de noticias (5 min), independentes
+    threading.Thread(target=carrega_modelo, daemon=True).start()
 
 
 def encerra(codigo=0):

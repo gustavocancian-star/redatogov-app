@@ -109,6 +109,7 @@ class Assistente:
         self.avisos = []                                   # funcoes que mostram um aviso visual no computador (programa.py)
         self.contagem = {"dia": None, "eventos": 0, "comunicados": 0}
         self._ultimo_estado, self._conferido = None, 0.0
+        self.vida, self.ordem = uuid.uuid4().hex[:8], 0    # cada estado sai numerado: as respostas podem chegar as paginas fora de ordem
         nucleo.ouvintes.append(self.recebe)
 
     # ---------------------------------------------------------------- configuracao
@@ -289,9 +290,14 @@ class Assistente:
     def _proxima(self, now):
         if not self.fila:
             return None
-        topo = max(self.fila, key=lambda m: (m["pedido"], m["prioridade"], m["seq"]))
+        ordem = sorted(self.fila, key=lambda m: (m["pedido"], m["prioridade"], m["seq"]))
+        if self.atual and ordem[-1]["pedido"]:
+            ordem.pop()                                    # o pedido espera a fala terminar, mas nao segura um aviso critico
+        if not ordem:
+            return None
+        topo = ordem[-1]
         if topo["pedido"]:
-            return topo if not self.atual else None
+            return topo
         if topo["classe"] == "sistema" and now - topo["chegou"] < FIRMEZA:
             return None                                    # uma queda de poucos segundos nao vira aviso
         if now - max(m["chegou"] for m in self.fila) < AGRUPA and now - min(m["chegou"] for m in self.fila) < 2 * AGRUPA:
@@ -602,6 +608,7 @@ class Assistente:
         with self.trava:
             now, c = self.clock(), self.cfg
             a = self.atual
+            self.ordem += 1
             silencio = self.silenciado()
             saidas = [{"id": s, "nome": NOME_INTERFACE[s], "disponivel": self._disponivel(s, now), **c["interfaces"][s]} for s in INTERFACES]
             pode = [s for s in saidas if s["disponivel"] and (s["voz"] or s["sons"])]
@@ -610,6 +617,7 @@ class Assistente:
             with self.nucleo.lock:
                 ev = next((r for r in reversed(self.nucleo.alerts) if r.get("prioridade") and r["prioridade"] != "baixa"), None)
             return {
+                "vida": self.vida, "ordem": self.ordem,
                 "estado": "pausado" if not c["ativo"] or not (c["sons"] or c["voz"]) else ("silenciado" if silencio else "ativo"),
                 "silencio_ate": c["silencio_ate"] if silencio else 0, "agora": int(now), "fila": len(self.fila),
                 "falando": {"titulo": a["msg"]["titulo"], "saida": a["saida"], "voz": a["voz"], "seq": a["msg"]["seq"]} if a and a["espera"] is None

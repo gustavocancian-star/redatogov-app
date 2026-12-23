@@ -68,7 +68,7 @@
   var S = loadSettings();
   var state = {
     data: null, rows: [], seq: 0, timer: null, viewKey: null, fcByTime: {}, priceLines: [], scaleExtra: null,
-    calendar: [], calendarAt: 0, future: [],
+    calendar: [], calendarNext: 0, calendarErr: '', future: [],
     news: null, alerts: [], alertSeq: 0, alertRev: null, alertsBusy: false, alertsLoaded: false, unread: 0, radar: null, newsSig: null, alertSig: null,
     offsetH: null, srcId: null, suspended: null, askLine: null, quoteBusy: false, lastGood: 0, vivoEm: 0, mudo: null,
     marks: [], spec: null, emas: {}, ver: 0, cena: null, cenaKey: '', sel: null, over: null, toque: false, saude: null,
@@ -759,7 +759,8 @@
     }
     if (S.hide) box.appendChild(el('span', '', 'Marcações ocultas. A IA continua analisando: clique em Mostrar para vê-las.'));
     if (nivel === 3 && S.bands && state.data && !state.data.forecast) {
-      box.appendChild(el('span', '', state.data.model.error ? 'Previsão indisponível: veja a aba Risco' : 'Previsão: carregando o modelo'));
+      box.appendChild(el('span', '', { erro: 'Previsão indisponível: veja a aba Risco', calculando: 'Previsão: calculando',
+        carregando: 'Previsão: carregando o modelo' }[faltaPrevisao(state.data)]));
     }
   }
 
@@ -980,22 +981,29 @@
     })[0] || null;
   }
 
+  /* Por que ainda nao ha previsao: 'erro', 'carregando' ou 'calculando'. Vazio quando ha. */
+  function faltaPrevisao(d) {
+    return d.forecast ? '' : d.model.error ? 'erro' : d.model.ready ? 'calculando' : 'carregando';
+  }
+
   function renderSignal() {
-    var d = state.data, p = d.forecast ? d.plan : null, badge = $('sig-dir'), card = $('card-signal');
+    var d = state.data, p = d.forecast ? d.plan : null, falta = faltaPrevisao(d), badge = $('sig-dir'), card = $('card-signal');
     var ids = ['sig-entry', 'sig-target', 'sig-stop', 'sig-exit-t', 'sig-rr', 'sig-be', 'sig-cost'];
     var subs = ['sig-entry-t', 'sig-target-d', 'sig-stop-d', 'sig-rr-sub', 'sig-cost-sub'];
     if (!p) {
       badge.className = 'badge';
       card.className = 'card';
-      badge.textContent = d.model.ready ? 'SEM VIÉS' : 'AGUARDANDO';
+      badge.textContent = falta ? 'AGUARDANDO' : 'SEM VIÉS';
       setText('sig-sub', '');
       ids.forEach(function (id) { $(id).textContent = '—'; });
       subs.forEach(function (id) { setText(id, ''); });
       $('sig-rr').className = '';
-      setText('sig-note', d.model.ready
-        ? 'A mediana prevista termina no mesmo preço de agora: o modelo não aponta direção. Escolha Compra ou Venda para avaliar um plano seu.'
-        : (d.model.error ? 'O modelo não carregou: ' + d.model.error
-          : 'O modelo está sendo carregado. Na primeira execução ele é baixado (cerca de 900 MB).'), 'note');
+      setText('sig-note', {
+        '': 'A mediana prevista termina no mesmo preço de agora: o modelo não aponta direção. Escolha Compra ou Venda para avaliar um plano seu.',
+        erro: (d.model.ready ? 'Sem previsão agora: ' : 'O modelo não carregou: ') + d.model.error,
+        calculando: 'O modelo está calculando a previsão deste candle. Ela aparece sozinha; o resto da tela já está atualizado.',
+        carregando: 'O modelo está sendo carregado. Na primeira execução ele é baixado (cerca de 900 MB).'
+      }[falta], 'note');
       return;
     }
     var long = p.dir === 'long', sgn = long ? 1 : -1;
@@ -1229,8 +1237,10 @@
   function renderCalendar() {
     var now = Date.now() / 1000, list = $('cal-list');
     var evs = state.calendar.filter(function (e) { return e.time > now - 3 * 3600; }).slice(0, 8);
-    $('card-cal').hidden = evs.length === 0;
+    var muda = !state.calendar.length && !!state.calendarErr;
+    $('card-cal').hidden = !evs.length && !muda;
     list.innerHTML = '';
+    if (muda) list.appendChild(el('li', 'sem-agenda', 'A agenda não respondeu: o painel está sem os avisos antes dos indicadores importantes. Confira os horários em outra fonte.'));
     evs.forEach(function (e) {
       var li = document.createElement('li');
       var mins = (e.time - now) / 60;
@@ -1264,13 +1274,20 @@
   }
 
   function loadCalendar() {
-    if (Date.now() - state.calendarAt < 30 * 60 * 1000) return;
-    state.calendarAt = Date.now();
-    getJson('/api/calendar').then(function (res) {
-      state.calendar = Array.isArray(res.events) ? res.events : [];
-      renderCalendar();
-      if (state.data) { render(); renderSignal(); }
-    }).catch(function () { state.calendarAt = Date.now() - 25 * 60 * 1000; });   // tenta de novo em 5 min
+    if (Date.now() < state.calendarNext) return;
+    state.calendarNext = Date.now() + 30 * 60 * 1000;
+    getJson('/api/calendar').then(usaAgenda, function (e) {       // com erro, a resposta ainda traz os eventos ja conhecidos
+      if (e.payload && Array.isArray(e.payload.events)) usaAgenda(e.payload); else state.calendarNext = Date.now() + 5 * 60 * 1000;
+    });
+  }
+
+  function usaAgenda(res) {
+    var espera = res.error === 'aguardando';                      // a primeira busca ainda nao terminou
+    state.calendar = Array.isArray(res.events) ? res.events : [];
+    state.calendarErr = espera ? '' : res.error || '';
+    if (res.error) state.calendarNext = Date.now() + (espera ? 10 : 150) * 1000;
+    renderCalendar();
+    if (state.data) { render(); renderSignal(); }
   }
 
   function banner(text, isError) {
@@ -1677,7 +1694,9 @@
   }
 
   function loadNews() {
+    var vez = state.newsVez = (state.newsVez || 0) + 1;              // so vale a resposta do ultimo pedido: o periodo e o filtro mudam no meio
     getJson('/api/news?tf=' + encodeURIComponent(S.tf) + '&src=' + S.src + (S.nhist ? '&history=1' : '')).then(function (res) {
+      if (vez !== state.newsVez) return;
       var had = state.news && state.news.news ? state.news.news.last_run : null;
       state.news = res;
       renderNewsPanel();
@@ -2103,7 +2122,7 @@
       // o erro do modelo opcional aparece na aba Risco e na legenda do modo Completo: nao ocupa o alto da tela
       banner((d.warnings || []).filter(function (w) { return !(d.feed && d.feed.stale && w.indexOf(d.feed.text) === 0); }).join(' '), false);
       setTimeout(autoteste, 600);
-      schedule(d.model.ready || d.model.error ? (d.refresh_s || 30) * 1000 : 3000);
+      schedule({ carregando: 3000, calculando: 1500 }[faltaPrevisao(d)] || (d.refresh_s || 30) * 1000);
       maybeRunBacktest();
     }).catch(function (e) {
       if (my !== state.seq) return;

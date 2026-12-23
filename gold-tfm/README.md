@@ -573,7 +573,8 @@ há base estatística. Clicar abre a análise completa no painel lateral.
   com o gráfico**. "Histórico 7 dias" mostra o que o programa guardou.
 - **Alertas:** a Central de Alertas Inteligentes: assistente de voz, avisos, histórico, mensagens ditas e ajustes (veja
   "Avisos por som e voz").
-- **Risco:** o plano do TimesFM, o tamanho da posição pelo risco e o histórico (backtest) desse plano.
+- **Risco:** o plano do TimesFM, o tamanho da posição pelo risco e o histórico (backtest) desse plano. Os preços não esperam
+  pelo modelo: a previsão entra alguns segundos depois deles.
 - **Scalp:** quanto o ouro está andando, quanto o spread come do alvo de US$ 8, os minutos que ele leva para
   andar US$ 8 em cada hora do dia, o laboratório das regras do robô e o relatório do `OURO_Scalper8`.
 - **Sistema:** as 14 verificações, a conexão com a corretora, o papel de cada período, a configuração dos
@@ -601,7 +602,7 @@ para medir agora (mercado fechado, por exemplo) fica cinza, nunca verde.
 | 8 | Critérios técnicos | cada marcação conferida de novo, direto nos candles |
 | 9 | Explicações | os 8 campos preenchidos e o teste do mouse feito pela página e pelo gráfico |
 | 10 | Histórico registrando | última busca e última análise guardada |
-| 11 | Notícias | quantas fontes responderam, e há quanto tempo |
+| 11 | Notícias | quantas fontes responderam, há quanto tempo, e se a agenda econômica chegou |
 | 12 | Erros nos registros | erros do programa na última hora e do Diário do MetaTrader 5 |
 | 13 | Velocidade e carga | tempo de cada leitura e uso do processador |
 | 14 | Módulos se comunicando | o que o indicador leu e desenhou em cada gráfico |

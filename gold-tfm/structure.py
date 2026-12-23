@@ -622,7 +622,7 @@ def analyze(bars, tf="1h", params=None, closed_upto=None, ref_bars=None):
     span = 4.0 * a if a else float("inf")
     obs = [{"dir": o["dir"], "lo": r2(o["lo"]), "hi": r2(o["hi"]), "t": o["t"], "state": o["state"], "event": o["event"]}
            for o in eng.obs if o["state"] != "invalido" and min(abs(o["lo"] - px), abs(o["hi"] - px)) <= span][-6:]
-    fvgs = [{"dir": g["dir"], "lo": r2(g["lo"]), "hi": r2(g["hi"]), "t": g["t"], "fill": round(g["fill"], 2)}
+    fvgs = [{"dir": g["dir"], "lo": r2(g["lo"]), "hi": r2(g["hi"]), "t": g["t"], "fill": min(round(g["fill"], 2), 0.99)}      # aberta nunca e 100%
             for g in eng.fvgs if g["fill"] < 1.0 and min(abs(g["lo"] - px), abs(g["hi"] - px)) <= span][-6:]
 
     events = [{"type": e["type"], "dir": e["dir"], "t": e["t"], "level": r2(e["level"]), "swing_t": e["swing_t"],

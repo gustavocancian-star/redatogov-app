@@ -360,7 +360,8 @@ class Sandbox:
         if self.ref is not None:
             spot.poll()
         new = {"MT5": self.f, "SPOT": spot, "calendar_events": lambda: [], "ALERTS": app.nucleo.Nucleo(),
-               "yahoo_bars": self._no_yahoo, "RADAR": dict(app.RADAR, choice=None)}
+               "yahoo_bars": self._no_yahoo, "RADAR": dict(app.RADAR, choice=None),
+               "AGENDA": {"dados": {"events": [], "error": None}, "vence": time.time() + 86400, "recebida": time.time()}}
         if self.open_market is not None:
             new["market_open"] = lambda t: self.open_market
         for k, v in new.items():
@@ -426,7 +427,7 @@ class _ModeloFalso:
         self.error = None
         self.chamadas = []
 
-    def forecast(self, series_list, horizon):
+    def forecast(self, series_list, horizon, ao_vivo=False):
         import numpy as np
         base = float(series_list[0][-1])
         self.chamadas.append((len(series_list[0]), base, horizon))
@@ -457,6 +458,101 @@ def test_previsao_so_com_candles_fechados():
             assert d1["forecast"] == d2["forecast"]
     finally:
         app.MODEL = antigo
+
+
+class _ContaLenta:
+    """No lugar do TimesFM dentro do Model de verdade: cada conta leva `dur` segundos (ou dur(series)), ou falha."""
+
+    def __init__(self, dur, erro=None):
+        self.dur, self.erro, self.contas = dur, erro, []
+
+    def forecast(self, horizon, inputs):
+        import numpy as np
+        self.contas.append(len(inputs))
+        time.sleep(self.dur(len(inputs)) if callable(self.dur) else self.dur)
+        if self.erro:
+            raise self.erro
+        return None, np.array([[[float(s[-1]) + j - 5 for j in range(10)] for _ in range(horizon)] for s in inputs])
+
+
+def modelo_com(conta):
+    m = app.Model()
+    m.model = conta
+    m.ready.set()
+    return m
+
+
+def test_a_tela_nao_espera_pelo_modelo():
+    """Precos e analise saem na hora, mesmo com o modelo ocupado; a previsao entra sozinha, calculada uma vez so."""
+    f = feed(offset_h=2, fast=False)
+    f.connect()
+    conta, antigo, espera = _ContaLenta(1.5), app.MODEL, app.ESPERA_MODELO
+    app.MODEL, app.ESPERA_MODELO = modelo_com(conta), 0.2
+    try:
+        with Sandbox(f, ref=4010.0):
+            p = app.params({"tf": ["1h"], "src": ["mt5"]})
+            app.analyze_bars(app.load_bars("1h", "mt5"), "1h", time.time(), "mt5")
+            t0 = time.time()
+            for _ in range(2):
+                d = app.api_data(p)
+                assert d["forecast"] is None and d["plan"] is None and d["model"]["ready"] and d["model"]["error"] is None
+                assert len(d["candles"]) >= 300 and d["analysis"] and d["marks"] is not None and d["scenario"]["scenarios"]
+            assert time.time() - t0 < 1.5, "a tela esperou o modelo: %.2f s" % (time.time() - t0)
+            limite = time.time() + 5
+            while d["forecast"] is None and time.time() < limite:
+                time.sleep(0.2)
+                d = app.api_data(p)
+            assert d["forecast"] and len(d["forecast"]["q"]) == p["h"] and d["plan"]
+            assert conta.contas == [1], conta.contas
+    finally:
+        app.MODEL, app.ESPERA_MODELO = antigo, espera
+
+
+def test_previsao_do_grafico_passa_na_frente_do_backtest():
+    """O backtest usa o modelo em blocos. Quem espera pelo grafico entra no fim do bloco, nao no fim do backtest."""
+    import threading
+    conta = _ContaLenta(0.25)
+    m, fim = modelo_com(conta), []
+
+    def backtest():
+        for _ in range(12):
+            m.forecast([[1.0, 2.0]] * 16, 4)
+        fim.append(time.time())
+
+    t = threading.Thread(target=backtest)
+    t.start()
+    time.sleep(0.3)
+    for _ in range(3):
+        t0 = time.time()
+        q = m.forecast([[1.0, 2.0]], 4, ao_vivo=True)
+        assert q.shape == (1, 4, 9) and time.time() - t0 < 0.95 and not fim, (time.time() - t0, conta.contas)
+        time.sleep(0.05)
+    t.join(10)
+    assert fim and conta.contas.count(16) == 12 and conta.contas.count(1) == 3 and conta.contas[-1] == 16
+
+
+def test_previsao_que_falha_nao_derruba_a_tela():
+    """Um erro do modelo opcional fica nos registros e na aba Risco; a tela continua, e ele so tenta de novo em um minuto."""
+    f = feed(offset_h=2, fast=False)
+    f.connect()
+    conta, antigo, erros = _ContaLenta(0.0, RuntimeError("sem memoria")), app.MODEL, list(app._errors)
+    app.MODEL = modelo_com(conta)
+    app._errors.clear()
+    try:
+        with Sandbox(f, ref=4010.0):
+            for tf in ("1h", "15m", "1h"):
+                d = app.api_data(app.params({"tf": [tf], "src": ["mt5"]}))
+                assert d["forecast"] is None and d["model"]["error"] == "a previsão falhou (RuntimeError)" and len(d["candles"]) >= 300
+            assert conta.contas == [1] and [e["where"] for e in app.errors()] == ["previsão do modelo"]
+            conta.erro = None
+            t, v, marca, ttl = app._cache[("fc-falha",)]
+            app._cache[("fc-falha",)] = (t - 61, v, marca, ttl)                     # passou um minuto
+            d = app.api_data(app.params({"tf": ["1h"], "src": ["mt5"]}))
+            assert d["forecast"] and d["model"]["error"] is None and len(conta.contas) == 2
+    finally:
+        app.MODEL = antigo
+        app._errors.clear()
+        app._errors.extend(erros)
 
 
 def test_nada_substitui_o_mt5():

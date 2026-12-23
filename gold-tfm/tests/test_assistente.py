@@ -158,6 +158,30 @@ def test_prioridade_e_o_que_nao_interrompe():
     assert b.ditas[2]["titulo"] == "critica 2" and b.ditas[2]["ini"] >= b.ditas[1]["fim"]
 
 
+def test_cada_estado_sai_numerado():
+    """As respostas podem chegar as paginas fora de ordem; o numero diz qual e a mais nova. Reaberto o programa, a contagem e outra."""
+    a, b = Bancada().a, Bancada().a
+    n = [a.estado()["ordem"] for _ in range(3)]
+    a.configura({"intervalo": 90})
+    assert n == sorted(set(n)) and a.estado()["ordem"] > n[-1] and a.estado()["config"]["intervalo"] == 90
+    assert a.estado()["vida"] == a.vida != b.estado()["vida"]
+
+
+def test_pedido_na_fila_nao_segura_um_aviso_critico():
+    """Um botao apertado no meio de uma fala espera a vez; se um aviso critico chega nesse meio tempo, ele sai primeiro."""
+    b = Bancada()
+    b.evento("confirmacao", "alta", titulo="alta")
+    b.avanca(4)
+    b.a.testa("oportunidade")
+    b.avanca(2)
+    assert [x["titulo"] for x in b.ditas] == ["alta"]                     # o pedido nao fala por cima
+    b.evento("invalidacao", "critica", titulo="critica", d=-1)
+    b.avanca(4)
+    assert [x["titulo"] for x in b.ditas] == ["alta", "critica"] and b.alto.paradas == 1
+    b.avanca(12)
+    assert b.ditas[2]["titulo"] == "Teste de som e voz" and b.ditas[2]["ini"] >= b.ditas[1]["fim"]      # e o pedido nao se perde
+
+
 def test_atualizacao_do_cenario_substitui_a_que_ainda_nao_foi_dita():
     b = Bancada()
     b.evento("noticias", "alta", tf=None, titulo="primeira")

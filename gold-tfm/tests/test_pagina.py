@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(HERE, "fake_mt5"))
 
 import app  # noqa: E402
 import MetaTrader5 as fake  # noqa: E402
-from test_mt5 import Sandbox, feed  # noqa: E402
+from test_mt5 import Sandbox, _ContaLenta, feed, modelo_com  # noqa: E402
 
 NODE = shutil.which("node")
 
@@ -59,12 +59,20 @@ class Pedido(app.Handler):
 class Programa:
     """O programa com a rotina de leitura e a de conexao rodando, como na maquina do usuario."""
 
+    def __init__(self, modelo=None, agenda=None):
+        self.meu_modelo, self.agenda = modelo, agenda
+
     def __enter__(self):
         f = feed(fast=True, data_path=tempfile.mkdtemp())
         f.connect()
-        self.caixa, self.fim, self.modelo = Sandbox(f), False, app.MODEL.error
+        self.caixa, self.fim, self.modelo, self.erro = Sandbox(f), False, app.MODEL, app.MODEL.error
         self.caixa.__enter__()
-        app.MODEL.error = "sem o modelo opcional neste teste"
+        if self.meu_modelo:
+            app.MODEL = self.meu_modelo
+        else:
+            app.MODEL.error = "sem o modelo opcional neste teste"
+        if self.agenda:
+            app.AGENDA.update(self.agenda)
         app.LEITURA.reset()
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), Pedido)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -84,14 +92,15 @@ class Programa:
         self.srv.shutdown()
         self.srv.server_close()
         self.rotina.join(10)
-        app.MODEL.error = self.modelo
+        app.MODEL = self.modelo
+        app.MODEL.error = self.erro
         app.LEITURA.reset()
         self.caixa.__exit__(*exc)
 
 
-def confere(roteiro):
+def confere(roteiro, **opcoes):
     """Roda um roteiro no navegador. -> (o que foi conferido, o que a pagina informou ao programa)."""
-    with Programa() as url:
+    with Programa(**opcoes) as url:
         r = subprocess.run([NODE, os.path.join(HERE, "confere_pagina.js"), url, roteiro], capture_output=True, text=True, timeout=170,
                            cwd=HERE, env=dict(os.environ, NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost"))
         assert r.returncode == 0 and r.stdout, (r.stdout[-500:], r.stderr[-3000:])
@@ -126,6 +135,15 @@ def test_celular_e_tablet():
 def test_programa_abrindo_nao_mostra_falha():
     if not pulado():
         assert confere("abertura")[0]["aberturas"] == 3
+
+
+def test_modelo_ocupado_nao_segura_os_precos():
+    """A previsao leva 8 s e o backtest ocupa o modelo: o grafico abre antes, avisa, e a previsao entra sozinha. E a agenda
+    fora do ar aparece na tela, em vez de o quadro sumir."""
+    if not pulado():
+        n, _ = confere("modelo", modelo=modelo_com(_ContaLenta(lambda n: 8.0 if n == 1 else 0.6)),
+                       agenda={"dados": {"events": [], "error": "OSError"}, "recebida": None})
+        assert n["previsoes"] == 1 and n["agendas"] == 1 and n["pedidos"] >= 3, n
 
 
 def test_ticks_parados_e_terminal_fechado_nunca_ficam_verdes():

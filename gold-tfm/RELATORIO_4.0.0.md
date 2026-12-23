@@ -7,7 +7,8 @@
 - O que foi pedido está implementado: identidade visual, avisos por som e voz, uma inteligência única para o programa, o
   Chrome, o celular e o MetaTrader 5, Central de Alertas, histórico, instalador e desinstalador. As exceções estão em
   "Limitações".
-- **361 testes automáticos** passaram no Python 3.12, o que o instalador usa, e no 3.13.
+- **371 testes automáticos** passaram no Python 3.12, o que o instalador usa. No 3.13 passaram 370; o da janela foi pulado,
+  porque o Python 3.13 deste ambiente não tem a biblioteca de janelas.
 - **Ainda não foi testado num Windows nem num MetaTrader 5 de verdade.** O ambiente onde o programa foi escrito não tem
   nenhum dos dois; os testes usaram um Windows e um MetaTrader 5 simulados, com preços reais do ouro. A conferência final
   acontece no seu computador, e o instalador mostra o que não deu certo.
@@ -56,6 +57,21 @@
 | 12 | Instalação e atualização preservam os dados | passou (simulado) | atualização da 3.0.0: configurações e históricos idênticos, byte a byte |
 
 Nenhum teste enviou ordens nem usou conta real.
+
+## Problemas encontrados e corrigidos
+
+- **O painel esperava o modelo de previsão para mostrar os preços.** Com o computador ocupado, a espera passou de 25
+  segundos num dos testes. Agora os preços e a análise aparecem primeiro, e a previsão entra sozinha. Com o programa
+  limitado a 2 núcleos, os primeiros preços saem em 5 segundos; antes, em 14.
+- **A agenda econômica era baixada de novo a cada 40 segundos, mais ou menos**, em vez de uma vez por hora. Se o site falhasse, os avisos
+  antes dos indicadores sumiam em silêncio. Agora ela fica guardada e, se não chegar, a tela avisa.
+- **Os alertas podiam discordar do gráfico** por alguns segundos, porque a conta era feita duas vezes. Agora é uma só.
+- **O mesmo movimento gerava alertas repetidos** em períodos diferentes. Agora é um aviso só.
+- **Clicar dentro da janela preta pausava o programa.** A janela nova não tem esse problema.
+- **"Testar som e voz" era recusado** quando clicado logo depois de ativar o som no Chrome.
+- **Um aviso crítico podia esperar atrás de um botão** apertado durante uma fala. Agora ele sai primeiro.
+- **Um ajuste podia voltar ao valor antigo na tela**, embora o programa guardasse o novo.
+- Um vazio de preço quase todo preenchido deixava o indicador de saúde vermelho sem motivo.
 
 ## O que os números mostram
 

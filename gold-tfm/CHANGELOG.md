@@ -50,6 +50,18 @@ recebe os avisos. As suas configurações e os históricos ficam. O relatório c
 - Os alertas e o histórico refaziam, em outro momento, a conta que o gráfico já tinha feito, e podiam discordar dele por
   alguns segundos. Agora todos usam o mesmo resultado.
 - O mesmo acontecimento gerava alertas repetidos em períodos diferentes.
+- **O painel esperava o modelo de previsão para mostrar os preços.** Com o computador ocupado, a espera passou de 25
+  segundos num dos testes. Agora os preços e a análise aparecem primeiro, e a previsão entra sozinha. Com o programa
+  limitado a 2 núcleos, os primeiros preços saem em 5 segundos; antes, em 14.
+- **A agenda econômica era baixada de novo a cada 40 segundos, mais ou menos**, em vez de uma vez por hora, e se o site falhasse os
+  avisos antes dos indicadores sumiam em silêncio. Agora ela fica guardada. Se não chegar, a tela e a verificação de saúde
+  dizem.
+- Clicar em "Testar som e voz" logo depois de ativar o som era recusado com "Nenhuma interface pode tocar agora".
+- Um botão de som apertado no meio de uma fala segurava um aviso crítico até a vez dele. Agora o aviso crítico sai primeiro.
+- Ao mudar dois ajustes seguidos, ou ligar e desligar o "Histórico 7 dias", uma resposta atrasada podia trazer o valor antigo
+  de volta à tela. O programa guardava o certo; só a tela errava.
+- No celular, "Ouvir a situação agora" era recusado quando a voz dos avisos estava com o computador e ele não podia tocar.
+- Um vazio de preço (FVG) preenchido em mais de 99,5% aparecia como 100%, e a verificação de saúde o acusava como erro.
 
 ### Não mudou
 
@@ -59,7 +71,8 @@ recebe os avisos. As suas configurações e os históricos ficam. O relatório c
 
 ### Testes
 
-- 361 testes automáticos passando, nos Pythons 3.12 e 3.13.
+- 371 testes automáticos passando no Python 3.12 e 370 no 3.13 (o da janela foi pulado: falta a biblioteca de janelas no
+  ambiente de testes).
 - Quatro meses de preços reais passados pelo núcleo e pelo assistente: 13 a 16 mensagens por dia, nenhuma sobreposta.
 - Cada aviso desses quatro meses foi conferido com o gráfico por uma conta separada: 10.484 verificações, nenhuma diferença.
 - 370 avisos de 24 dias reais tiveram o resultado refeito por uma conta separada: os 370 iguais.

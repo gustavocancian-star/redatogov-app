@@ -305,6 +305,11 @@ def test_duas_abas_uma_voz():
         assert confere("abas") == {"trocas": 3}
 
 
+def test_celular_so_fala_se_for_escolhido():
+    if not pulado():
+        assert confere("celular") == {"mudo": 1, "ditas": 1, "pedidos": 1}
+
+
 def test_modo_silencioso_e_controles():
     if not pulado():
         assert confere("silencio") == {"controles": 5}

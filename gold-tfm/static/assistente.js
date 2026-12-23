@@ -186,7 +186,10 @@
     if (m.evento) io.novos();
   }
   function recebeEstado(e) {
-    st.estado = e; st.contato = Date.now();
+    var antes = st.estado;
+    st.contato = Date.now();
+    if (antes && antes.vida === e.vida && e.ordem < antes.ordem) return;        // chegou atrasado: vale o mais novo, que ja esta na tela
+    st.estado = e;
     st.diferenca = Math.abs(e.agora - Date.now() / 1000) > 2 ? e.agora - Date.now() / 1000 : 0;
     desenha();
     if (st.vista === 'mensagens' && !document.hidden && e.ultima && e.ultima.msg !== st.ultimaMsg) carregaMensagens();
@@ -429,7 +432,9 @@
     box.appendChild(el('p', 'note small', 'Contagem pelos critérios gravados junto com cada aviso, sem descontar spread. A faixa de acerto (intervalo de 95%) só aparece com pelo menos ' + r.minimo + ' casos. Resultado passado não garante resultado futuro.'));
   }
   function carregaMensagens() {
+    var vez = st.vezMsg = (st.vezMsg || 0) + 1;
     io.getJson('/api/assistente/comunicacoes').then(function (r) {
+      if (vez !== st.vezMsg) return;
       var ul = io.clear($('as-mensagens'));
       if (!r.linhas.length) ul.appendChild(el('li', 'vazia', 'Nenhuma mensagem até agora.'));
       r.linhas.forEach(function (m) {
@@ -525,11 +530,19 @@
     var n = $('as-erro'); n.textContent = texto; n.hidden = !texto;
     clearTimeout(erro.t); if (texto) erro.t = setTimeout(function () { n.hidden = true; }, 9000);
   }
+  function ninguemToca(e) { return !!e && !e.fala_por && !podeSinal(e); }
   function pede(url, corpo) {
-    var e = st.estado;
+    var livre = Promise.resolve(true);
     erro('');
-    if (e && !e.fala_por && !podeSinal(e) && url !== '/api/assistente' && !(corpo && corpo.saida)) { erro('Nenhuma interface pode tocar agora. Ative o som neste navegador, em Ajustes, ou abra o programa no computador.'); return Promise.resolve(null); }
-    return io.postJson(url, corpo || {}).then(function (r) { if (r.estado) { recebeEstado(r.estado); espalha(); } return r; }).catch(function (x) { erro('Não foi possível: ' + x.message); return null; });
+    // logo depois de o som ser autorizado, o estado guardado aqui ainda e o de antes: antes de recusar, pergunta ao programa.
+    // Um pedido que ja diz onde quer tocar (uma interface, este aparelho) nao depende de quem fala os avisos.
+    if (ninguemToca(st.estado) && !(corpo && (corpo.saida || corpo.aparelho))) {
+      livre = (st.lider ? apresenta() : livre).then(function () { return io.getJson('/api/assistente'); }).then(function (r) { recebeEstado(r.estado); return !ninguemToca(r.estado); });
+    }
+    return livre.then(function (sim) {
+      if (!sim) { erro('Nenhuma interface pode tocar agora. Ative o som neste navegador, em Ajustes, ou abra o programa no computador.'); return null; }
+      return io.postJson(url, corpo || {}).then(function (r) { if (r.estado) { recebeEstado(r.estado); espalha(); } return r; });
+    }).catch(function (x) { erro('Não foi possível: ' + x.message); return null; });
   }
   function configura(m) { return io.postJson('/api/assistente', m).then(function (r) { recebeEstado(r.estado); espalha(); }).catch(function (x) { erro('Não foi possível guardar: ' + x.message); desenha(); }); }
   function silencia(min) { return io.postJson('/api/assistente/silencio', { minutos: min }).then(function (r) { recebeEstado(r.estado); espalha(); }).catch(function (x) { erro('Não foi possível: ' + x.message); }); }
