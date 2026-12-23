@@ -3,7 +3,7 @@
     motor de analise          structure.py, indicators.py, scenario.py
     camada de representacao   visual.py     (o que desenhar, com que cor, forma e texto)
     painel de informacoes     painel.py
-    sistema de alertas        scenario.AlertEngine, na rotina de mercado do app.py
+    sistema de alertas        nucleo.py (eventos unicos e memoria dos cenarios) e assistente.py (som e voz)
     conexao com o MT5         mt5feed.py (precos, so leitura) e mt5bridge.py (arquivos que o indicador le)
     saude                     saude.py      (14 verificacoes com medicoes)
 
@@ -59,7 +59,7 @@ class Leitura:
         issue = feed.get("text") if feed.get("stale") else None
         stamp, old = (used, bars[-1][0], bars[-1][4], issue), self.rows.get(tf)
         if old and old["stamp"] == stamp and now - old["made"] < REDO:
-            return dict(old, time=now)
+            return dict(old, time=now, delay=feed.get("delay_s"))
         news, events = app.news_snapshot(), app.calendar_events()          # antes do cronometro: podem esperar a internet
         t0 = time.perf_counter()
         an, view, closed = app.analyze_bars(bars, tf, now, used, app.reference_bars(tf, used, basis))
@@ -70,7 +70,7 @@ class Leitura:
                             **({"spread": spread} if spread else {}))
         marks = self.draw(an, sc, view, closed, now)
         return {"tf": tf, "src": used, "time": now, "made": now, "every": PLAN[src].get(tf, 60), "stamp": stamp, "an": an, "sc": sc,
-                "view": view, "closed": closed, "mtf": mtf, "marks": marks,
+                "view": view, "closed": closed, "mtf": mtf, "marks": marks, "issue": issue, "delay": feed.get("delay_s"),
                 "ms": (time.perf_counter() - t0) * 1000.0 if old else None}          # a primeira carrega tudo: nao conta
 
     def panel(self, r, quote, now, status=None):

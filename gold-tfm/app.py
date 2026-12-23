@@ -23,6 +23,7 @@ import collections
 import json
 import math
 import os
+import queue
 import sys
 import threading
 import time
@@ -34,16 +35,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
+import assistente
 import diagnostico
+import falas
 import historico
 import indicators
+import instalar_voz
 import leitura
 import mt5bridge
 import news as newsmod
+import nucleo
 import scalp
 import scenario
 import structure
 import visual
+import voz
 from marketcal import ET, day_start, market_open, trading_day
 from mt5feed import Mt5Feed
 from spotfeed import BasisEstimator, SpotFeed
@@ -318,10 +324,12 @@ BASIS = BasisEstimator(SPOT, path=os.path.join(ROOT, "basis.json"))
 
 NEWS = newsmod.NewsMonitor()
 MACRO = newsmod.MacroMonitor()
-ALERTS = scenario.AlertEngine()
+ALERTS = nucleo.Nucleo()                   # CANCIAN Intelligence Core: eventos unicos, com memoria de cada cenario
+ALERTS.erros = note_error
 MT5_ENABLED = CONFIG.get("mt5_enabled", True) is not False
 # periodos vigiados em segundo plano, qualquer que seja o grafico aberto
 ALERT_TFS = {"mt5": ("5m", "15m", "1h"), "yahoo": ("15m", "1h")}
+TECH_EVERY = 5             # segundos: o aviso sai poucos segundos depois de a barra fechar na corretora
 # periodos usados na confirmacao por multiplos tempos graficos
 MTF = {"mt5": ("1m", "5m", "15m", "1h", "4h", "1d"), "yahoo": ("15m", "1h", "4h", "1d")}
 TF_ROLES = {"1m": "curtíssimo prazo", "5m": "movimentos rápidos e armadilhas", "15m": "confirmação",
@@ -359,17 +367,33 @@ def closed_count(bars, tf, now, src="yahoo"):
     return len(bars) - 1 if forming else len(bars)
 
 
+_analises, _analises_trava = collections.OrderedDict(), {tf: threading.Lock() for tf in TIMEFRAMES}
+
+
 def analyze_bars(bars, tf, now, src="yahoo", ref=None):
     """-> (analise de estrutura, barras usadas, n. de barras fechadas nelas).
 
     ref: barras de 1 hora com dias e semanas completos, de onde saem a maxima e a minima do
     dia e da semana anteriores (a janela de 1 ou 5 minutos nao contem esses periodos inteiros).
+
+    As mesmas barras dao a mesma analise, feita uma vez so: a pagina, os alertas, o historico e o MetaTrader 5
+    recebem o mesmo objeto (ninguem o altera depois de pronto).
     """
     view = bars[-1500:]
     closed = closed_count(bars, tf, now, src) - (len(bars) - len(view))
-    an = structure.analyze(view, tf, closed_upto=closed, ref_bars=ref)
-    if an:
-        an["indicators"] = indicators.compute(view, closed)       # EMA 20/50/200, RSI 14, ATR 14 e divergencias
+    key = (src, tf, closed, len(view), hash(tuple(map(tuple, view))), hash(tuple(map(tuple, ref))) if ref else None)
+    with _analises_trava[tf]:
+        if key in _analises:
+            return _analises[key], view, closed
+        an = structure.analyze(view, tf, closed_upto=closed, ref_bars=ref)
+        if an:
+            an["indicators"] = indicators.compute(view, closed)   # EMA 20/50/200, RSI 14, ATR 14 e divergencias
+        _analises[key] = an
+        while len(_analises) > 24:
+            try:
+                _analises.popitem(last=False)
+            except KeyError:
+                break
     return an, view, closed
 
 
@@ -423,16 +447,14 @@ def radar_news():
 
 
 def radar_technical(src, now):
-    """Procura armadilhas, mudancas de estrutura e volatilidade atipica em barras fechadas."""
+    """Entrega ao nucleo a leitura de cada periodo vigiado: a mesma que desenha o grafico e vai para o MetaTrader 5."""
     snap, macro = news_snapshot(), MACRO.snapshot()
+    quote = dict(MT5.last_quote or {}) if src == "mt5" else None
     for tf in ALERT_TFS[src]:
-        used, raw, bars, basis, warnings, feed = prepare({"src": src, "tf": tf, "spot": True})
-        if feed.get("stale") or (feed["delay_s"] is not None and feed["delay_s"] > 900):
+        r = LEITURA.read(src, tf, now)
+        if r["issue"] or (r["delay"] is not None and r["delay"] > 900):
             continue                      # preco parado: melhor calar do que alertar com dado velho
-        an, view, closed = analyze_bars(bars, tf, now, used, reference_bars(tf, used, basis))
-        ALERTS.check_technical(tf, an, view, closed, structure.atr_list(view))
-        ALERTS.check_confluence(tf, an, snap, macro)
-        ALERTS.check_divergence(tf, an, snap)
+        ALERTS.processa(r, snap, macro, quote, MT5.symbol if src == "mt5" else "XAUUSD")
     RADAR["last_tech"], RADAR["tech_runs"] = int(now), RADAR["tech_runs"] + 1
 
 
@@ -458,7 +480,7 @@ def market_tick(st, now=None):
         st["next_events"] = now + 30
         ALERTS.check_events(calendar_events())
     if usable and market_open(now) and now >= st["next_tech"]:
-        st["next_tech"] = now + (15 if src == "mt5" else 60)
+        st["next_tech"] = now + (TECH_EVERY if src == "mt5" else 60)
         radar_technical(src, now)
     if src == "mt5" and usable and MT5.connected and HIST["enabled"]:
         history_tick(now)
@@ -531,7 +553,8 @@ def history_scan(now):
 def history_evaluate(now):
     """Avalia as marcacoes em aberto com as barras reais do MT5 (nunca com a propria previsao)."""
     pending = HISTORY.open_records()
-    if not pending:
+    avisos = getattr(ALERTS, "arquivo", None)
+    if not pending and not (avisos and avisos.open_records()):
         return
     m1, m5 = load_bars("1m", "mt5"), load_bars("5m", "mt5")
     events = calendar_events()
@@ -549,6 +572,8 @@ def history_evaluate(now):
         if out["final"]:
             out["path"] = historico.path_bars(rec, tf_bars(rec["snapshot"]["tf"]), now)
         HISTORY.set_outcome(out)
+    if avisos:
+        ALERTS.avalia(now, m1, m5, tf_bars, events)
 
 
 def history_tick(now=None):
@@ -654,6 +679,119 @@ def mark_stats():
 LEITURA = leitura.Leitura(sys.modules[__name__], enabled=CONFIG.get("mt5_leitura", True) is not False)
 
 
+# ------------------------------------------------------------------ CANCIAN Voice Assistant
+
+def pasta_mt5():
+    """Pasta de dados do terminal conectado (None: sem MetaTrader 5, ou com a entrega ao grafico desligada)."""
+    return (MT5.terminal or {}).get("data_path") if MT5.connected and LEITURA.enabled else None
+
+
+def precos_usaveis():
+    """Ha precos atuais para falar de um cenario?"""
+    now = time.time()
+    return market_open(now) and (radar_source() != "mt5" or mt5_health(now)["usable"])
+
+
+def vigia_analise():
+    """O que a analise esta fazendo agora, medido pela ultima leitura entregue ao nucleo (nao por o programa estar aberto)."""
+    now, src = time.time(), radar_source()
+    ultima = RADAR.get("last_tech")
+    ha = None if ultima is None else max(0, int(now - ultima))
+    if not RADAR["enabled"]:
+        return {"estado": "parada", "texto": "A análise em segundo plano está desligada", "ha_s": ha}
+    if not market_open(now):
+        return {"estado": "fechado", "texto": "Mercado fechado: a análise volta na abertura", "ha_s": ha}
+    if src == "mt5":
+        h = mt5_health(now)
+        if not h["usable"]:
+            return {"estado": "sem_precos", "texto": h["text"], "ha_s": ha}
+    nomes = ", ".join(historico.TF_LABEL[tf] for tf in ALERT_TFS[src])
+    if ha is None:
+        return {"estado": "iniciando", "texto": "Fazendo a primeira leitura (%s)" % nomes, "ha_s": None}
+    if ha > (60 if src == "mt5" else 240):
+        return {"estado": "parada", "texto": "A última leitura foi há %d s" % ha, "ha_s": ha}
+    return {"estado": "analisando", "texto": "Analisando %s" % nomes, "ha_s": ha}
+
+
+ALERTS.cotacao = lambda: MT5.last_quote if radar_source() == "mt5" and MT5.connected else None
+VOZ = voz.Voz(ROOT, erro=note_error)
+AVISOS_MT5 = mt5bridge.Avisos(pasta_mt5)
+ASSISTENTE = assistente.Assistente(ALERTS, VOZ, voz.AltoFalante(VOZ.pasta), AVISOS_MT5, usavel=precos_usaveis, vigia=vigia_analise,
+                                   erro=note_error)
+
+
+def publica_avisos(now):
+    """Leva ao MetaTrader 5 o estado do assistente e os ultimos avisos (texto; o som so quando e ele que fala)."""
+    if not (pasta_mt5() and LEITURA.installed):
+        return
+    e = ASSISTENTE.estado()
+    textos = {"ativo": e["analise"]["texto"], "pausado": "Som e voz desligados no painel", "silenciado": "Modo Silencioso"}
+    importantes = [a for a in ALERTS.since(0, 60)[0] if a.get("prioridade") in ("media", "alta", "critica")]
+    AVISOS_MT5.grava(now, (e["estado"], textos[e["estado"]]), importantes, MT5.offset_s or 0, e["config"]["interfaces"]["mt5"]["avisos"])
+
+
+def avisos_loop():
+    """Escreve os avisos para o MetaTrader 5 a cada 2 segundos."""
+    while True:
+        try:
+            publica_avisos(time.time())
+        except Exception as e:  # noqa: BLE001 - a rotina nunca pode morrer
+            note_error("avisos no MetaTrader 5", e)
+        time.sleep(2)
+
+
+def api_assistente(qs):
+    return {"estado": ASSISTENTE.estado(), "opcoes": ASSISTENTE.opcoes()}
+
+
+def api_assistente_situacao(body):
+    """Botao "Ouvir a situacao agora": le o cenario do periodo pedido na leitura mais recente."""
+    tf = body.get("tf") if body.get("tf") in ("5m", "15m", "1h") else "15m"
+    r, sc = LEITURA.rows.get(tf), None
+    if precos_usaveis() or not market_open(time.time()):
+        sc = r["sc"] if r else None
+    return {"ok": True, "msg": ASSISTENTE.situacao(sc, tf, sc is not None, body.get("aparelho"))}
+
+
+def api_assistente_voz(body):
+    """Baixa outra voz neural (63 MB) quando o usuario pede. O ambiente da voz precisa ja estar instalado."""
+    nome = body.get("voz")
+    if nome not in voz.VOZES:
+        raise RuntimeError("voz desconhecida")
+    if not VOZ.neural.python():
+        raise RuntimeError("A voz neural ainda não está instalada: feche o Gold TFM e dê dois cliques em INSTALAR_VOZ.bat.")
+    instalar_voz.modelo(nome, ROOT)
+    return {"ok": True, "vozes": VOZ.lista()}
+
+
+def api_alertas_historico(qs):
+    """Historico permanente dos avisos: fundamentacao, condicoes e o que o preco fez depois."""
+    def g(k):
+        return (qs.get(k) or [""])[0].strip()
+    linhas = ALERTS.arquivo.rows() if getattr(ALERTS, "arquivo", None) else []
+    desde = 0
+    if g("dias"):
+        try:
+            desde = time.time() - 86400 * max(1, int(g("dias")))
+        except ValueError:
+            pass
+    out = []
+    for rec, res in reversed(linhas):
+        a = rec["alerta"]
+        if a["time"] < desde or (g("tipo") and a["tipo"] != g("tipo")) or (g("tf") and a["tf"] != g("tf")) or \
+                (g("prioridade") and a["prioridade"] != g("prioridade")):
+            continue
+        out.append(dict(a, preco=rec.get("price"), resultado=None if not res else {
+            "status": res.get("status"), "decidido": historico.is_decided(res), "final": bool(res.get("final")), "motivo": res.get("reason"),
+            "janelas": res.get("windows"), "a_favor": res.get("mfe"), "contra": res.get("mae")}))
+    try:
+        pulo, limite = max(0, int(g("offset") or 0)), min(300, max(1, int(g("limit") or 60)))
+    except ValueError:
+        pulo, limite = 0, 60
+    return {"total": len(out), "linhas": out[pulo:pulo + limite], "resultados": ALERTS.resultados(), "minimo": nucleo.MIN_AMOSTRA,
+            "integridade": ALERTS.arquivo.integrity() if getattr(ALERTS, "arquivo", None) else None}
+
+
 def api_saude(qs):
     """As 14 verificacoes e o estado geral. ?agora=1 mede de novo neste instante."""
     now = time.time()
@@ -723,6 +861,7 @@ def start_history():
     if CONFIG.get("history_enabled") is False or os.environ.get("GOLD_TFM_HISTORY") == "0":
         return
     HISTORY.attach(os.path.join(ROOT, "historico_ia"))
+    ALERTS.abre_arquivo(os.path.join(ROOT, "historico_ia", "alertas"))
     HIST["enabled"] = True
     info = HISTORY.integrity()
     if not info["ok"]:
@@ -734,6 +873,9 @@ def start_radar():
     ALERTS.attach(os.path.join(ROOT, "historico_alertas.json"))      # historicos sobrevivem ao reinicio
     NEWS.attach(os.path.join(ROOT, "historico_noticias.json"))
     start_history()
+    ASSISTENTE.abre(os.path.join(ROOT, "assistente.json"), os.path.join(ROOT, "historico_ia", "alertas", "comunicacoes.jsonl"))
+    ASSISTENTE.liga()
+    threading.Thread(target=avisos_loop, name="avisos-mt5", daemon=True).start()
     threading.Thread(target=market_loop, name="rotina-mercado", daemon=True).start()
     threading.Thread(target=news_loop, name="rotina-noticias", daemon=True).start()
     LEITURA.start()
@@ -1164,7 +1306,7 @@ def api_alerts(qs):
     except (TypeError, ValueError):
         since = 0
     rows, seq = ALERTS.since(since)
-    return {"alerts": rows, "seq": seq, "radar": radar_state()}
+    return {"alerts": rows, "seq": seq, "rev": getattr(ALERTS, "revisao", 0), "radar": radar_state()}
 
 
 BT_RANGES = {"1m": ("1m", "7d"), "5m": ("5m", "60d"), "15m": ("15m", "60d"), "1h": ("1h", "730d"),
@@ -1426,7 +1568,8 @@ def _fetch_calendar(last_known):
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
-        ".png": "image/png", ".webmanifest": "application/manifest+json; charset=utf-8"}
+        ".png": "image/png", ".webmanifest": "application/manifest+json; charset=utf-8", ".ico": "image/x-icon",
+        ".wav": "audio/wav"}
 
 
 # ------------------------------------------------------------------ scalp de US$ 8 (so MT5, so leitura)
@@ -1583,6 +1726,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(api_news(qs))
             if url.path == "/api/alerts":
                 return self.send_json(api_alerts(qs))
+            if url.path == "/api/assistente":
+                return self.send_json(api_assistente(qs))
+            if url.path == "/api/assistente/comunicacoes":
+                return self.send_json({"linhas": ASSISTENTE.comunicacoes(100)})
+            if url.path == "/api/assistente/audio":
+                audio = ASSISTENTE.audios.get((qs.get("msg") or [""])[0])
+                return self.reply(200, "audio/wav", audio["wav"]) if audio else self.reply(404, "text/plain; charset=utf-8", b"nao encontrado")
+            if url.path == "/api/fluxo":
+                return self.fluxo((qs.get("aparelho") or [""])[0][:60])
+            if url.path == "/api/alertas/historico":
+                return self.send_json(api_alertas_historico(qs))
             if url.path == "/api/history":
                 return self.send_json(api_history(qs))
             if url.path == "/api/history/item":
@@ -1619,7 +1773,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "%s: %s" % (e.__class__.__name__, e)}, 500)
         rel = {"/": "index.html", "": "index.html", "/historico": "historico.html",
                "/historico/": "historico.html"}.get(url.path) or url.path.lstrip("/")
-        if os.path.splitext(rel)[1] == ".webmanifest" or rel.endswith(".png"):
+        if os.path.splitext(rel)[1] in (".webmanifest", ".png", ".ico", ".wav"):
             cache = "max-age=86400"                    # icones e manifesto do "adicionar a tela inicial"
         else:
             cache = "no-cache"
@@ -1630,9 +1784,46 @@ class Handler(BaseHTTPRequestHandler):
             body = f.read()
         self.reply(200, MIME.get(os.path.splitext(path)[1], "application/octet-stream"), body, cache=cache)
 
+    def fluxo(self, ident):
+        """Canal aberto com a pagina (Server-Sent Events): o aviso chega na hora, sem ela precisar perguntar."""
+        if not ident:
+            return self.reply(400, "text/plain; charset=utf-8", b"aparelho?")
+        q = ASSISTENTE.assina(ident)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while True:
+                try:
+                    evento, dados = q.get(timeout=15)
+                    texto = "event: %s\ndata: %s\n\n" % (evento, json.dumps(dados, ensure_ascii=False, allow_nan=False, default=float))
+                except queue.Empty:
+                    texto = ": vivo\n\n"
+                self.wfile.write(texto.encode("utf-8"))
+                self.wfile.flush()
+                ASSISTENTE.vivo(ident)
+        except OSError:
+            pass                                          # a pagina fechou
+        finally:
+            ASSISTENTE.cancela(ident, q)
+        return None
+
+    def local(self):
+        """O pedido veio deste computador? (o acesso pelo celular chega pelo Tailscale, que se identifica no cabecalho)"""
+        return self.client_address[0] in ("127.0.0.1", "::1") and not self.headers.get("X-Forwarded-For") and \
+            not (self.headers.get("Host") or "").split(":")[0].endswith(".ts.net")
+
+    def corpo(self, limite=8000):
+        """Corpo JSON de um pedido da pagina."""
+        size = int(self.headers.get("Content-Length") or 0)
+        if size > limite:
+            raise RuntimeError("pedido grande demais")
+        dados = json.loads(self.rfile.read(size) or b"{}")
+        return dados if isinstance(dados, dict) else {}
 
     def do_POST(self):  # noqa: N802
-        """Acoes pedidas pelo usuario na aba Sistema. So aceita chamadas da propria pagina."""
+        """Acoes pedidas pelo usuario na pagina. So aceita chamadas da propria pagina."""
         if self.recusar_host():
             return
         url = urllib.parse.urlparse(self.path)
@@ -1645,6 +1836,25 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/saude/pagina":
                 size = min(int(self.headers.get("Content-Length") or 0), 2000)
                 return self.send_json(api_saude_pagina(json.loads(self.rfile.read(size) or b"{}")))
+            if url.path == "/api/assistente":
+                ASSISTENTE.configura(self.corpo())
+                return self.send_json({"ok": True, "estado": ASSISTENTE.estado()})
+            if url.path == "/api/assistente/silencio":
+                minutos = self.corpo().get("minutos")
+                ASSISTENTE.silencia(min(1440, max(0, float(minutos))) if isinstance(minutos, (int, float)) else None)
+                return self.send_json({"ok": True, "estado": ASSISTENTE.estado()})
+            if url.path == "/api/assistente/teste":
+                b = self.corpo()
+                so = b.get("saida") if b.get("saida") in assistente.INTERFACES else None
+                return self.send_json({"ok": True, "msg": ASSISTENTE.testa(b.get("tipo"), b.get("voz") is not False, so, b.get("aparelho"))})
+            if url.path == "/api/assistente/situacao":
+                return self.send_json(api_assistente_situacao(self.corpo()))
+            if url.path == "/api/assistente/repetir":
+                return self.send_json({"ok": True, "msg": ASSISTENTE.repete()})
+            if url.path == "/api/assistente/aparelho":
+                return self.send_json(ASSISTENTE.aparelho(self.corpo(), self.local()))
+            if url.path == "/api/assistente/voz":
+                return self.send_json(api_assistente_voz(self.corpo()))
         except RuntimeError as e:
             return self.send_json({"error": str(e)}, 503)
         except Exception as e:  # noqa: BLE001

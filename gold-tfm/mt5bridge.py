@@ -7,6 +7,8 @@ para o painel conferir que a comunicacao funciona de verdade. Nenhuma ordem e ne
     estado.txt         painel -> indicador   estado do sistema, cores e linhas do painel lateral (a cada poucos segundos)
     marcas_5m.txt ...  painel -> indicador   marcacoes de um periodo (so quando mudam; estado.txt anuncia o numero)
     retorno_5m.txt ... indicador -> painel   o que o indicador leu, desenhou e mediu no terminal
+    avisos.txt         painel -> indicador   ultimos avisos da IA e, quando e o MetaTrader 5 que fala, qual audio tocar
+    aviso_0.wav ...    painel -> indicador   sinal sonoro e fala em um arquivo so (o MetaTrader 5 toca um som por vez)
     robo_stopalvo.txt  robo -> painel        sinal de vida do OURO_StopAlvo (se esta ligado, onde, e o que o impede)
 
 Formato (UTF-8, campos separados por ponto e virgula, horarios em segundos no relogio do servidor da corretora):
@@ -27,8 +29,15 @@ Formato (UTF-8, campos separados por ponto e virgula, horarios em segundos no re
     retorno_*.txt #GoldTFM;3
                  R;periodo;utc;numero lido;marcas lidas;visiveis;modo;painel;passagens do mouse;cliques;autoteste;erro;
                    tempo do desenho (ms);bid;ask;tick (ms, servidor);barra fechada (servidor);EMA20;EMA50;EMA200;RSI;ATR;build;
-                   grafico no padrao de cores;simbolo
+                   grafico no padrao de cores;simbolo;ultimo aviso tocado;resultado (1 tocou, 0 falhou);silenciado no grafico
+                   (os tres ultimos campos existem desde a versao 4 do indicador)
                  #END;1
+    avisos.txt   #GoldTFM;3;avisos
+                 A;utc;servidor;estado do assistente;texto;avisos no grafico (0 ou 1)
+                 E;numero;utc;servidor;tipo;prioridade (0 a 3);periodo;direcao;titulo;resumo;fase do cenario
+                 T;numero;tocar ate (utc);arquivo em MQL5\\Files;segundos
+                 P;contador (aumenta quando e para cortar o som)
+                 #END;linhas
 
 Tambem copia os arquivos .mq5 para a pasta do terminal e, se o MetaEditor estiver la, os compila.
 """
@@ -167,6 +176,7 @@ RETURN_FIELDS = (("tf", str), ("utc", int), ("seq", int), ("marks", int), ("visi
                  ("ask", float), ("tick_msc", int), ("bar", int), ("ema20", float), ("ema50", float), ("ema200", float),
                  ("rsi", float), ("atr", float), ("build", int), ("standard", int),
                  ("symbol", str))
+RETURN_SOUND = (("sound", int), ("sound_ok", int), ("muted", int))       # so o indicador da versao 4 em diante envia
 
 
 def parse_return(text):
@@ -178,7 +188,11 @@ def parse_return(text):
     if f[0] != "R" or len(f) < len(RETURN_FIELDS) + 1:
         return None
     try:
-        return {key: cast(v) for (key, cast), v in zip(RETURN_FIELDS, f[1:])}
+        out = {key: cast(v) for (key, cast), v in zip(RETURN_FIELDS, f[1:])}
+        extra = f[len(RETURN_FIELDS) + 1:]
+        if len(extra) >= len(RETURN_SOUND):
+            out.update({key: cast(v) for (key, cast), v in zip(RETURN_SOUND, extra)})
+        return out
     except ValueError:
         return None
 
@@ -197,6 +211,90 @@ def read_returns(data_path):
         if r and r["tf"] == tf:
             out[tf] = r
     return out
+
+
+class Avisos:
+    """Avisos da IA dentro do MetaTrader 5: texto sempre, som e voz so quando e ele que fala.
+
+    O indicador so le e toca. O numero de cada audio cresce sempre, e uma variavel global do terminal garante que um unico
+    grafico o toque; um numero antigo ou vencido e ignorado.
+    """
+
+    VIVO = 15                     # segundos: o indicador escreve o retorno a cada 5 s e assim que toca
+
+    def __init__(self, pasta, clock=time.time):
+        self.pasta, self.clock = pasta, clock
+        self.numero, self.cortes, self.tocar, self.dono = 0, 0, None, None
+        self.offset, self.ultimo, self._visto, self._lido = 0, None, 0.0, {}
+        self.error = None
+
+    def retornos(self, now=None, idade=1.0):
+        """Respostas dos graficos, lidas no maximo uma vez por segundo."""
+        now = self.clock() if now is None else now
+        if now - self._visto >= idade or now < self._visto:
+            self._visto, self._lido = now, read_returns(self.pasta())
+        return self._lido
+
+    def graficos(self, now):
+        """Graficos com o indicador novo respondendo agora."""
+        return {tf: r for tf, r in self.retornos(now).items() if "sound" in r and now - r["utc"] < self.VIVO}
+
+    def disponivel(self, now):
+        vivos = self.graficos(now)
+        return bool(vivos) and not any(r["muted"] for r in vivos.values())
+
+    def silenciado(self, now):
+        return any(r["muted"] for r in self.graficos(now).values())
+
+    def toca(self, msg, audio, now):
+        """Entrega o audio ao indicador. -> True se os arquivos foram gravados."""
+        base = self.pasta()
+        if not base:
+            return False
+        numero = max(self.numero + 1, int(now))            # cresce mesmo depois de reiniciar o programa
+        nome = "aviso_%d.wav" % (numero % 4)
+        try:
+            os.makedirs(folder(base), exist_ok=True)
+            with open(os.path.join(folder(base), nome), "wb") as f:
+                f.write(audio["wav"])
+        except OSError as e:
+            self.error = "%s: %s" % (e.__class__.__name__, e)
+            return False
+        self.numero, self.dono = numero, msg["id"]
+        self.tocar = (numero, int(now) + 8, "%s\\%s" % (FOLDER, nome), int(round(audio["segundos"])))
+        return self.grava(now)
+
+    def confirmou(self, msg):
+        if self.dono != msg["id"] or not self.tocar:
+            return False
+        return any(r.get("sound") == self.tocar[0] and r.get("sound_ok") == 1 for r in self.retornos(idade=0.4).values())
+
+    def para(self):
+        if self.tocar:
+            self.cortes, self.tocar = self.cortes + 1, None
+            self.grava(self.clock())
+
+    def grava(self, now, estado=None, alertas=None, offset_s=None, mostrar=True):
+        """Escreve o avisos.txt. Sem argumentos, repete o ultimo estado conhecido (com o audio da vez)."""
+        base = self.pasta()
+        if not base:
+            return False
+        if estado is not None:
+            self.ultimo = (estado, alertas or [], mostrar)
+        if offset_s is not None:
+            self.offset = offset_s
+        (codigo, texto), linhas, mostrar = self.ultimo or (("ativo", ""), [], True)
+        out = ["A;%d;%d;%s;%s;%d" % (now, now + self.offset, clean(codigo, 20), clean(texto, 120), 1 if mostrar else 0)]
+        for a in linhas[-6:]:
+            out.append(";".join(["E", str(a["seq"]), str(a["time"]), str(int(a["time"] + self.offset)), clean(a.get("tipo"), 20),
+                                 str({"baixa": 0, "media": 1, "alta": 2, "critica": 3}.get(a.get("prioridade"), 0)), a.get("tf") or "",
+                                 str(a.get("dir") or 0), clean(a["title"], 90), clean(a.get("resumo"), 200), clean(a.get("estado"), 20)]))
+        if self.tocar and now <= self.tocar[1]:
+            out.append("T;%d;%d;%s;%d" % self.tocar)
+        out.append("P;%d" % self.cortes)
+        good, why = write(base, "avisos.txt", "#GoldTFM;%d;avisos\n%s\n#END;%d\n" % (FORMAT, "\n".join(out), len(out)))
+        self.error = None if good else why
+        return good
 
 
 ROBOT_FILE = "robo_stopalvo.txt"

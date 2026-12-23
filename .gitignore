@@ -12,3 +12,7 @@ gold-tfm/historico_noticias.json
 gold-tfm/diagnostico.txt
 gold-tfm/mt5/instalar_mt5.log
 gold-tfm/endereco_celular.txt
+gold-tfm/assistente.json
+gold-tfm/audio/
+gold-tfm/.voz/
+gold-tfm/programa.log

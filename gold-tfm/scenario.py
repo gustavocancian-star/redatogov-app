@@ -317,7 +317,7 @@ def side_scenario(an, d, dims, spread, forecast=None):
     sc = {"id": "buy" if d > 0 else "sell", "title": "Comprador (alta)" if d > 0 else "Vendedor (baixa)", "dir": want,
           "state": "sem_gatilho", "setup": None, "trigger": None, "entry": None, "entry_ref": None, "stop": None,
           "target": None, "target_label": None, "rr": None, "risk": None, "invalid": None, "trap_id": None,
-          "watch": None, "confirm": [], "against": [], "missing": [], "notes": [], "points": 0,
+          "watch": None, "confirm": [], "against": [], "missing": [], "notes": [], "points": 0, "zone": None,
           "max": MAX_POINTS if TF_NEXT.get(tf) else MAX_POINTS - 1}      # no diario nao ha tempo maior a conferir
     traps = [t for t in an["traps"] if t["dir"] == want]
     conf = [t for t in traps if t["state"] == "confirmed" and not t["hit_target"] and t["age"] <= 12]
@@ -369,6 +369,7 @@ def side_scenario(an, d, dims, spread, forecast=None):
         sc["setup"] = "Recuo até %s de %s (%s–%s) a favor da estrutura" % (
             z["kind"], "demanda" if d > 0 else "oferta", money(z["lo"]), money(z["hi"]))
         sc["entry"] = {"lo": z["lo"], "hi": z["hi"]}
+        sc["zone"] = {"kind": z["kind"], "lo": z["lo"], "hi": z["hi"], "t": z["t"], "inside": inside}
         sc["trigger"] = ("%s: espere a reação - pavio de rejeição e fechamento de volta %s, ou varredura do "
                          "extremo da zona seguida de retorno." % ("Preço já está na zona" if inside
                                                                   else "Quando o preço chegar à zona", beyond))
@@ -418,80 +419,88 @@ def side_scenario(an, d, dims, spread, forecast=None):
 
 
 def score(sc, an, d, dims, trap, zones):
-    """Conta as confirmacoes a favor (0 a 10) e registra o que esta contra e o que falta."""
+    """Conta as confirmacoes a favor (0 a 10) e registra o que esta contra e o que falta.
+
+    sc["codes"] leva os mesmos criterios em codigo, na mesma ordem dos textos (o assistente de voz fala por eles).
+    """
     atr, tf = an["atr"] or 0.0, an["tf"]
     ok, bad, miss = sc["confirm"], sc["against"], sc["missing"]
+    codes = sc["codes"] = {"ok": [], "bad": [], "miss": []}
 
-    def add(state, good, wrong=None, lacking=None):
+    def add(code, state, good, wrong=None, lacking=None):
         if state is True:
             ok.append(good)
+            codes["ok"].append(code)
         elif state is False and wrong:
             bad.append(wrong)
+            codes["bad"].append(code)
         elif lacking:
             miss.append(lacking)
+            codes["miss"].append(code)
 
     st = dims["structure"]
-    add(True if st["trend"] == d else (False if st["trend"] == -d else None),
+    add("estrutura", True if st["trend"] == d else (False if st["trend"] == -d else None),
         "Estrutura do %s em %s" % (TF_LABEL[tf], word(d)),
         "Estrutura do %s em %s (contra)" % (TF_LABEL[tf], word(-d)), "Estrutura do %s a favor" % TF_LABEL[tf])
     higher = TF_NEXT.get(tf)
     if higher:
-        add(True if st["higher"] == d else (False if st["higher"] == -d else None),
+        add("tempo_maior", True if st["higher"] == d else (False if st["higher"] == -d else None),
             "Tempo maior (%s) em %s" % (TF_LABEL[higher], word(d)),
             "Tempo maior (%s) em %s (contra)" % (TF_LABEL[higher], word(-d)), "Tempo maior (%s) a favor" % TF_LABEL[higher])
     rng = an.get("range")
     if rng and 0.0 <= rng["pos"] <= 1.0:      # fora da faixa (topo ou fundo rompido) o criterio nao se aplica
         cheap = rng["zone"] == ("desconto" if d > 0 else "premium")
         dear = rng["zone"] == ("premium" if d > 0 else "desconto")
-        add(True if cheap else (False if dear else None),
+        add("faixa", True if cheap else (False if dear else None),
             "Preço em zona de %s (bom lugar para %s)" % (rng["zone"], "comprar" if d > 0 else "vender"),
             "Preço em zona de %s (%s)" % (rng["zone"], "comprando caro" if d > 0 else "vendendo barato"),
             "Preço em zona de %s" % ("desconto" if d > 0 else "premium"))
     else:
-        miss.append("Preço em zona de %s" % ("desconto" if d > 0 else "premium"))
+        add("faixa", None, "", None, "Preço em zona de %s" % ("desconto" if d > 0 else "premium"))
     confirmed = bool(trap and trap["state"] == "confirmed")
-    add(True if confirmed else None,
+    add("armadilha", True if confirmed else None,
         "Armadilha confirmada: liquidez capturada e reversão com fechamento" if confirmed else "",
         None, "Captura de liquidez com reversão confirmada")
     if confirmed:
         rv = trap.get("rvol")
         strong = trap["score"] >= 75 or (rv is not None and rv >= 1.5)
         weak = rv is not None and rv < 1.0 and trap["score"] < 75
-        add(True if strong else (False if weak else None),
+        add("evidencia", True if strong else (False if weak else None),
             "Evidência forte na varredura (%d/100%s)" % (trap["score"], ", volume %s× o normal" % (
                 ("%.1f" % rv).replace(".", ",")) if rv is not None else ""),
             "Varredura com volume abaixo do normal (evidência fraca)", "Evidência forte na varredura (volume ou rejeição)")
     else:
-        miss.append("Evidência forte na varredura (volume ou rejeição)")
+        add("evidencia", None, "", None, "Evidência forte na varredura (volume ou rejeição)")
     near_zone = False
     if sc["entry"]:
         for z in zones:
             if z["lo"] <= sc["entry"]["hi"] + 0.5 * atr and z["hi"] >= sc["entry"]["lo"] - 0.5 * atr:
                 near_zone = z
                 break
-    add(True if near_zone else None,
+    add("zona", True if near_zone else None,
         "Zona de %s (%s %s–%s) junto da entrada" % ("demanda" if d > 0 else "oferta", near_zone["kind"],
                                                      money(near_zone["lo"]), money(near_zone["hi"])) if near_zone else "",
         None, "Order block ou FVG a favor junto da entrada")
     rr = sc["rr"]
-    add(None if rr is None else (True if rr >= 1.5 else (False if rr < 1.0 else None)),
+    add("espaco", None if rr is None else (True if rr >= 1.5 else (False if rr < 1.0 else None)),
         "Espaço até o alvo: R:R de %s" % ("%.1f" % rr).replace(".", ",") if rr else "",
         "Alvo perto demais: R:R de %s" % ("%.1f" % rr).replace(".", ",") if rr else "",
         "R:R de pelo menos 1,5 até a próxima liquidez")
     nd = dims["news"]
-    add(True if nd["dir"] == d else (False if nd["dir"] == -d else None),
+    add("noticias", True if nd["dir"] == d else (False if nd["dir"] == -d else None),
         "Notícias e macro a favor (%s)" % nd["label"], "Notícias e macro contra (%s)" % nd["label"],
         "Notícias e macro a favor")
     rej = [r for r in an.get("rejections", [])[-3:] if sgn(r["dir"]) == d]
-    add(True if rej else None, "Pavio de rejeição recente a favor (%s)" % money(rej[-1]["price"]) if rej else "",
+    add("rejeicao", True if rej else None, "Pavio de rejeição recente a favor (%s)" % money(rej[-1]["price"]) if rej else "",
         None, "Pavio de rejeição a favor")
     ema = an["trend"].get("above_ema50")
-    add(True if (ema is True and d > 0) or (ema is False and d < 0) else None,
+    add("media", True if (ema is True and d > 0) or (ema is False and d < 0) else None,
         "Preço %s da média de 50 barras" % ("acima" if d > 0 else "abaixo"), None,
         "Preço do lado certo da média de 50 barras")
     sc["points"] = len(ok)
     cost = sc.get("cost_r")
     if cost is not None and cost > 0.15:
+        codes["bad"].append("custo")
         bad.append("Custo alto: o spread come %d%% do risco (stop curto demais)" % round(cost * 100))
     sc["critical"] = bool(
         (st["trend"] == -d and st["higher"] == -d) or (rr is not None and rr < 1.0) or
@@ -627,6 +636,12 @@ def build(an, mtf=None, news=None, macro=None, events=None, now=None, market_ope
 SEVERITY = {"alta": 3, "media": 2, "info": 1}
 
 
+def trap_story(t):
+    """O que o preco fez no nivel, em uma frase: igual nos alertas e no nucleo."""
+    return "Varreu %s %s (extremo %s) e fechou de volta %s do nível." % (
+        t["level_label"], money(t["level"]), money(t["extreme"]), "acima" if sgn(t["dir"]) > 0 else "abaixo")
+
+
 class AlertEngine:
     """Gera cada alerta uma unica vez. Na partida, so avisa do que acabou de acontecer."""
 
@@ -654,16 +669,25 @@ class AlertEngine:
                 self.alerts.extend(rows[-self.alerts.maxlen:])
                 self.seq = max([int(data.get("seq", 0))] + [int(a["seq"]) for a in rows])
                 self.seen = {str(k): float(v) for k, v in dict(data.get("seen", {})).items()}
+                self._load_extra(data)
         except (OSError, ValueError, TypeError, KeyError):
             pass                          # sem historico (ou arquivo danificado): comeca do zero
+
+    def _load_extra(self, data):
+        """O que as extensoes deste motor guardam no mesmo arquivo (ver nucleo.py)."""
+
+    def _extra(self):
+        return {}
 
     def _save(self):
         if not self.path:
             return
         try:
             tmp = self.path + ".tmp"
+            # dumps (e nao dump): monta o texto de uma vez, sem outra rotina mexer na memoria dos cenarios no meio
+            texto = json.dumps(dict(self._extra(), seq=self.seq, alerts=list(self.alerts), seen=self.seen), ensure_ascii=False)
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"seq": self.seq, "alerts": list(self.alerts), "seen": self.seen}, f, ensure_ascii=False)
+                f.write(texto)
             os.replace(tmp, self.path)
         except OSError:
             pass
@@ -671,16 +695,25 @@ class AlertEngine:
     def has(self, key):
         return repr(key) in self.seen
 
-    def push(self, key, kind, severity, title, text, tf=None, price=None, link=None, direction=0):
+    def _remember(self, name, now):
+        """Anota que este evento ja foi tratado (chamado com a trava em maos)."""
+        self.seen[name] = now
+        if len(self.seen) > 4000:
+            for k in sorted(self.seen, key=self.seen.get)[:1000]:
+                del self.seen[k]
+
+    def push(self, key, kind, severity, title, text, tf=None, price=None, link=None, direction=0, fact=None):
+        """Guarda um alerta novo. -> False se esse evento ja foi avisado.
+
+        fact: o dado que originou o alerta (armadilha, rompimento, barra, noticia...). Aqui ele nao e usado; o nucleo
+        (nucleo.py) se apoia nele para reunir os fatos do mesmo cenario e compor o que sera dito.
+        """
         now = self.clock()
         name = repr(key)
         with self.lock:
             if name in self.seen:
                 return False
-            self.seen[name] = now
-            if len(self.seen) > 4000:
-                for k in sorted(self.seen, key=self.seen.get)[:1000]:
-                    del self.seen[k]
+            self._remember(name, now)
             self.seq += 1
             self.alerts.append({"seq": self.seq, "time": int(now), "kind": kind, "severity": severity, "title": title,
                                 "text": text, "tf": tf, "price": price, "link": link, "dir": direction})
@@ -742,8 +775,7 @@ class AlertEngine:
                 continue
             d = sgn(t["dir"])
             beyond, back = ("acima", "abaixo") if d > 0 else ("abaixo", "acima")
-            base = "Varreu %s %s (extremo %s) e fechou de volta %s do nível." % (
-                t["level_label"], money(t["level"]), money(t["extreme"]), beyond)
+            base = trap_story(t)
             fake = t["kind"] == "fakeout"
             if t["state"] == "confirmed" and t["t_confirm"] and now - t["t_confirm"] <= fresh + span:
                 text = ("%s Confirmou com fechamento %s de %s. Direção provável: %s%s. Invalida com fechamento %s "
@@ -753,12 +785,12 @@ class AlertEngine:
                             t["score"]))
                 self.push(("trap_c", tf, t["t_start"], t["level"]), "fakeout" if fake else "sweep_reversal", "alta",
                           "%s: %s confirmada" % (name, "falso rompimento" if fake else "captura de liquidez com reversão"),
-                          "%s. %s" % (t["title"], text), tf, t["confirm"], None, d)
+                          "%s. %s" % (t["title"], text), tf, t["confirm"], None, d, fact=t)
             elif t["state"] == "forming" and now - t["t_reclaim"] <= fresh + span:
                 self.push(("trap_f", tf, t["t_start"], t["level"]), "trap_forming", "media",
                           "%s: possível %s em formação" % (name, "falso rompimento" if fake else "captura de liquidez"),
                           "%s. %s Ainda NÃO confirmada: falta fechamento %s de %s. Evidência %d/100." % (
-                              t["title"], base, beyond, money(t["confirm"]), t["score"]), tf, t["level"], None, d)
+                              t["title"], base, beyond, money(t["confirm"]), t["score"]), tf, t["level"], None, d, fact=t)
             elif t["state"] in ("invalidated", "failed") and t.get("t_end") and now - t["t_end"] <= fresh + span:
                 if self.has(("trap_f", tf, t["t_start"], t["level"])) or \
                         self.has(("trap_c", tf, t["t_start"], t["level"])):
@@ -766,7 +798,7 @@ class AlertEngine:
                               "%s: armadilha invalidada" % name,
                               "%s em %s %s foi invalidada: o preço fechou %s de %s. O cenário ligado a ela deixa de valer."
                               % (t["title"], t["level_label"], money(t["level"]), back, money(t["invalid"])),
-                              tf, t["invalid"], None, -d)
+                              tf, t["invalid"], None, -d, fact=t)
         for e in an["events"]:
             if e.get("provisional") or now - e["t"] > fresh + span:
                 continue
@@ -777,12 +809,12 @@ class AlertEngine:
                           "O preço fechou %s de %s, o último %s relevante. A estrutura do %s virou para %s; "
                           "espere o reteste antes de agir." % ("acima" if d > 0 else "abaixo", money(e["level"]),
                                                                "topo" if d > 0 else "fundo", name, word(d)),
-                          tf, e["level"], None, d)
+                          tf, e["level"], None, d, fact=e)
             else:
                 self.push(("ev", tf, e["type"], e["t"]), "structure", "info",
                           "%s: rompimento de estrutura (BOS) de %s" % (name, word(d)),
                           "Fechamento %s de %s: a tendência de %s do %s continua." % (
-                              "acima" if d > 0 else "abaixo", money(e["level"]), word(d), name), tf, e["level"], None, d)
+                              "acima" if d > 0 else "abaixo", money(e["level"]), word(d), name), tf, e["level"], None, d, fact=e)
         if bars and atr and closed and closed >= 3:
             b, prev = bars[closed - 1], bars[closed - 2]
             ref = atr[closed - 2]
@@ -792,7 +824,8 @@ class AlertEngine:
                 self.push(("vol", tf, b[0]), "volatility", "media", "%s: volatilidade atípica no ouro" % name,
                           "A última barra de %s andou $%s, %s× a média recente, fechando em %s. Não entre no impulso: "
                           "espere o preço assentar e um reteste." % (name, money(tr), ("%.1f" % (tr / ref)).replace(".", ","),
-                                                                    "alta" if d > 0 else "baixa"), tf, b[4], None, d)
+                                                                    "alta" if d > 0 else "baixa"), tf, b[4], None, d,
+                          fact={"t": b[0], "span": span, "move": tr, "ratio": tr / ref, "dir": d})
         return self.seq - n0
 
     # -- noticias, macro e agenda
@@ -807,7 +840,7 @@ class AlertEngine:
             self.push(("news", it["id"]), "news", "alta", "Notícia de alto impacto: %s" % it["label"],
                       "%s - %s, %s. Impacto para o ouro: %s. %s%s" % (
                           it["title"], it["source"], clock_local(it["published"]), it["impact"], it["effect"], extra),
-                      None, None, it.get("link"), it["sign"])
+                      None, None, it.get("link"), it["sign"], fact=it)
         return self.seq - n0
 
     def check_macro(self, snap):
@@ -824,7 +857,7 @@ class AlertEngine:
                           "O ouro (futuro GC) %s %s%% em 30 minutos, %s× o normal dos últimos dias. Espere o preço "
                           "assentar antes de agir." % ("subiu" if up else "caiu", ("%.2f" % abs(chg)).replace(".", ","),
                                                        ("%.1f" % abs(row["z30"])).replace(".", ",")), None, row["last"],
-                          None, 1 if up else -1)
+                          None, 1 if up else -1, fact=row)
                 continue
             unit = "%" if row["kind"] == "pct" else " pontos-base"
             eff = row.get("gold_effect", 0)
@@ -835,7 +868,7 @@ class AlertEngine:
                           ("%.2f" % abs(chg) if row["kind"] == "pct" else "%.1f" % abs(chg)).replace(".", ","), unit,
                           ("%.1f" % abs(row["z30"])).replace(".", ","),
                           "favorável" if eff > 0 else ("desfavorável" if eff < 0 else "neutro")), None, row["last"],
-                      None, eff)
+                      None, eff, fact=row)
         return self.seq - n0
 
     def check_events(self, events):
@@ -846,7 +879,7 @@ class AlertEngine:
                 self.push(("event", e["title"], e["time"]), "event", "alta",
                           "Em %d min: %s" % (max(1, int(dt // 60)), e["title"]),
                           "Indicador de alto impacto dos EUA às %s. Evite abrir posição agora e confira os stops: "
-                          "o spread costuma abrir e o preço pode varrer os dois lados." % clock_local(e["time"]))
+                          "o spread costuma abrir e o preço pode varrer os dois lados." % clock_local(e["time"]), fact=e)
         return self.seq - n0
 
     def check_divergence(self, tf, an, news_snap):
@@ -858,7 +891,7 @@ class AlertEngine:
         ref = dv.get("trap") or (an["trend"].get("last") or {}).get("t")
         self.push(("macrodiv", tf, ref, dv["news_dir"]), "divergence", "media",
                   "%s: notícias e gráfico em sentidos opostos" % TF_LABEL[tf], dv["text"], tf, an["price"], None,
-                  dv["chart_dir"])
+                  dv["chart_dir"], fact=dv)
         return self.seq - n0
 
     def check_confluence(self, tf, an, news_snap, macro_snap=None):
@@ -885,5 +918,6 @@ class AlertEngine:
                       "%s: notícia e técnica na mesma direção (%s)" % (TF_LABEL[tf], word(d)),
                       "%s confirmada em %s %s, junto com %s. Confluência não é garantia: use o stop técnico em %s." % (
                           t["title"], t["level_label"], money(t["level"]), why, money(t["stop"])),
-                      tf, t["confirm"], best.get("link") if best else None, d)
+                      tf, t["confirm"], best.get("link") if best else None, d,
+                      fact={"trap": t, "news": best, "macro": None if best else macro_ok[0]})
         return self.seq - n0

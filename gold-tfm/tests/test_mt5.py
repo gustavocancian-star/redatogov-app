@@ -359,7 +359,7 @@ class Sandbox:
         spot.touch = lambda: None                      # nada de thread nem de rede nos testes
         if self.ref is not None:
             spot.poll()
-        new = {"MT5": self.f, "SPOT": spot, "calendar_events": lambda: [], "ALERTS": app.scenario.AlertEngine(),
+        new = {"MT5": self.f, "SPOT": spot, "calendar_events": lambda: [], "ALERTS": app.nucleo.Nucleo(),
                "yahoo_bars": self._no_yahoo, "RADAR": dict(app.RADAR, choice=None)}
         if self.open_market is not None:
             new["market_open"] = lambda t: self.open_market
