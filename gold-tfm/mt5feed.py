@@ -102,6 +102,7 @@ class Mt5Feed:
         self.mt5 = None
         self.available = None            # pacote instalado? None = ainda nao verificado
         self.connected = False
+        self.first_try = False           # True do start() ate a primeira tentativa de conexao terminar: ainda nao ha o que acusar
         self.status = "ainda não verificado"
         self.symbol = None
         self.symbol_desc = None
@@ -126,6 +127,7 @@ class Mt5Feed:
 
     def start(self):
         if self._thread is None:
+            self.first_try = True
             self._thread = threading.Thread(target=self._loop, name="mt5-feed", daemon=True)
             self._thread.start()
 
@@ -162,6 +164,12 @@ class Mt5Feed:
             return False
 
     def connect(self):
+        try:
+            return self._connect()
+        finally:
+            self.first_try = False
+
+    def _connect(self):
         with self.lock:
             if not self._import():
                 return False
@@ -491,6 +499,8 @@ class Mt5Feed:
         age = None if last is None else max(0.0, now - last)
         if self.available is False:
             phase, text = "sem_pacote", "A integração com o MetaTrader 5 não está instalada neste computador."
+        elif not self.connected and self.first_try:
+            phase, text = "conectando", "Procurando o MetaTrader 5 neste computador."
         elif not self.connected:
             phase, text = "desconectado", "MetaTrader 5 desconectado: %s." % self.status
         elif self.server_connected is False:

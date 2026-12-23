@@ -702,7 +702,8 @@
     (p.titles || []).forEach(function (t) {
       var dl = clear(secao(t[0], t[1])), rows = p[t[0]] || [];
       if (sus && t[0] === 'status') rows = mudo ? [{ k: 'Programa', v: mudo.curto.toLowerCase(), tone: 'falha', hint: mudo.texto }] : statusSuspenso();
-      if (sus && (t[0] === 'mercado' || t[0] === 'ia')) rows = [{ k: 'Análise', v: mudo ? 'suspensa até os dados voltarem' : 'suspensa até os preços voltarem', tone: 'falha' }];
+      if (sus && (t[0] === 'mercado' || t[0] === 'ia')) rows = [iniciando() ? { k: 'Análise', v: 'começa quando os preços chegarem', tone: 'neutro' } :
+        { k: 'Análise', v: mudo ? 'suspensa até os dados voltarem' : 'suspensa até os preços voltarem', tone: 'falha' }];
       if (t[0] === 'mercado' && !sus) { state.vivo = {}; rows.forEach(function (r) { state.vivo[r.k] = linhaResumo(dl, r); }); return; }
       rows.forEach(function (r) { linhaResumo(dl, r); });
     });
@@ -713,6 +714,8 @@
     if (!vis.length) linhaResumo(dl2, { k: 'Nenhuma', v: S.hide ? 'todas ocultas: clique em Mostrar, no alto' : 'nada a mostrar neste modo', tone: 'neutro' });
     vis.forEach(function (m) { linhaResumo(dl2, { k: estadoDe(m), v: m.summary, mark: m.id }); });
   }
+  /* O programa acabou de abrir e ainda procura o MetaTrader 5: nao ha falha nenhuma para mostrar. */
+  function iniciando() { return !!(state.suspended && (state.suspended.payload.health || {}).phase === 'conectando'); }
   function statusSuspenso() {
     var sd = state.saude;
     if (!sd) return [{ k: 'MetaTrader 5', v: 'sem conexão', tone: 'falha' }];
@@ -1442,14 +1445,15 @@
   }
 
   function renderScenarioSuspended(message) {
-    var badge = $('sum-stance');
-    badge.className = 'badge bad'; badge.textContent = 'SUSPENSA';
-    setText('sum-headline', 'Análise em tempo real suspensa: ' + message);
+    var badge = $('sum-stance'), ini = iniciando();
+    badge.className = 'badge ' + (ini ? 'wait' : 'bad'); badge.textContent = ini ? 'CONECTANDO' : 'SUSPENSA';
+    setText('sum-headline', ini ? message : 'Análise em tempo real suspensa: ' + message);
     ['sum-trend', 'sum-dir', 'sum-mtf', 'sum-conf', 'sum-vol'].forEach(function (id) { setText(id, '—'); });
     ['sc-buy', 'sc-sell', 'sc-wait', 'dims', 'levels-box', 'sum-meter', 'ind-rows'].forEach(function (id) { clear($(id)); });
     $('sum-blockers').hidden = true;
     $('sum-diverge').hidden = true;
-    setText('sum-conf-note', 'Os cenários voltam sozinhos quando os preços da corretora voltarem.');
+    setText('sum-conf-note', ini ? 'Os cenários aparecem sozinhos quando os preços da corretora chegarem.' :
+      'Os cenários voltam sozinhos quando os preços da corretora voltarem.');
   }
 
   // ------------------------------------------------------------ indicadores
@@ -1485,7 +1489,8 @@
   // ------------------------------------------------------------ aba Sistema
   var PHASE = {
     ao_vivo: ['AO VIVO', 'long'], mercado_fechado: ['MERCADO FECHADO', ''], sem_ticks: ['SEM PREÇOS', 'bad'],
-    sem_servidor: ['SEM SERVIDOR', 'bad'], desconectado: ['DESCONECTADO', 'bad'], sem_pacote: ['NÃO INSTALADO', 'bad']
+    sem_servidor: ['SEM SERVIDOR', 'bad'], desconectado: ['DESCONECTADO', 'bad'], sem_pacote: ['NÃO INSTALADO', 'bad'],
+    conectando: ['CONECTANDO', 'wait']
   };
 
   function renderMt5Tab() {
@@ -1740,7 +1745,8 @@
       var tfs = (r.alert_tfs || []).map(function (t) { return TF_SHORT[t] || t; }).join(', ');
       var srcTxt = r.src === 'mt5' ? 'MetaTrader 5' : 'referência externa';
       var bad = r.src === 'mt5' && r.phase && r.phase !== 'ao_vivo' && r.phase !== 'mercado_fechado';
-      if (bad) st.textContent = 'Rotina de mercado ligada, mas sem preços confiáveis do MetaTrader 5: alertas técnicos suspensos até a conexão voltar. Notícias e agenda continuam.';
+      if (r.src === 'mt5' && r.phase === 'conectando') st.textContent = 'Conectando ao MetaTrader 5: os alertas técnicos começam quando os preços chegarem. Notícias e agenda já estão ligadas.';
+      else if (bad) st.textContent = 'Rotina de mercado ligada, mas sem preços confiáveis do MetaTrader 5: alertas técnicos suspensos até a conexão voltar. Notícias e agenda continuam.';
       else if (r.tech_error) st.textContent = 'Rotina de mercado ligada, mas a última checagem falhou: ' + r.tech_error + '. Nova tentativa em segundos.';
       else if (r.last_tech && now - r.last_tech < 240) st.textContent = 'Rotina de mercado (' + srcTxt + '): ' + tfs + ' verificados às ' + fmtClockS(r.last_tech) +
         '. Rotina de notícias: a cada 5 minutos, independente.';
@@ -2067,27 +2073,30 @@
   };
 
   function showOffline(payload, message) {
-    var h = payload.health || {}, phase = h.phase === 'sem_pacote' ? 'sem_pacote' : 'desconectado';
+    var h = payload.health || {}, phase = h.phase === 'sem_pacote' ? 'sem_pacote' : 'desconectado', ini = h.phase === 'conectando';
     var first = !state.suspended;
     state.suspended = { since: first ? Date.now() / 1000 : state.suspended.since, payload: payload };
     document.body.classList.add('suspended');
     $('price').title = 'Último preço recebido antes da desconexão: não é o preço de agora.';
-    $('offline').hidden = false;
+    $('offline').hidden = ini;
+    $('chart-loading').hidden = !ini;
+    if (ini) setText('loading-text', 'Conectando ao MetaTrader 5…');
     setText('off-title', phase === 'sem_pacote' ? 'Integração com o MetaTrader 5 não instalada' : 'MetaTrader 5 não conectado');
     setText('off-text', message);
     var ol = clear($('off-steps'));
     OFF_STEPS[phase].forEach(function (t) { ol.appendChild(el('li', '', t)); });
     var sb = $('stale-banner');
-    sb.hidden = false;
-    sb.textContent = (state.data ? 'Sem conexão com o MetaTrader 5 desde ' + fmtClockS(state.suspended.since) +
+    sb.hidden = ini && !state.data;
+    sb.textContent = ini ? 'Conectando ao MetaTrader 5. O que está na tela é de antes de o programa abrir.' :
+      (state.data ? 'Sem conexão com o MetaTrader 5 desde ' + fmtClockS(state.suspended.since) +
       '. O que está na tela é anterior a isso.' : 'Sem conexão com o MetaTrader 5.') + ' Análise em tempo real suspensa.';
-    document.querySelector('.chart-card').classList.add('stale');
+    document.querySelector('.chart-card').classList.toggle('stale', !ini || !!state.data);
     var pill = $('pill-src');
-    pill.className = 'pill bad';
-    pill.lastElementChild.textContent = phase === 'sem_pacote' ? 'MT5 não instalado' : 'MT5 desconectado';
+    pill.className = ini ? 'pill wait' : 'pill bad';
+    pill.lastElementChild.textContent = ini ? 'Conectando…' : phase === 'sem_pacote' ? 'MT5 não instalado' : 'MT5 desconectado';
     pill.title = message;
     var pm = $('pill-market');
-    pm.className = 'pill bad'; pm.lastElementChild.textContent = 'Análise suspensa'; pm.title = message;
+    pm.className = ini ? 'pill wait' : 'pill bad'; pm.lastElementChild.textContent = ini ? 'Aguardando preços' : 'Análise suspensa'; pm.title = message;
     hideTip();
     if (payload.saude) state.saude = payload.saude;
     renderHealthPill();
@@ -2107,7 +2116,7 @@
   function loadData(showSpinner) {
     if (document.hidden && state.data) { schedule(15000); return; }
     var my = ++state.seq;
-    if (showSpinner) $('chart-loading').hidden = false;
+    if (showSpinner) { setText('loading-text', 'Carregando dados…'); $('chart-loading').hidden = false; }
     loadCalendar();
     getJson('/api/data?' + query(), 60000).then(function (d) {
       if (my !== state.seq) return;
@@ -2131,7 +2140,7 @@
         state.mudo = null;
         state.vivoEm = Date.now();
         showOffline(e.payload, e.message);
-        schedule(3000);
+        schedule(iniciando() ? 1000 : 3000);
         return;
       }
       // uma falha isolada (rede do celular) tem segunda chance; passados 10 s sem dados, a tela para de parecer atual

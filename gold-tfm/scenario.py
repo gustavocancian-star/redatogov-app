@@ -691,6 +691,8 @@ class AlertEngine:
     def check_connection(self, health, state=None):
         """Avisa quando a conexao com a corretora cai, para de trazer precos ou volta."""
         phase = health["phase"]
+        if phase == "conectando":
+            return 0                      # o programa acabou de abrir e ainda procura o terminal: nada caiu nem voltou
         prev, self.conn_phase = self.conn_phase, phase
         if phase == prev:
             return 0

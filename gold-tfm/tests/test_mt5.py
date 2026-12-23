@@ -5,6 +5,7 @@
 import os
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -279,6 +280,42 @@ def test_saude_da_conexao():
     g._import = lambda: False
     g.available = False
     assert g.health()["phase"] == "sem_pacote"
+
+
+def test_abrir_o_programa_nao_e_queda_de_conexao():
+    """Ate a primeira tentativa terminar, o estado e 'conectando': sem alarme, sem verde e sem aviso falso de queda ou de volta."""
+    def uma_volta(s):                                        # a rotina para depois da primeira volta (as esperas curtas seguem)
+        time.sleep(0.01) if s < 3 else threading.Event().wait()
+    f = feed(fast=False)
+    segura, f.sleep = threading.Event(), uma_volta
+    achou, f.is_running = f.is_running, lambda: segura.wait(20) and achou()     # a procura pelo terminal demora um pouco
+    with Sandbox(f, open_market=True):
+        st = {"next_tech": time.time() + 999, "next_events": time.time() + 999}
+        f.start()
+        h = f.health()
+        assert h["phase"] == "conectando" and not h["usable"] and not h["live"]
+        app.market_tick(st)
+        assert app.ALERTS.since(0)[0] == []
+        try:
+            app.resolve_source("mt5")
+            raise AssertionError("ainda nao ha precos da corretora")
+        except app.SourceDown as e:
+            assert e.extra["suspended"] and "Procurando o MetaTrader 5" in str(e) and "não conectado" not in str(e)
+        segura.set()
+        fim = time.time() + 10
+        while not f.connected and time.time() < fim:
+            time.sleep(0.02)
+        assert f.health()["phase"] == "ao_vivo"
+        app.market_tick(st)
+        assert [(a["title"], a["severity"]) for a in app.ALERTS.since(0)[0]] == [("MetaTrader 5 conectado", "info")]
+    # terminal fechado: a primeira tentativa termina e o motivo aparece, com as instrucoes
+    g = feed(fast=False)
+    g.is_running, g.sleep = (lambda: False), uma_volta
+    g.start()
+    fim = time.time() + 10
+    while g.first_try and time.time() < fim:
+        time.sleep(0.02)
+    assert g.health()["phase"] == "desconectado" and "fechado" in g.health()["text"]
 
 
 def test_nunca_chama_funcao_de_negociacao():

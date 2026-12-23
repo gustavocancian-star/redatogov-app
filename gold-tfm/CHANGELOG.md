@@ -13,6 +13,8 @@ corrige um defeito importante do robô de stop e alvo (primeiro item abaixo).
   reabre o programa e confere se ele voltou, e o painel mostra se ele está ligado.
 - **O selo de conexão continuava verde com o programa fechado ou o tablet sem rede.** A página agora mostra
   "Programa sem resposta", apaga os sinais e volta sozinha quando a resposta volta.
+- **Dois avisos falsos a cada abertura do programa** ("MetaTrader 5 não conectado" e, segundos depois, "Conexão
+  restabelecida"), antes mesmo de a conexão ser tentada. Agora aparece só "Conectando ao MetaTrader 5".
 - **Os candles podiam sumir ao trocar de período com o volume desligado** (falha da biblioteca de gráficos,
   contornada).
 - O calendário econômico fora do ar podia atrasar as análises. Agora só uma rotina espera por ele, no máximo
@@ -59,7 +61,7 @@ corrige um defeito importante do robô de stop e alvo (primeiro item abaixo).
 
 ### Testes
 
-- 264 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
+- 267 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
   gráficos sorteados, a página num navegador de verdade (inclusive com o terminal e o programa fechados) e o
   indicador e o script rodando num MetaTrader 5 simulado.
 - **Ainda não conferido num MetaTrader 5 de verdade.** O instalador faz essa conferência no seu computador e

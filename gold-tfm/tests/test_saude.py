@@ -125,6 +125,20 @@ def test_verde_so_com_medicao():
     assert s["code"] == "falha" and s["text"] == "MetaTrader 5 desconectado"
 
 
+def test_ao_abrir_ainda_nao_ha_falha_nem_verde():
+    """Nos primeiros segundos o programa ainda procura o terminal: nada pode sair vermelho (nem verde) sem ter sido medido."""
+    c = contexto(health={"phase": "conectando", "usable": False, "live": False, "tick_age_s": None, "text": "Procurando o MetaTrader 5 neste computador."},
+                 mt5={"connected": False, "symbol": None}, quote=None, bars={}, readings={}, returns={}, page=None, validation=None, ticks=None,
+                 history={"enabled": True, "last_scan": None, "count": 0, "last_record": None},
+                 news={"last_run": None, "sources_ok": 0, "sources_total": 0}, logs=(0, []), perf={"loop_age": 1.0, "read_ms": None, "cpu": None},
+                 robot={"installed": True, "life": None}, uptime=2.0)
+    itens = {x["id"]: x for x in saude.run(c)}
+    assert not [k for k, x in itens.items() if x["estado"] in ("falha", "aviso")], itens
+    assert all(itens[k]["estado"] == "neutro" for k in ("conexao", "ticks", "precos", "marcacoes", "comunicacao"))
+    s = saude.summary(c, list(itens.values()))
+    assert (s["code"], s["text"], s["ai"]["text"]) == ("neutro", "Conectando ao MetaTrader 5", "IA iniciando")
+
+
 def test_estados_do_indicador():
     """Os nomes combinados com o usuario, cada um pela condicao que o define."""
     def nome(parte, **troca):

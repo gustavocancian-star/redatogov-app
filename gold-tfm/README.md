@@ -500,7 +500,8 @@ para medir agora (mercado fechado, por exemplo) fica cinza, nunca verde.
 
 Estados do selo: **Conectado e recebendo dados**; **Conectado, mas sem novos ticks**; **Dados
 desatualizados**; **IA funcionando** ou **IA sem novas análises**; **Monitoramento de notícias funcionando**; e
-**Falha em algum módulo**, com o nome dele. Se o programa for fechado ou a rede cair, a página mostra
+**Falha em algum módulo**, com o nome dele. Nos primeiros segundos depois de abrir o programa, o selo fica cinza
+com **Conectando ao MetaTrader 5**: ainda não há o que acusar. Se o programa for fechado ou a rede cair, a página mostra
 **Programa sem resposta** em vermelho e apaga os sinais.
 
 ## Como o programa é dividido

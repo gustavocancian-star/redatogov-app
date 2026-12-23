@@ -421,6 +421,10 @@ def test_alertas_de_conexao_com_o_mt5():
     cold = sc.AlertEngine(clock=Clock(NOW))
     assert cold.check_connection(h("desconectado"), {}) == 1
     assert cold.since(0)[0][0]["title"] == "MetaTrader 5 não conectado" and cold.since(0)[0][0]["severity"] == "media"
+    # o programa acabou de abrir e ainda procura o terminal: nao e queda, e a chegada dos precos nao e "volta"
+    novo = sc.AlertEngine(clock=Clock(NOW))
+    assert novo.check_connection(h("conectando"), {}) == 0 and novo.check_connection(h("ao_vivo"), st) == 1
+    assert [a["title"] for a in novo.since(0)[0]] == ["MetaTrader 5 conectado"]
     # computador sem a integracao instalada: nenhum alerta (o painel explica na tela)
     assert sc.AlertEngine(clock=Clock(NOW)).check_connection(h("sem_pacote"), {}) == 0
 

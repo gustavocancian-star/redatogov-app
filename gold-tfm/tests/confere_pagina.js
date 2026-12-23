@@ -1,7 +1,7 @@
 /* Abre a pagina do Gold TFM num navegador de verdade (Chromium, pelo Playwright) e usa como o operador usa: periodos, modos,
    mouse, clique, toque, painel recolhido, categorias e quedas de conexao. Usado por test_pagina.py.
 
-     node confere_pagina.js <endereco> <modos|mouse|controles|toque|ticks|programa>    -> JSON {falhas: [...], conferidos: {...}} */
+     node confere_pagina.js <endereco> <modos|mouse|controles|toque|abertura|ticks|programa>    -> JSON {falhas: [...], conferidos: {...}} */
 'use strict';
 const { chromium } = require('playwright');
 const [, , url, roteiro] = process.argv;
@@ -154,6 +154,31 @@ async function abreQuedas(b) {
   await vivo('abertura');
   return { p: p, parado: parado, vivo: vivo };
 }
+
+/* O programa acabou de abrir e ainda procura o MetaTrader 5: nem alarme, nem verde, e o grafico entra sozinho. */
+ROTEIROS.abertura = async b => {
+  const p = await abre(b, 'abertura', 1100, 760);
+  const olha = () => p.evaluate(() => { const v = id => !!document.getElementById(id).offsetParent, t = id => document.getElementById(id).textContent;
+    return { espera: v('chart-loading') ? t('loading-text') : '', instrucoes: v('offline'), faixa: v('stale-banner') ? t('stale-banner') : '',
+      selos: [...document.querySelectorAll('.topbar .pill')].map(x => [x.textContent.trim(), x.className]), cenario: t('sum-stance'), resumo: t('resumo-box') }; });
+  const abrindo = async (onde, comDados) => {
+    if (!await saude(p, 'Conectando ao MetaTrader 5', 15000)) falha(onde, 'o selo nao diz que esta conectando', await selo(p));
+    const s = await olha();
+    if (s.espera !== 'Conectando ao MetaTrader 5…' || s.instrucoes) falha(onde, 'devia so esperar, sem instrucoes de falha', s);
+    if (s.selos.some(x => /\b(ok|bad)\b/.test(x[1]))) falha(onde, 'selo verde ou vermelho antes de medir', s.selos);
+    if (s.cenario !== 'CONECTANDO' || /suspensa/i.test(s.resumo + s.faixa)) falha(onde, 'fala em analise suspensa', s);
+    if (comDados !== /é de antes/.test(s.faixa)) falha(onde, 'faixa de dados antigos', s.faixa);
+    conta('aberturas');
+  };
+  await muda(p, 'abrindo=1'); await abrindo('programa reaberto com a pagina aberta', true);
+  await p.reload({ waitUntil: 'load' }); await abrindo('pagina aberta junto com o programa', false);
+  await muda(p, 'abrindo=0');
+  await pronto(p);
+  if (!await saude(p, 'Conectado e recebendo dados', 20000)) falha('abertura', 'nao entrou sozinho', await selo(p));
+  const s = await olha();
+  if (s.espera || s.instrucoes || s.faixa || s.cenario === 'CONECTANDO') falha('abertura', 'entrou pela metade', s);
+  conta('aberturas');
+};
 
 /* O programa no ar e o problema no MetaTrader 5: ticks parados e terminal fechado. */
 ROTEIROS.ticks = async b => {

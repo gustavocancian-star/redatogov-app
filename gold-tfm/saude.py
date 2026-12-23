@@ -292,6 +292,8 @@ def c_connection(c):
     if c["src"] != "mt5":
         return item(n, key, title, NEUTRO, "O painel está usando a referência externa, sem o MetaTrader 5.")
     h, st = c["health"], c["mt5"]
+    if h["phase"] == "conectando":
+        return item(n, key, title, NEUTRO, h["text"])
     if h["phase"] in ("sem_pacote", "desconectado", "sem_servidor"):
         return item(n, key, title, FALHA, h["text"], st.get("status") or "")
     term = st.get("terminal") or {}
@@ -343,6 +345,8 @@ def c_ticks(c):
     n, key, title = 4, "ticks", "Ticks atualizando"
     h, tk = c["health"], c.get("ticks")
     age = h.get("tick_age_s")
+    if h["phase"] == "conectando":
+        return item(n, key, title, NEUTRO, "Os ticks começam depois da conexão com o MetaTrader 5.")
     if h["phase"] in ("sem_pacote", "desconectado", "sem_servidor"):
         return item(n, key, title, FALHA, "Sem conexão: nenhum tick chega.")
     if not c["market_open"]:
@@ -441,6 +445,8 @@ def c_indicators(c):
 def c_marks(c):
     n, key, title = 7, "marcacoes", "Marcações da IA sendo geradas"
     rd = c.get("readings") or {}
+    if c["health"]["phase"] == "conectando":
+        return item(n, key, title, NEUTRO, "A primeira leitura começa depois da conexão com o MetaTrader 5.")
     if not c["health"].get("usable"):
         return item(n, key, title, AVISO, "Análise suspensa: os preços do terminal não estão em dia.")
     if not rd:
@@ -631,6 +637,8 @@ def data_state(c):
     h, age = c["health"], c["health"].get("tick_age_s")
     if c["src"] != "mt5":
         return state(NEUTRO, "Usando a referência externa", "não usado")
+    if h["phase"] == "conectando":
+        return state(NEUTRO, "Conectando ao MetaTrader 5", "conectando")
     if h["phase"] in ("sem_pacote", "desconectado"):
         return state(FALHA, "MetaTrader 5 desconectado", "desconectado")
     if h["phase"] == "sem_servidor":
@@ -645,6 +653,8 @@ def data_state(c):
 
 
 def ai_state(c):
+    if c["src"] == "mt5" and c["health"]["phase"] == "conectando":
+        return state(NEUTRO, "IA iniciando", "iniciando")
     if c["src"] == "mt5" and not c["health"].get("usable"):
         return state(AVISO, "IA sem novas análises", "sem novas análises (preço parado)")
     if not c["market_open"]:

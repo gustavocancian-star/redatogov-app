@@ -46,6 +46,9 @@ class Pedido(app.Handler):
         if url.path != "/teste/estado":
             return super().do_GET()
         for k, v in urllib.parse.parse_qsl(url.query):
+            if k == "abrindo" and int(v):                       # como nos primeiros segundos do programa: ainda procura o terminal
+                app.MT5._disconnect("ainda não verificado")
+                app.MT5.first_try = True
             fake.STATE[k] = (time.time() - float(v) if float(v) else False) if k == "frozen" else bool(int(v))
         return self.send_json({"ok": True})
 
@@ -71,7 +74,8 @@ class Programa:
 
     def roda(self, f):
         while not self.fim:
-            f.health_check() if f.connected else f.connect()
+            if not fake.STATE.get("abrindo"):
+                f.health_check() if f.connected else f.connect()
             app.LEITURA.step()
             time.sleep(1.0)
 
@@ -117,6 +121,11 @@ def test_painel_recolhido_ocultar_e_categorias():
 def test_celular_e_tablet():
     if not pulado():
         assert confere("toque")[0]["toques"] == 3
+
+
+def test_programa_abrindo_nao_mostra_falha():
+    if not pulado():
+        assert confere("abertura")[0]["aberturas"] == 3
 
 
 def test_ticks_parados_e_terminal_fechado_nunca_ficam_verdes():

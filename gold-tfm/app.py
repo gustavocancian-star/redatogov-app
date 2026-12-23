@@ -936,6 +936,8 @@ def resolve_source(want):
     if MT5.available is False:
         raise SourceDown("Integração com o MetaTrader 5 indisponível: %s. No Windows, rode o INSTALAR.bat "
                          "de novo para instalá-la." % MT5.status, extra)
+    if extra["health"]["phase"] == "conectando":
+        raise SourceDown("Procurando o MetaTrader 5 neste computador. Leva poucos segundos.", extra)
     raise SourceDown("MetaTrader 5 não conectado: %s. Com o MetaTrader 5 aberto e logado, o painel conecta "
                      "sozinho em até %d segundos. Nenhuma outra fonte substitui os preços da corretora."
                      % (MT5.status, MT5.RETRY_S), extra)
