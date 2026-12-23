@@ -84,6 +84,18 @@ def variaveis(css):
     return dict(re.findall(r"--([a-z0-9-]+): (#[0-9a-fA-F]{6});", css[a:css.index("}", a)]))
 
 
+def fundos_escuros(*folhas):
+    """[(seletor, cor)] de todo fundo escuro escrito nas folhas de estilo, com as cores nomeadas ja trocadas pelo valor."""
+    var, out = variaveis(ler("static", "app.css")), []
+    for folha in folhas:
+        for regra, v in re.findall(r"([^{};]+)\{[^{}]*?background(?:-color)?: ([^;}]+)", re.sub(r"/\*.*?\*/", "", folha, flags=re.S)):
+            nome = re.match(r"var\(--([a-z0-9-]+)\)", v.strip())
+            cor = var.get(nome.group(1)) if nome else v.strip()
+            if cor and re.match(r"#[0-9a-fA-F]{6}$", cor) and luminance(hexrgb(cor)) <= 0.5:
+                out.append((" ".join(regra.split()), cor))
+    return out
+
+
 def test_painel_no_mesmo_padrao():
     js, css = ler("static", "app.js"), ler("static", "app.css")
 
@@ -109,11 +121,39 @@ def test_painel_no_mesmo_padrao():
     assert contrast(var["text"], var["panel"]) >= 15
     for name in ("muted", "faint", "up", "down", "ok", "warn-text", "bad-text", "fc", "accent"):
         assert contrast(var[name], var["panel"]) >= 4.5 and contrast(var[name], var["panel-2"]) >= 4.5, name
-    for folha in (css, ler("static", "historico.css")):
-        for regra, h in re.findall(r"([^{}]+)\{[^{}]*background(?:-color)?: (#[0-9a-fA-F]{6})", folha):
-            assert luminance(hexrgb(h)) > 0.5 or (".btn.primary" in regra and contrast((255, 255, 255), hexrgb(h)) >= 7), (regra, h)
+    assert not [r for r, _v in fundos_escuros(css) if re.search(r"chart|legend|\.tip|\.card|\.side|\.toolbar|\.panel|(^|[ ,])body|:root", r)]
     for dark in ("#0a0d12", "#10141b", "#151a23", "#1a212c", "#232b39", "#1c2330", "#0b0e14", "rgba(10,13,18", "rgba(16,20,27"):
         assert dark not in css and dark not in js, dark
+
+
+def test_marca_so_no_cabecalho_na_abertura_e_no_assistente():
+    """Identidade: as cores sao as dos arquivos oficiais e ficam nas areas da marca. O grafico e os paineis continuam claros."""
+    css, hist = ler("static", "app.css"), ler("static", "historico.css")
+    var = {k: hexrgb(v) for k, v in variaveis(css).items()}
+    oficial = {"marca": (10, 20, 35), "ouro": (224, 181, 82), "azul": (25, 135, 230), "claro": (239, 243, 248), "ardosia": (151, 166, 185)}
+    for nome, cor in oficial.items():
+        assert var[nome] == cor, nome
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+    if Image:                                        # confere com os pontos do proprio logotipo recebido
+        logo = Image.open(os.path.join(ROOT, "marca", "GoldTFM_logo_horizontal.png")).convert("RGB")
+        assert logo.getpixel((1700, 60)) == oficial["marca"] and logo.getpixel((900, 414)) == oficial["ouro"]
+    # fundos escuros grandes: so nas areas da marca. Os outros sao pequenos (bolinhas de estado, botao apertado, contador)
+    pequenos = (".pill", ".silencio[", ".seg button[", ".btn.primary", ".btn[aria-pressed", ".health li", ".cal li", ".count", ".meter", ".chip.new",
+                ".dim li", ".ondas i", ".analisando .ondas", ".falando .ondas", ".aviso-ic", " .aviso-ic", ".banner.stale::before", ".st-", ".h-week .col")
+    for regra, cor in fundos_escuros(css, hist):
+        assert re.match(r"(\.hist )?(\.abertura|\.topbar|\.assist)", regra) or any(x in regra for x in pequenos), (regra, cor)
+    # leitura sobre o azul-marinho
+    fundo, fundo2 = var["marca"], var["marca-2"]
+    assert contrast(var["claro"], fundo) >= 12 and contrast(var["claro"], fundo2) >= 12
+    for cor in (var["ouro"], var["ardosia"]):
+        assert contrast(cor, fundo) >= 4.5 and contrast(cor, fundo2) >= 4.5, cor
+    marca = css[css.index("/* ---------- alto da tela"):css.index("/* ---------- toolbar")] + css[css.index("/* ---------- CANCIAN Voice"):css.index("/* ---------- Central de")]
+    letras = {hexrgb(h) for h in re.findall(r"[ {]color: (#[0-9a-fA-F]{6})", marca)} - {(255, 255, 255)}
+    assert len(letras) >= 4 and all(contrast(c, fundo2) >= 4.5 for c in letras), [c for c in letras if contrast(c, fundo2) < 4.5]
+    assert contrast(var["marca"], var["ouro"]) >= 7                                             # texto do botao dourado
 
 
 def test_uma_cor_para_cada_finalidade():
@@ -142,7 +182,7 @@ def test_uma_cor_para_cada_finalidade():
 def test_toda_cor_usada_existe():
     """Nome de cor que nao existe vira texto preto ou fundo transparente sem aviso nenhum."""
     nomes = set(re.findall(r"(--[a-z0-9-]+)\s*:", ler("static", "app.css") + ler("static", "historico.css")))
-    for arquivo in ("app.css", "historico.css", "app.js", "historico.js", "marcas.js", "index.html", "historico.html"):
+    for arquivo in ("app.css", "historico.css", "app.js", "assistente.js", "historico.js", "marcas.js", "index.html", "historico.html"):
         texto = ler("static", arquivo)
         pedidas = set(re.findall(r"var\((--[a-z0-9-]+)\)", texto))                      # com valor de reserva, "var(--x, 3)", pode faltar
         assert pedidas <= nomes, (arquivo, sorted(pedidas - nomes))

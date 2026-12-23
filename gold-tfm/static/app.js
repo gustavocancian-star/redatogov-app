@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var LWC = window.LightweightCharts, M = window.GoldMarcas;
+  var LWC = window.LightweightCharts, M = window.GoldMarcas, A = window.GoldAssistente;
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------------------------------------------------------------- estado
@@ -12,11 +12,11 @@
     src: 'mt5', tf: '15m', h: 24, k: 0.25, sm: 1, rr: 1.5, sp: 0.35, side: 'auto', spot: true,
     mode: 'limpo', off: '', hide: false, open: true, secs: 'marcas',        // off e secs: listas separadas por virgula
     vol: true, bands: true, past: false, plan: false,
-    tzsrv: true, tab: 'resumo', nfilter: 'rel', nhist: false, sound: true, ainfo: false,
+    tzsrv: true, tab: 'resumo', nfilter: 'rel', nhist: false, ainfo: false,
     bal: 0, riskPct: 1, contract: 100
   };
   // da versao 2 valem as escolhas de mercado e de risco; o que aparece no grafico recomeca no modo Limpo
-  var HERDA = ['src', 'tf', 'h', 'k', 'sm', 'rr', 'sp', 'side', 'spot', 'tzsrv', 'nfilter', 'nhist', 'sound', 'ainfo', 'bal', 'riskPct', 'contract'];
+  var HERDA = ['src', 'tf', 'h', 'k', 'sm', 'rr', 'sp', 'side', 'spot', 'tzsrv', 'nfilter', 'nhist', 'ainfo', 'bal', 'riskPct', 'contract'];
   var LAYERS = ['vol', 'bands', 'plan', 'past', 'tzsrv'];
   var MODES = { limpo: 1, analise: 2, completo: 3 };
   var TABS = ['resumo', 'scen', 'news', 'alerts', 'model', 'scalp', 'mt5'];
@@ -33,6 +33,7 @@
   var CANDLE_UP = '#005ae6', CANDLE_DOWN = '#000000', CHART_BG = '#ffffff', AXIS = '#1f2329', INK = '#16191d';
   var VOL = 'rgba(0,0,0,.09)', ASK = '#7b838f', LAST = '#6e6e6e', FC = '#3d4652', MUTED = '#5f6672';
   var BUY = '#0b6b73', SELL = '#9a5200';                 // plano do modelo (opcional): os mesmos textos de compra e venda da paleta
+  var TITULO = document.title;
   var FONT = 'Inter, -apple-system, "Segoe UI", Roboto, sans-serif';
 
   function loadSettings() {
@@ -68,7 +69,7 @@
   var state = {
     data: null, rows: [], seq: 0, timer: null, viewKey: null, fcByTime: {}, priceLines: [], scaleExtra: null,
     calendar: [], calendarAt: 0, future: [],
-    news: null, alerts: [], alertSeq: 0, alertsLoaded: false, unread: 0, radar: null, newsSig: null, alertSig: null,
+    news: null, alerts: [], alertSeq: 0, alertRev: null, alertsBusy: false, alertsLoaded: false, unread: 0, radar: null, newsSig: null, alertSig: null,
     offsetH: null, srcId: null, suspended: null, askLine: null, quoteBusy: false, lastGood: 0, vivoEm: 0, mudo: null,
     marks: [], spec: null, emas: {}, ver: 0, cena: null, cenaKey: '', sel: null, over: null, toque: false, saude: null,
     desenho: { ms: 0, erro: null }, teste: { at: 0, ok: null }
@@ -619,13 +620,15 @@
     tip.hidden = false;
     for (var n = 4; n >= 1 && tip.offsetHeight > area.clientHeight - 8; n--) tip.style.setProperty('--linhas', n);   // grafico baixo: textos mais curtos
     var p = M.lugar(c, x, y, tip.offsetWidth, tip.offsetHeight);
+    state.over.b = [p.x, p.y, p.x + tip.offsetWidth, p.y + tip.offsetHeight];
     tip.style.left = (area.offsetLeft + p.x) + 'px';
     tip.style.top = (area.offsetTop + p.y) + 'px';
   }
   function passaMouse(x, y) {
     var id = M.acha(state.cena, x, y);
     if (!id || (id === state.sel && S.open && S.tab === 'resumo')) { hideTip(); return; }     // ja aberta no painel lateral
-    if (state.over && state.over.id === id) return;       // continua na mesma marcacao: a janela nao fica pulando
+    var b = state.over && state.over.id === id ? state.over.b : null;       // continua na mesma marcacao: a janela nao fica pulando...
+    if (b && !(x > b[0] && x < b[2] && y > b[1] && y < b[3])) return;       // ...so sai da frente se o mouse chegar embaixo dela
     showTip(id, x, y);
   }
   function estreito() { return !!(window.matchMedia && window.matchMedia('(max-width: 899px)').matches); }
@@ -1683,22 +1686,6 @@
   }
 
   // --------------------------------------------------------------- alertas
-  var audio = null;
-  function beep() {
-    try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      audio = audio || new AC();
-      var osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
-      osc.type = 'sine'; osc.frequency.value = 880;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      osc.connect(gain); gain.connect(audio.destination);
-      osc.start(t); osc.stop(t + 0.4);
-    } catch (e) { /* som bloqueado pelo navegador */ }
-  }
-
   function toast(a) {
     var box = clear($('toasts')), t = el('button', 'toast');
     t.type = 'button';
@@ -1710,33 +1697,11 @@
     setTimeout(function () { if (t.parentNode) box.removeChild(t); }, 10000);
   }
 
+  // o som e a voz sao do assistente (assistente.js); aqui so a faixa embaixo do grafico e a contagem da aba
   function announce(a) {
     toast(a);
-    if (S.sound) beep();
-    if ('Notification' in window && Notification.permission === 'granted') {
-      try {
-        var n = new Notification('Gold TFM · ' + a.title, { body: a.text, tag: 'goldtfm-' + a.seq });
-        n.onclick = function () { window.focus(); abreLateral('alerts'); n.close(); };
-      } catch (e) { /* notificacao indisponivel */ }
-    }
+    A.notifica(a);
     if (S.tab !== 'alerts') state.unread += 1;
-  }
-
-  function renderNotifState() {
-    var btn = $('notif-btn'), note = $('notif-note');
-    if (!('Notification' in window)) {
-      btn.disabled = true; btn.textContent = 'Notificações indisponíveis';
-      note.textContent = 'Este navegador não oferece notificações. Os alertas aparecem aqui e na faixa embaixo do gráfico.';
-    } else if (Notification.permission === 'granted') {
-      btn.disabled = true; btn.textContent = 'Notificações ativadas';
-      note.textContent = 'Você será avisado pelo sistema enquanto esta página estiver aberta em alguma aba.';
-    } else if (Notification.permission === 'denied') {
-      btn.disabled = true; btn.textContent = 'Notificações bloqueadas';
-      note.textContent = 'O navegador bloqueou as notificações desta página. Libere-as no cadeado ao lado do endereço para receber avisos do sistema.';
-    } else {
-      btn.disabled = false; btn.textContent = 'Ativar notificações';
-      note.textContent = 'Sem as notificações do navegador, os alertas aparecem só nesta página (nesta lista e na faixa embaixo do gráfico).';
-    }
   }
 
   function renderAlertsPanel() {
@@ -1756,38 +1721,27 @@
     }
     var cnt = $('alerts-count');
     cnt.hidden = !state.unread; cnt.textContent = state.unread;
-    var sig = state.alertSeq + '|' + state.alerts.length + '|' + S.ainfo + '|' + Math.floor(now / 60);
+    document.title = (state.unread ? '(' + state.unread + ') ' : '') + TITULO;
+    var sig = state.alertSeq + '|' + state.alertRev + '|' + state.alerts.length + '|' + S.ainfo + '|' + new Date().toDateString();
     if (sig === state.alertSig) return;
     state.alertSig = sig;
-    var rows = state.alerts.filter(function (a) { return a.severity !== 'info' || S.ainfo; }).slice().reverse();
-    var list = clear($('alerts-list'));
-    if (!rows.length) list.appendChild(el('div', 'empty-box', 'Nenhum alerta desde que o programa foi aberto.'));
-    rows.slice(0, 80).forEach(function (a) {
-      var box = el('article', 'alert-item ' + a.severity), head = el('div', 'ah');
-      head.appendChild(el('b', '', a.title));
-      head.appendChild(el('span', '', whenText(a.time)));
-      box.appendChild(head);
-      box.appendChild(el('p', '', a.text));
-      if (/^https?:\/\//.test(a.link || '')) {
-        var link = el('a', '', 'abrir a notícia');
-        link.href = a.link; link.target = '_blank'; link.rel = 'noopener noreferrer';
-        box.appendChild(link);
-      }
-      list.appendChild(box);
-    });
+    A.alertas(state.alerts.filter(function (a) { return a.severity !== 'info' || S.ainfo; }).slice().reverse());
   }
 
   function loadAlerts() {
-    getJson('/api/alerts?since=' + state.alertSeq).then(function (res) {
+    if (state.alertsBusy) { state.alertsBusy = 'de novo'; return; }           // chegou outro aviso durante o pedido: busca de novo no fim
+    state.alertsBusy = true;
+    getJson('/api/alerts?since=' + state.alertSeq, 12000).then(function (res) {
+      A.contato(true);
       if (res.seq < state.alertSeq) {             // o programa foi reiniciado: recomeca a lista
-        state.alerts = []; state.alertSeq = 0; state.alertsLoaded = false; state.alertSig = null;
-        loadAlerts();
+        state.alerts = []; state.alertSeq = 0; state.alertsLoaded = false; state.alertSig = state.alertRev = null;
+        state.alertsBusy = 'de novo';
         return;
       }
-      var now = Date.now() / 1000, rows = res.alerts || [];
-      var primeira = !state.alertsLoaded;
+      var now = Date.now() / 1000, rows = res.alerts || [], primeira = !state.alertsLoaded, mudou = !primeira && state.alertRev !== res.rev;
       state.alertsLoaded = true;
       state.alertSeq = res.seq;
+      state.alertRev = res.rev;
       state.radar = res.radar;
       var recentes = [];
       rows.forEach(function (a) {
@@ -1802,7 +1756,23 @@
       recentes.forEach(announce);
       if (state.alerts.length > 200) state.alerts = state.alerts.slice(-200);
       renderAlertsPanel();
-    }).catch(function () { /* o proximo ciclo tenta de novo */ });
+      if (mudou) return completa();
+    }).catch(function () { A.contato(false); /* o proximo ciclo tenta de novo */ }).then(function () {
+      var outra = state.alertsBusy === 'de novo';
+      state.alertsBusy = false;
+      if (outra) loadAlerts();
+    });
+  }
+  /* Um aviso ja mostrado foi completado depois (foi dito em voz, apareceu em outro periodo): atualiza os ultimos. */
+  function completa() {
+    return getJson('/api/alerts?since=' + Math.max(0, state.alertSeq - 25), 12000).then(function (res) {
+      var novos = {};
+      (res.alerts || []).forEach(function (a) { novos[a.seq] = a; });
+      state.alerts = state.alerts.map(function (a) { return novos[a.seq] || a; });
+      state.alertRev = res.rev;
+      state.alertSig = null;                      // as linhas mudaram sem mudar a quantidade: redesenha
+      renderAlertsPanel();
+    });
   }
 
   // ------------------------------------------------------------------- celular (Tailscale)
@@ -2126,6 +2096,7 @@
       state.lastGood = state.vivoEm = Date.now();
       state.mudo = null;
       hideOffline();
+      fechaAbertura();
       $('chart-loading').hidden = true;
       render(); renderHeader(); renderResumo(); renderCats(); renderScenario(); renderIndicators(); renderSignal(); renderRisk(); renderForecast();
       renderCalendar(); renderBacktest(); renderMt5Tab();
@@ -2142,9 +2113,11 @@
         state.mudo = null;
         state.vivoEm = Date.now();
         showOffline(e.payload, e.message);
+        if (!iniciando()) fechaAbertura(); else if ($('abertura-txt')) setText('abertura-txt', 'Procurando o MetaTrader 5…');
         schedule(iniciando() ? 1000 : 3000);
         return;
       }
+      fechaAbertura();
       // uma falha isolada (rede do celular) tem segunda chance; passados 10 s sem dados, a tela para de parecer atual
       if (!state.data || showSpinner || Date.now() - state.lastGood > 10000) showMudo(e);
       schedule(state.mudo ? 5000 : 2000);
@@ -2199,7 +2172,7 @@
     pressed('side', S.side);
     pressed('nfilter', S.nfilter);
     pressed('mode', S.mode);
-    LAYERS.concat(['sound', 'ainfo', 'nhist']).forEach(function (id) { $(id).checked = !!S[id]; });
+    LAYERS.concat(['ainfo', 'nhist']).forEach(function (id) { $(id).checked = !!S[id]; });
     document.body.classList.toggle('sem-lateral', !S.open);
     $('side-toggle').textContent = S.open ? 'Recolher painel' : 'Abrir painel';
     $('side-toggle').setAttribute('aria-expanded', String(!!S.open));
@@ -2315,17 +2288,7 @@
       if (!v || NFILTERS.indexOf(v) < 0) return;
       S.nfilter = v; saveSettings(); syncControls(); renderNewsPanel();
     });
-    ['sound', 'ainfo'].forEach(function (id) {
-      $(id).addEventListener('change', function () { S[id] = $(id).checked; saveSettings(); renderAlertsPanel(); });
-    });
-    $('notif-btn').addEventListener('click', function () {
-      if (!('Notification' in window)) return;
-      try {
-        var res = Notification.requestPermission(renderNotifState);
-        if (res && res.then) res.then(renderNotifState, renderNotifState);
-      } catch (e) { renderNotifState(); }
-      if (S.sound) beep();
-    });
+    $('ainfo').addEventListener('change', function () { S.ainfo = $('ainfo').checked; saveSettings(); renderAlertsPanel(); });
     $('nhist').addEventListener('change', function () {
       S.nhist = $('nhist').checked; saveSettings(); state.newsSig = null; loadNews();
     });
@@ -2377,6 +2340,19 @@
     desenho: function () { return state.desenho; }
   };
 
+  // tela de abertura: sai assim que houver o que mostrar (os precos, ou o motivo de nao ter precos)
+  var aberta = Date.now();
+  function fechaAbertura() {
+    var tela = $('abertura');
+    if (!tela || tela.classList.contains('saindo')) return;
+    setTimeout(function () {
+      tela.classList.add('saindo');
+      setTimeout(function () { if (tela.parentNode) tela.parentNode.removeChild(tela); }, 450);
+      try { sessionStorage.setItem('goldtfm.aberto', '1'); } catch (e) { /* sem armazenamento */ }
+    }, Math.max(0, 900 - (Date.now() - aberta)));
+  }
+  setTimeout(fechaAbertura, 6000);
+
   // --------------------------------------------------------------------- inicio
   if (!LWC) {
     banner('A biblioteca do gráfico não carregou (static/lightweight-charts.js).', true);
@@ -2386,8 +2362,9 @@
   initChart();
   syncControls();
   bindControls();
+  A.inicia({ el: el, clear: clear, fmt: fmt, getJson: getJson, postJson: postJson, novos: loadAlerts, abre: function () { abreLateral('alerts'); }, tf: function () { return S.tf; } });
+  if (location.hash === '#alertas') { S.tab = 'alerts'; S.open = true; syncControls(); }        // aberto por uma notificacao
   selectTab(S.tab);
-  renderNotifState();
   renderMt5Tab();
   loadData(true);
   loadNews();

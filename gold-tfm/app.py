@@ -20,6 +20,8 @@ TFM_MODEL (google/timesfm-2.5-200m-pytorch), TFM_CONTEXT (1024).
 """
 
 import collections
+import csv
+import io
 import json
 import math
 import os
@@ -764,8 +766,8 @@ def api_assistente_voz(body):
     return {"ok": True, "vozes": VOZ.lista()}
 
 
-def api_alertas_historico(qs):
-    """Historico permanente dos avisos: fundamentacao, condicoes e o que o preco fez depois."""
+def alertas_guardados(qs):
+    """Avisos do historico permanente que passam nos filtros, do mais novo para o mais antigo. -> [linha com o resultado]."""
     def g(k):
         return (qs.get(k) or [""])[0].strip()
     linhas = ALERTS.arquivo.rows() if getattr(ALERTS, "arquivo", None) else []
@@ -784,12 +786,41 @@ def api_alertas_historico(qs):
         out.append(dict(a, preco=rec.get("price"), resultado=None if not res else {
             "status": res.get("status"), "decidido": historico.is_decided(res), "final": bool(res.get("final")), "motivo": res.get("reason"),
             "janelas": res.get("windows"), "a_favor": res.get("mfe"), "contra": res.get("mae")}))
+    return out
+
+
+def api_alertas_historico(qs):
+    """Historico permanente dos avisos: fundamentacao, condicoes e o que o preco fez depois."""
+    out = alertas_guardados(qs)
     try:
-        pulo, limite = max(0, int(g("offset") or 0)), min(300, max(1, int(g("limit") or 60)))
+        pulo, limite = max(0, int((qs.get("offset") or ["0"])[0])), min(300, max(1, int((qs.get("limit") or ["60"])[0])))
     except ValueError:
         pulo, limite = 0, 60
     return {"total": len(out), "linhas": out[pulo:pulo + limite], "resultados": ALERTS.resultados(), "minimo": nucleo.MIN_AMOSTRA,
             "integridade": ALERTS.arquivo.integrity() if getattr(ALERTS, "arquivo", None) else None}
+
+
+def alertas_csv(qs):
+    """O mesmo historico em planilha (separador ; e virgula decimal, como o Excel em portugues espera)."""
+    def n(v):
+        return "" if v is None else ("%.2f" % v).replace(".", ",")
+    cab = ["Número", "Data e hora", "Ativo", "Período", "Tipo", "Prioridade", "Direção", "Título", "Fundamentação", "Critérios a favor",
+           "Condição de confirmação", "Condição de invalidação", "Alvo", "Preço (bid)", "Resultado", "Resultado final",
+           "O que aconteceu depois", "Variação em 60 min"]
+    linhas = [cab]
+    for a in alertas_guardados(qs):
+        r, c = a["resultado"] or {}, a.get("criterios") or {}
+        linhas.append([a["id"], datetime.fromtimestamp(a["time"]).strftime("%d/%m/%Y %H:%M:%S"), a["ativo"],
+                       historico.TF_LABEL.get(a["tf"], a["tf"] or ""), nucleo.TIPOS.get(a["tipo"], a["tipo"]), a["prioridade"],
+                       "comprador" if a["dir"] > 0 else "vendedor" if a["dir"] < 0 else "neutro", a["title"],
+                       " | ".join(a.get("fundamentos") or []), "%d de %d" % (c["pontos"], c["max"]) if c else "",
+                       (a.get("confirma") or {}).get("texto") or "", (a.get("invalida") or {}).get("texto") or "",
+                       n((a.get("alvo") or {}).get("preco")), n((a.get("preco") or {}).get("bid")), r.get("status") or "",
+                       "sim" if r.get("final") else "não", r.get("motivo") or "",
+                       n(((r.get("janelas") or {}).get("60") or {}).get("move"))])
+    fora = io.StringIO()
+    csv.writer(fora, delimiter=";", lineterminator="\r\n").writerows([[historico.csv_seguro(x) for x in linha] for linha in linhas])
+    return "\ufeff" + fora.getvalue()
 
 
 def api_saude(qs):
@@ -1741,9 +1772,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(api_history(qs))
             if url.path == "/api/history/item":
                 return self.send_json(api_history_item(qs))
-            if url.path == "/api/history/export.csv":
-                body = historico.export_csv(history_rows(qs), HISTORY.altered).encode("utf-8")
-                name = "historico_ia_%s.csv" % datetime.now().strftime("%Y%m%d_%H%M")
+            if url.path in ("/api/history/export.csv", "/api/alertas/export.csv"):
+                alertas = url.path == "/api/alertas/export.csv"
+                body = (alertas_csv(qs) if alertas else historico.export_csv(history_rows(qs), HISTORY.altered)).encode("utf-8")
+                name = "%s_%s.csv" % ("alertas_cancian" if alertas else "historico_ia", datetime.now().strftime("%Y%m%d_%H%M"))
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -1771,8 +1803,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             note_error("pedido %s" % url.path, e)
             return self.send_json({"error": "%s: %s" % (e.__class__.__name__, e)}, 500)
-        rel = {"/": "index.html", "": "index.html", "/historico": "historico.html",
-               "/historico/": "historico.html"}.get(url.path) or url.path.lstrip("/")
+        rel = {"/": "index.html", "": "index.html", "/historico": "historico.html", "/historico/": "historico.html",
+               "/favicon.ico": "GoldTFM.ico"}.get(url.path) or url.path.lstrip("/")
         if os.path.splitext(rel)[1] in (".webmanifest", ".png", ".ico", ".wav"):
             cache = "max-age=86400"                    # icones e manifesto do "adicionar a tela inicial"
         else:
@@ -1819,7 +1851,10 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length") or 0)
         if size > limite:
             raise RuntimeError("pedido grande demais")
-        dados = json.loads(self.rfile.read(size) or b"{}")
+        try:
+            dados = json.loads(self.rfile.read(size) or b"{}")
+        except ValueError:
+            raise RuntimeError("pedido inválido")
         return dados if isinstance(dados, dict) else {}
 
     def do_POST(self):  # noqa: N802

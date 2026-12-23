@@ -321,25 +321,27 @@ class Assistente:
 
     # ---------------------------------------------------------------- saidas
 
-    def _aparelhos(self, tipo, now):
-        """Paginas abertas que conseguem tocar agora, da mais recente para a mais antiga."""
+    def _aparelhos(self, tipo, now, so=None):
+        """Paginas abertas que conseguem tocar agora, da mais recente para a mais antiga. so: aquele aparelho e nenhum outro."""
+        so = so or (self.cfg["aparelho"] if tipo == "aparelho" else None)          # escolhido um celular, so ele: se sair, volta o computador
         vivos = [a for a in self.aparelhos.values() if a["tipo"] == tipo and a["audio"] == "pronto" and now - a["visto"] < VIVO
-                 and a["id"] in self.assinantes]
-        return sorted(vivos, key=lambda a: (a["id"] == self.cfg["aparelho"], a["visivel"], a["visto"]), reverse=True)
+                 and a["id"] in self.assinantes and so in (None, a["id"])]
+        return sorted(vivos, key=lambda a: (a["visivel"], a["visto"]), reverse=True)
 
-    def _disponivel(self, nome, now):
+    def _disponivel(self, nome, now, so=None):
         if nome == "programa":
             return self.alto is not None and self.alto.disponivel()
         if nome == "mt5":
             return self.mt5 is not None and self.mt5.disponivel(now)
-        return bool(self._aparelhos(nome, now))
+        return bool(self._aparelhos(nome, now, so))
 
     def _escolhe(self, msg, now):
         """-> (interface, com voz?) ou None. Primeiro quem pode falar; se ninguem puder, quem pode ao menos tocar o sinal."""
         ordem = [s for s in ORDEM[self.cfg["quem_fala"]] if s not in msg["excluidas"] and self._disponivel(s, now)]
         prefere = self.cfg["interfaces"]
         if msg.get("so") in INTERFACES:
-            return (msg["so"], msg["voz"]) if msg["so"] in ordem or self._disponivel(msg["so"], now) else None
+            livre = msg["so"] not in msg["excluidas"] and self._disponivel(msg["so"], now, msg.get("aparelho"))
+            return (msg["so"], msg["voz"]) if livre else None
         if msg["voz"]:
             for s in ordem:
                 if prefere[s]["voz"]:
@@ -360,7 +362,10 @@ class Assistente:
             self._para_atual("interrompida por um aviso crítico")
         if msg["voz"] and not com_voz:                     # so o sinal, nesta interface
             audio = self.audio.monta(msg["sinal"], None, volume=self.cfg["volume"])
+        alvo = self._aparelhos(saida, now, msg.get("aparelho"))[0] if saida in ("chrome", "aparelho") else None
         so_chrome = com_voz and not audio["falou"]         # sem voz neural nem do Windows: a do navegador
+        if so_chrome and alvo and not alvo["fala"]:        # este navegador nao tem voz em portugues: sai so o sinal, e o registro diz isso
+            com_voz = so_chrome = False
         segundos = audio["segundos"] + (len(msg["fala"].split()) / 2.3 if so_chrome and saida in ("chrome", "aparelho") else 0.0)
         if saida == "programa":
             if not self.alto.toca(audio["wav"]):
@@ -375,9 +380,6 @@ class Assistente:
                 return None
             self._comeca(msg, saida, None, now, segundos + 1.0, com_voz and audio["falou"], espera=now + ESPERA_MT5)
         else:
-            alvo = self._aparelhos(saida, now)[0]
-            if msg.get("aparelho"):
-                alvo = self.aparelhos.get(msg["aparelho"]) or alvo
             self._guarda_audio(msg, audio)
             self._comeca(msg, saida, alvo["id"], now, segundos, com_voz, espera=now + ESPERA_NAVEGADOR)
             self.publica("falar", {"msg": msg["id"], "seq": msg["seq"], "audio": "/api/assistente/audio?msg=" + msg["id"],
@@ -484,12 +486,11 @@ class Assistente:
             return {"ok": False}
         with self.trava:
             now = self.clock()
-            a = self.aparelhos.setdefault(ident, {"id": ident, "audio": "bloqueado", "visivel": False})
-            a.update(visto=now, tipo="chrome" if local else "aparelho", nome=str(dados.get("nome") or "Navegador")[:60])
+            a = self.aparelhos.setdefault(ident, {"id": ident, "audio": "bloqueado", "visivel": False, "fala": False})
+            a.update(visto=now, tipo="chrome" if local else "aparelho", nome=str(dados.get("nome") or a.get("nome") or "Navegador")[:60])
             if dados.get("audio") in ("pronto", "bloqueado", "sem_suporte"):
                 a["audio"] = dados["audio"]
-            if isinstance(dados.get("visivel"), bool):
-                a["visivel"] = dados["visivel"]
+            a.update({k: dados[k] for k in ("visivel", "fala") if isinstance(dados.get(k), bool)})
             for velho in [k for k, x in self.aparelhos.items() if now - x["visto"] > 86400]:
                 del self.aparelhos[velho]
             acao, t = dados.get("acao"), self.atual
@@ -505,7 +506,7 @@ class Assistente:
                 a["audio"] = "bloqueado"
                 msg["excluidas"].append(t["saida"])
                 self.fila.append(msg)
-        return {"ok": True}
+        return {"ok": True, "tipo": a["tipo"]}
 
     def assina(self, ident):
         """Canal de avisos de uma pagina (SSE). -> fila de (evento, dados)."""
@@ -613,8 +614,9 @@ class Assistente:
                 "ultima": self.ultima, "analise": self.vigia(),
                 "ultimo_evento": {k: ev.get(k) for k in ("seq", "time", "title", "resumo", "tipo", "prioridade", "tf", "dir", "estado")} if ev else None,
                 "cenarios": self.nucleo.andamento()[:4], "contagem": dict(self.contagem), "saidas": saidas, "fala_por": fala,
-                "aparelhos": [{k: x.get(k) for k in ("id", "nome", "tipo", "audio", "visivel")} for x in self.aparelhos.values()
+                "aparelhos": [{k: x.get(k) for k in ("id", "nome", "tipo", "audio", "visivel", "fala")} for x in self.aparelhos.values()
                               if now - x["visto"] < VIVO],
+                "avisa_por": "programa" if self.avisos and c["interfaces"]["programa"]["avisos"] else "chrome",   # um aviso visual so neste computador
                 "motor": self.audio.motor(c["voz_nome"]), "erro_voz": self.audio.ultimo_erro, "config": copy.deepcopy(c)}
 
     def opcoes(self):

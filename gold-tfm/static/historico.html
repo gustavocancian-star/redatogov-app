@@ -3,27 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Histórico da IA · Gold TFM</title>
-<meta name="theme-color" content="#ffffff">
+<title>Histórico da IA · Gold TFM · CANCIAN</title>
+<meta name="theme-color" content="#0a1423">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gold TFM">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f3f4f6'/%3E%3Cpath d='M6 22l6-7 5 4 9-11' fill='none' stroke='%23b8860b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="historico.css">
 </head>
 <body class="hist">
 <header class="topbar">
   <div class="brand">
-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M6 22l6-7 5 4 9-11"/></svg>
+    <img class="brand-icone" src="/icon-192.png" width="38" height="38" alt="">
     <div>
-      <div class="brand-name">Histórico das marcações da IA</div>
-      <div class="brand-sub">Gold TFM · ouro (XAU/USD) · avaliado com os preços do MetaTrader 5</div>
+      <img class="brand-nome" src="/marca/nome.png" width="106" height="23" alt="Gold TFM">
+      <div class="brand-sub"><b>CANCIAN</b> · XAUUSD</div>
     </div>
   </div>
+  <div class="h-titulo">
+    <h1>Histórico das marcações da IA</h1>
+    <p>Avaliado com os preços do MetaTrader 5</p>
+  </div>
   <div class="status" id="h-status"></div>
+  <button class="btn" type="button" id="h-print">Imprimir relatório</button>
   <a class="btn" href="/">← Voltar ao painel</a>
 </header>
 

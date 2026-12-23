@@ -3,23 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gold TFM: análise do ouro (XAUUSD)</title>
-<meta name="theme-color" content="#ffffff">
+<title>Gold TFM · CANCIAN Intelligence</title>
+<meta name="theme-color" content="#0a1423">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gold TFM">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141a23'/%3E%3Cpath d='M6 22l6-7 5 4 9-11' fill='none' stroke='%23d9b25a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="stylesheet" href="app.css">
+<script>/* a tela de abertura aparece uma vez por sessao do navegador, nao a cada atualizacao da pagina */
+try { if (sessionStorage.getItem('goldtfm.aberto')) document.documentElement.classList.add('sem-abertura'); } catch (e) { /* sem armazenamento */ }</script>
 </head>
 <body>
+<div class="abertura" id="abertura" role="status" aria-live="polite">
+  <img src="/marca/logo.png" width="600" height="240" alt="Gold TFM. Intelligence, Market Analytics">
+  <div class="abertura-fio" aria-hidden="true"><i></i></div>
+  <p id="abertura-txt">Abrindo o painel…</p>
+  <p class="abertura-pe">CANCIAN Intelligence Core</p>
+</div>
 <header class="topbar">
   <div class="brand">
-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M6 22l6-7 5 4 9-11"/></svg>
+    <img class="brand-icone" src="/icon-192.png" width="38" height="38" alt="">
     <div>
-      <div class="brand-name">Gold TFM</div>
-      <div class="brand-sub" id="instrument">XAUUSD</div>
+      <img class="brand-nome" src="/marca/nome.png" width="106" height="23" alt="Gold TFM">
+      <div class="brand-sub"><b>CANCIAN</b> · <span id="instrument">XAUUSD</span></div>
     </div>
   </div>
   <div class="quote">
@@ -33,6 +43,10 @@
     <button class="pill wait" id="pill-health" type="button" title="Abrir as 14 verificações do sistema"><i aria-hidden="true"></i><span>Verificando o sistema…</span></button>
     <span class="pill" id="pill-market"><i aria-hidden="true"></i><span>—</span></span>
     <span class="pill" id="pill-src"><i aria-hidden="true"></i><span>Fonte</span></span>
+    <span class="voz" id="voz">
+      <button class="pill voz-estado" id="voz-estado" type="button" title="Abrir a Central de Alertas"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="caixa" d="M3 9v6h4l5 4V5L7 9z"/><path class="som" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/><path class="mudo" d="M16 9l5 6M21 9l-5 6"/></svg><span id="voz-texto">Assistente</span></button>
+      <button class="pill silencio" id="silencio" type="button" aria-pressed="false" title="Modo Silencioso: para os sons e a voz por 1 hora. A análise, o registro e a tela continuam iguais.">Silenciar</button>
+    </span>
   </div>
 </header>
 
@@ -202,30 +216,132 @@
     </div>
 
     <div class="pane" id="pane-alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden>
-      <section class="card">
-        <h2>Alertas inteligentes</h2>
-        <p class="note" id="alerts-status">Aguardando…</p>
-        <div class="alert-ctl">
-          <button class="btn primary" id="notif-btn" type="button">Ativar notificações</button>
-          <label class="chk" title="Toca um aviso curto quando chega um alerta"><input type="checkbox" id="sound"><span>Som</span></label>
-          <label class="chk" title="Mostra também os avisos informativos (continuação de tendência)"><input type="checkbox" id="ainfo"><span>Informativos</span></label>
+      <section class="assist" id="assist" aria-labelledby="as-nome">
+        <div class="assist-alto">
+          <h2 id="as-nome">CANCIAN <b>Voice Assistant</b></h2>
+          <span class="assist-estado" id="as-estado">—</span>
         </div>
-        <p class="note small" id="notif-note"></p>
-        <details class="mini">
-          <summary>O que gera alerta e os limites</summary>
-          <ul class="plain">
-            <li>Captura de liquidez seguida de reversão (armadilha confirmada) e armadilha em formação.</li>
-            <li>Falso rompimento (fakeout) e armadilha invalidada.</li>
-            <li>Mudança de estrutura (CHOCH) e rompimento (BOS).</li>
-            <li>Notícia de alto impacto confirmada e indicador dos EUA nos próximos 15 minutos.</li>
-            <li>Mudança brusca no dólar (DXY) ou no juro de 10 anos dos EUA.</li>
-            <li>Volatilidade atípica no ouro.</li>
-            <li>Confluência entre notícia relevante e sinal técnico na mesma direção.</li>
-          </ul>
-          <p class="note small">Os alertas técnicos usam só barras fechadas de M5, M15 e H1, com os preços da corretora, qualquer que seja o gráfico aberto. Com a referência externa (Yahoo) são só M15 e H1, com cerca de 10 minutos de atraso. O programa precisa estar aberto: com o computador desligado não há alerta. As notificações do navegador aparecem enquanto esta página estiver aberta em alguma aba.</p>
-        </details>
+        <p class="assist-ia" id="as-ia"><span class="ondas" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="as-ia-txt">Verificando…</span></p>
+        <dl class="assist-dl">
+          <div><dt>Última comunicação</dt><dd id="as-ultima">—</dd></div>
+          <div><dt>Último evento</dt><dd id="as-evento">—</dd></div>
+          <div><dt>Quem fala</dt><dd id="as-saida">—</dd></div>
+        </dl>
+        <div class="assist-liberar" id="as-liberar" hidden>
+          <p id="as-liberar-txt"></p>
+          <button class="btn ouro" id="as-liberar-btn" type="button">Ativar som neste navegador</button>
+        </div>
+        <div class="assist-bts">
+          <button class="btn" id="as-ativo" type="button" aria-pressed="true" title="Pausa ou retoma as comunicações. A análise continua nos dois casos.">Pausar</button>
+          <button class="btn" id="as-voz" type="button" aria-pressed="true" title="Liga ou desliga a voz. Os sinais sonoros continuam.">Voz ligada</button>
+          <button class="btn" id="as-agora" type="button" title="Ouvir em voz alta a situação do ouro neste momento, no período do gráfico">Ouvir agora</button>
+          <button class="btn" id="as-testar" type="button" title="Toca um sinal e uma frase de teste">Testar</button>
+        </div>
+        <div class="assist-silencio" role="group" aria-label="Modo Silencioso">
+          <span title="Para os sons e a voz. A análise, o registro e a tela continuam iguais.">Modo Silencioso</span>
+          <div class="seg" id="as-silencio"><button type="button" data-min="15">15 min</button><button type="button" data-min="60">1 h</button><button type="button" data-min="240">4 h</button><button type="button" data-min="sempre" title="Até você reativar">Até eu voltar</button></div>
+          <button class="btn ouro" id="as-reativar" type="button" hidden>Reativar os sons e a voz</button>
+        </div>
+        <div class="assist-regua">
+          <label>Volume <output id="as-vol-n">70%</output><input type="range" id="as-vol" min="0" max="100" step="5"></label>
+          <label>Velocidade da fala <output id="as-vel-n">1,0×</output><input type="range" id="as-vel" min="0.7" max="1.5" step="0.1"></label>
+        </div>
+        <p class="assist-erro" id="as-erro" role="status" hidden></p>
       </section>
-      <div id="alerts-list"></div>
+
+      <div class="seg vistas" id="al-vistas" role="group" aria-label="Central de Alertas Inteligentes">
+        <button type="button" data-v="agora">Alertas</button><button type="button" data-v="historico">Histórico</button><button type="button" data-v="mensagens">Mensagens</button><button type="button" data-v="ajustes">Ajustes</button>
+      </div>
+
+      <div class="vista" id="al-agora">
+        <section class="card" id="al-cenarios-card">
+          <h2>Cenários em acompanhamento</h2>
+          <ul class="cenarios" id="al-cenarios"></ul>
+        </section>
+        <div class="filterbar">
+          <p class="note small" id="alerts-status">Aguardando…</p>
+          <label class="chk" title="Mostra também o que é só acompanhamento: continuação de tendência e formações ainda fracas"><input type="checkbox" id="ainfo"><span>Informativos</span></label>
+        </div>
+        <div id="alerts-list"></div>
+      </div>
+
+      <div class="vista" id="al-historico" hidden>
+        <section class="card">
+          <h2>Histórico de alertas <small id="ah-total"></small></h2>
+          <div class="ah-filtros">
+            <label class="fld">Tipo<select id="ah-tipo"><option value="">Todos</option><option value="oportunidade">Possível oportunidade</option><option value="confirmacao">Confirmação técnica</option><option value="atencao">Atenção</option><option value="risco">Risco</option><option value="info">Informativo</option></select></label>
+            <label class="fld">Período<select id="ah-tf"><option value="">Todos</option><option value="5m">M5</option><option value="15m">M15</option><option value="1h">H1</option></select></label>
+            <label class="fld">Desde<select id="ah-dias"><option value="1">24 horas</option><option value="7">7 dias</option><option value="30">30 dias</option><option value="">Tudo</option></select></label>
+          </div>
+          <div id="ah-medida"></div>
+          <p class="note small"><a id="ah-csv" href="/api/alertas/export.csv" download>Baixar em planilha</a> · <a href="/historico" target="_blank" rel="noopener">Histórico completo das marcações</a></p>
+        </section>
+        <div id="ah-lista"></div>
+        <button class="btn wide" id="ah-mais" type="button" hidden>Mostrar mais</button>
+      </div>
+
+      <div class="vista" id="al-mensagens" hidden>
+        <section class="card">
+          <h2>Mensagens do assistente <small>o que foi dito, onde e quando</small></h2>
+          <ul class="mensagens" id="as-mensagens"></ul>
+        </section>
+      </div>
+
+      <div class="vista" id="al-ajustes" hidden>
+        <section class="card">
+          <h2>Som e voz</h2>
+          <div class="aj">
+            <label class="chk"><input type="checkbox" id="aj-sons"><span>Sinais sonoros</span></label>
+            <label class="chk"><input type="checkbox" id="aj-voz"><span>Explicações por voz</span></label>
+            <label class="fld">Voz<select id="aj-voz-nome"></select></label>
+            <p class="note small" id="aj-voz-nota"></p>
+            <label class="fld">Tamanho da explicação<select id="aj-detalhe"><option value="completa">Completa: fundamento e condições</option><option value="curta">Curta: só a situação</option></select></label>
+            <label class="fld" title="Tempo mínimo entre uma mensagem e a seguinte. Um aviso crítico não espera.">Intervalo mínimo entre mensagens<select id="aj-intervalo"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option><option value="600">10 minutos</option><option value="1800">30 minutos</option></select></label>
+          </div>
+          <div class="aj-sinais"><span>Ouvir cada sinal</span><div id="aj-sinais"></div></div>
+        </section>
+        <section class="card">
+          <h2>O que gera aviso</h2>
+          <div class="aj-tipos" id="aj-tipos"></div>
+          <div class="aj-tfs" id="aj-tfs"><span>Períodos falados</span></div>
+          <p class="note small">Só registrar: o aviso aparece aqui e no histórico, sem som. As prioridades continuam valendo: o que é só acompanhamento nunca interrompe.</p>
+        </section>
+        <section class="card">
+          <h2>Onde toca <small>uma interface por vez</small></h2>
+          <div class="tbl-wrap"><table class="tbl aj-onde" id="aj-onde"><thead><tr><th>Interface</th><th>Sinais</th><th>Voz</th><th>Avisos</th><th></th></tr></thead><tbody></tbody></table></div>
+          <label class="fld">Quem fala primeiro<select id="aj-quem"><option value="auto">Automático: programa, Chrome, MetaTrader 5</option><option value="programa">Programa no computador</option><option value="chrome">Chrome neste computador</option><option value="mt5">MetaTrader 5</option><option value="aparelho">Um celular ou tablet</option></select></label>
+          <div class="fld" id="aj-aparelho-box" hidden><span>Aparelho que fala</span><select id="aj-aparelho"></select></div>
+          <p class="note small">Cada mensagem é dita por uma interface só. Se ela não responder em alguns segundos, a seguinte assume.</p>
+        </section>
+        <section class="card">
+          <h2>Este navegador</h2>
+          <p class="note" id="aj-som-nota"></p>
+          <div class="alert-ctl">
+            <button class="btn" id="aj-som-btn" type="button">Ativar som neste navegador</button>
+            <button class="btn" id="notif-btn" type="button">Ativar notificações</button>
+          </div>
+          <p class="note small" id="notif-note"></p>
+          <p class="note small" id="aj-descarte" hidden></p>
+          <details class="mini">
+            <summary>Com o Chrome minimizado</summary>
+            <ul class="plain">
+              <li>O Chrome só toca som depois que você autoriza, com um clique nesta página.</li>
+              <li>Minimizado ou em outra aba, a página continua recebendo os avisos enquanto o Chrome a mantiver aberta.</li>
+              <li>Para poupar memória, o Chrome pode descarregar abas paradas. Para evitar: <b>Configurações → Desempenho → Sempre manter estes sites ativos</b> e adicione <b id="aj-endereco">127.0.0.1</b>.</li>
+              <li>O programa Gold TFM no computador fala mesmo com o Chrome fechado. É o caminho mais confiável.</li>
+            </ul>
+          </details>
+        </section>
+        <section class="card">
+          <h2>Como funciona</h2>
+          <ul class="plain">
+            <li><b>Atenção:</b> uma estrutura começou a se formar. <b>Possível oportunidade:</b> vários critérios independentes convergem. <b>Confirmação técnica:</b> o conjunto inteiro foi atendido. <b>Risco:</b> invalidação, volatilidade fora do normal ou notícia.</li>
+            <li>Um indicador sozinho nunca vira oportunidade.</li>
+            <li>Os avisos técnicos usam só barras fechadas de M5, M15 e H1, com os preços da corretora.</li>
+            <li>Os avisos são análises, não garantias. O programa não envia, não altera nem fecha ordens.</li>
+          </ul>
+        </section>
+      </div>
     </div>
 
     <div class="pane" id="pane-mt5" role="tabpanel" aria-labelledby="tab-mt5" hidden>
@@ -422,6 +538,7 @@
 
 <script src="lightweight-charts.js"></script>
 <script src="marcas.js"></script>
+<script src="assistente.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -485,6 +485,7 @@
   fromUrl();
   $('h-form').addEventListener('submit', function (e) { e.preventDefault(); load(false); });
   $('h-clear').addEventListener('click', function () { $('h-form').reset(); load(false); });
+  $('h-print').addEventListener('click', function () { window.print(); });
   $('h-more').addEventListener('click', function () { state.offset += state.limit; load(true); });
   Array.prototype.forEach.call($('h-quick').querySelectorAll('button'), function (b) {
     b.addEventListener('click', function () {

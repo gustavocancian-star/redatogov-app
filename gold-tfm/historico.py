@@ -28,6 +28,7 @@ import io
 import json
 import math
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -1214,6 +1215,13 @@ def _num(x, nd=2):
     return str(x)
 
 
+def csv_seguro(v):
+    """Texto que veio de fora (titulo de noticia, por exemplo) nunca vira formula ao abrir a planilha."""
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") and not re.fullmatch(r"[+-]?[\d.]+(,\d+)?", v):
+        return "'" + v
+    return v
+
+
 def export_csv(rows, altered=()):
     """Planilha (CSV com ponto e virgula, virgula decimal e marca UTF-8: abre direto no Excel em portugues)."""
     buf = io.StringIO()
@@ -1244,5 +1252,5 @@ def export_csv(rows, altered=()):
         }
         for wmin in WINDOWS:
             vals["mov_%d" % wmin] = _num((win.get(str(wmin)) or {}).get("move"))
-        w.writerow(["" if vals.get(c[0]) is None else vals.get(c[0]) for c in CSV_COLUMNS])
+        w.writerow(["" if vals.get(c[0]) is None else csv_seguro(vals.get(c[0])) for c in CSV_COLUMNS])
     return "﻿" + buf.getvalue()

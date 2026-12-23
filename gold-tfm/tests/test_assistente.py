@@ -259,6 +259,33 @@ def test_metatrader_que_nao_confirma_nao_fala_duas_vezes():
     assert [x["saida"] for x in b.ditas] == ["mt5"] and b.alto.tocados == []
 
 
+def test_so_fala_no_aparelho_escolhido():
+    """O tablet escolhido fala no lugar do computador. Se ele sair, volta o computador, nunca outro aparelho aberto."""
+    b = Bancada(cfg={"quem_fala": "aparelho", "aparelho": "tablet"})
+    filas = {}
+    for ident in ("tablet", "celular"):
+        b.a.aparelho({"id": ident, "nome": ident, "audio": "pronto", "visivel": True, "fala": True}, False)
+        filas[ident] = b.a.assina(ident)
+
+    def pedidos(ident):
+        return [d for e, d in list(filas[ident].queue) if e == "falar"]
+    b.evento()
+    b.avanca(2)
+    assert len(pedidos("tablet")) == 1 and not pedidos("celular") and b.a.estado()["fala_por"] == "aparelho"
+    b.a.aparelho({"id": "tablet", "acao": "tocar", "msg": pedidos("tablet")[0]["msg"]}, False)
+    assert b.ditas[-1]["saida"] == "aparelho"
+    b.avanca(20)
+    b.a.situacao(None, "15m", False, "celular")                          # um pedido feito no celular toca no celular
+    b.avanca(2)
+    assert len(pedidos("celular")) == 1
+    b.a.aparelho({"id": "celular", "acao": "fim", "msg": pedidos("celular")[0]["msg"]}, False)
+    b.a.cancela("tablet", filas["tablet"])                               # o tablet fechou
+    b.avanca(80)
+    b.evento("confirmacao", "alta", d=-1)
+    b.avanca(3)
+    assert b.ditas[-1]["saida"] == "programa" and len(pedidos("celular")) == 1 and b.a.estado()["fala_por"] == "programa"
+
+
 def test_controles_por_interface():
     """Voz desligada no Chrome e mantida no programa; MetaTrader 5 calado sem parar a analise."""
     mt5 = Mt5()
@@ -403,12 +430,21 @@ def test_audio_que_falha_nao_trava_a_fila():
     # sem voz neural nem do Windows, no Chrome quem fala e o navegador
     b = Bancada(alto=False)
     b.audio.tem_voz = False
-    b.a.aparelho({"id": "aba1", "nome": "Chrome", "audio": "pronto", "visivel": True}, True)
+    b.a.aparelho({"id": "aba1", "nome": "Chrome", "audio": "pronto", "visivel": True, "fala": True}, True)
     q = b.a.assina("aba1")
     b.evento(fala="Cancian. Frase de prova.")
     b.avanca(2)
     d = [d for e, d in list(q.queue) if e == "falar"][0]
     assert d["falar_texto"] == "Cancian. Frase de prova."
+    # e se este navegador nao tem voz em portugues, sai so o sinal: o registro nao diz que a frase foi falada
+    b.a.aparelho({"id": "aba1", "acao": "tocar", "msg": d["msg"], "fala": False}, True)
+    b.avanca(200)
+    r = b.evento("noticias", "alta", tf=None, fala="Cancian. Outra frase.")
+    b.a.vivo("aba1")
+    b.avanca(3)
+    d = [d for e, d in list(q.queue) if e == "falar"][-1]
+    b.a.aparelho({"id": "aba1", "acao": "tocar", "msg": d["msg"]}, True)
+    assert d["falar_texto"] is None and b.estado_de(r) == "som" and not b.ditas[-1]["voz"]
     # alto-falante recusou: tenta outra interface, sem perder a mensagem
     mt5 = Mt5()
     b = Bancada(mt5=mt5)
