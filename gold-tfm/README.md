@@ -1,6 +1,6 @@
-# Gold TFM
+# Gold TFM · plataforma CANCIAN
 
-Painel do ouro (XAUUSD) no navegador que cruza três leituras do mercado:
+Plataforma do ouro (XAUUSD) para Windows, com painel no navegador, que cruza três leituras do mercado:
 
 1. **Técnica e estrutura** — tendência, rompimentos (BOS) e mudanças de estrutura (CHOCH) em
    seis tempos gráficos (M1 a D1), médias (EMA 20/50/200), RSI, ATR e divergências, order
@@ -14,7 +14,7 @@ Painel do ouro (XAUUSD) no navegador que cruza três leituras do mercado:
 
 Com isso o painel apresenta **sempre três cenários** — comprador, vendedor e neutro (aguardar)
 — com gatilho, região de entrada, stop técnico, alvo, risco:retorno e a contagem de
-confirmações, e emite **alertas** quando algo novo acontece. Também traz as previsões do
+confirmações, e **avisa por som e voz** quando algo novo e relevante acontece. Também traz as previsões do
 **TimesFM 2.5** (Google Research), o cálculo do tamanho da posição e o histórico do plano do modelo.
 
 **Os preços vêm do MetaTrader 5 da sua corretora** (ex.: ActivTrades), em somente leitura, e
@@ -35,10 +35,14 @@ atalho **Gold TFM**. Se algo não conectar, dê dois cliques em **`DIAGNOSTICO.b
 > custo (os números estão em "O que o histórico mostrou"). Use-o para organizar a leitura do
 > mercado e controlar o risco, não como previsão.
 
-**Novo na 3.0: gráfico limpo.** O painel e os gráficos do MetaTrader 5 mostram a mesma leitura, com as
-mesmas cores e regras: nenhuma marcação cobre os candles, cada cor tem um significado só e há três
-modos (**Limpo**, **Análise** e **Completo**). Passar o mouse explica a marcação; clicar abre os
-detalhes. Um selo no alto diz se o sistema está mesmo funcionando, com base em 14 medições.
+**Novo na 4.0: uma inteligência, várias interfaces.** Uma análise só (o CANCIAN Intelligence Core) alimenta o
+programa, o Chrome, o celular e o MetaTrader 5. O **CANCIAN Voice Assistant** explica em português, com voz, o que
+acabou de acontecer, e nunca diz a mesma coisa em dois lugares. O programa ganhou janela, ícone, instalador e
+desinstalador próprios. Como tudo foi montado: **`ARQUITETURA.md`**.
+
+**Gráfico limpo (desde a 3.0).** O painel e os gráficos do MetaTrader 5 mostram a mesma leitura, com as mesmas
+cores e regras: nenhuma marcação cobre os candles, cada cor tem um significado só e há três modos (**Limpo**,
+**Análise** e **Completo**). Um selo no alto diz se o sistema está mesmo funcionando, com base em 14 medições.
 
 **Scalps de US$ 8 (desde a 2.0).** A aba **Scalp** mostra quanto o ouro está andando agora, quanto
 o spread come de cada operação e um laboratório que testa regras de scalp nos candles do seu
@@ -55,29 +59,40 @@ conta demo**. O estudo com quase três anos de candles de 1 minuto **não aprovo
 3. Na pasta extraída, dê dois cliques em **`INSTALAR.bat`**.
    Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**.
 
-O instalador (`instalar.ps1`, texto puro, pode ser lido antes):
+O instalador (`instalar.ps1`, texto puro, pode ser lido antes) mostra 7 etapas:
 
-- se já houver outra versão instalada, guarda uma **cópia dela** (com o histórico e as configurações) em
-  `Documentos\Gold TFM - versoes anteriores`; para voltar, basta o `INSTALAR.bat` dessa pasta;
-- copia a plataforma para `C:\Users\<você>\GoldTFM`;
+- se já houver outra versão instalada, espera você fechá-la e guarda uma **cópia dela** (com o histórico e as
+  configurações) em `Documentos\Gold TFM - versoes anteriores`; para voltar, basta o `INSTALAR.bat` dessa pasta;
+- copia a plataforma para `C:\Users\<você>\GoldTFM`. **As suas configurações e os históricos ficam como estão**;
 - instala o Python 3.12 do site oficial, só para o seu usuário, se você não tiver um Python 3.10–3.13;
-- cria um ambiente virtual e instala PyTorch (CPU) e TimesFM;
-- baixa o modelo (cerca de 900 MB);
-- cria os atalhos na Área de Trabalho e abre a plataforma;
-- oferece a configuração do MetaTrader 5 (veja "Organizar o MetaTrader 5"), que você pode deixar para depois.
+- instala as bibliotecas (PyTorch e TimesFM) e o modelo (cerca de 900 MB);
+- instala a voz em português (cerca de 130 MB). Se falhar, o programa usa a voz do Windows, e o
+  `INSTALAR_VOZ.bat` tenta de novo quando você quiser;
+- cria os atalhos na **Área de Trabalho** e no **Menu Iniciar** (pasta Gold TFM), com o ícone oficial, e registra o
+  programa em **Aplicativos instalados** do Windows;
+- abre o programa e oferece a configuração do MetaTrader 5 (veja "Organizar o MetaTrader 5"), que você pode deixar
+  para depois.
 
-Leva de 5 a 15 minutos na primeira vez, dependendo da internet; precisa de cerca de 3 GB livres.
-Pode ser rodado de novo sem problema: reaproveita o que já estiver instalado.
+Leva de 5 a 15 minutos na primeira vez, dependendo da internet; precisa de cerca de 3 GB livres. Pode ser rodado de
+novo sem problema: reaproveita o que já estiver instalado e **não duplica atalhos**, nem se você tiver mudado o nome
+deles.
 
-Para usar depois: atalho **Gold TFM**. Abre uma janela preta (o servidor; deixe aberta) e o
-navegador em `http://127.0.0.1:8765`. Para encerrar, feche a janela preta.
+**Para usar depois:** atalho **Gold TFM**. Abre a janela do programa, com o estado do sistema e o assistente de voz, e
+o painel no navegador. Deixe a janela aberta (pode minimizar); fechá-la encerra o programa.
+
+**Para fixar na barra de tarefas:** Menu Iniciar → pasta **Gold TFM** → botão direito em **Gold TFM** → **Mais → Fixar na
+barra de tarefas**. Fixe por ali, e não pela janela aberta.
+
+**Para desinstalar:** Configurações do Windows → **Aplicativos instalados** → **Gold TFM** (ou `DESINSTALAR.bat`, na pasta
+do programa). Ele pergunta antes de cada coisa e remove os atalhos. Os seus históricos e configurações ficam, a não ser que
+você peça para apagar. Ele também pode tirar o indicador e os robôs do MetaTrader 5; os seus gráficos e desenhos ficam.
 
 **Rede corporativa:** a instalação precisa acessar python.org, pypi.org,
 files.pythonhosted.org, download.pytorch.org e huggingface.co; o uso diário precisa de
 query1.finance.yahoo.com, api.gold-api.com, nfs.faireconomy.media (agenda) e, para as notícias,
 news.google.com, www.federalreserve.gov, www.forexlive.com, www.investing.com e
 feeds.finance.yahoo.com. Se algum estiver bloqueado na instalação, o instalador mostra qual etapa
-falhou; no uso, a aba Notícias mostra quais fontes não responderam.
+falhou; no uso, a aba Notícias mostra quais fontes não responderam. **A voz funciona sem internet.**
 
 ### macOS / Linux
 
@@ -113,14 +128,92 @@ na internet, e o servidor continua escutando só no próprio computador.
 Basta fazer uma vez: o acesso continua ligado depois de reiniciar o computador. Para desligar:
 `CELULAR_DESLIGAR.bat`. O computador precisa estar **ligado**, com o **Gold TFM** e o
 **MetaTrader 5** abertos (é dali que vêm os preços). Nas telas de toque, **tocar** numa marcação faz o
-papel do mouse. Os alertas aparecem dentro da página, um de cada vez; as notificações do sistema do
-celular não são usadas. Se o computador for desligado ou a internet cair, a página avisa **Programa sem
+papel do mouse. Os alertas aparecem dentro da página. Para o celular ou tablet também **falar**, abra a aba **Alertas →
+Ajustes → Quem fala primeiro** e escolha **Um celular ou tablet**; ele só fala com a página aberta e a tela acesa.
+Se o computador for desligado ou a internet cair, a página avisa **Programa sem
 resposta** e deixa de mostrar qualquer sinal como atual.
 
 O servidor só aceita pedidos endereçados a este computador (`127.0.0.1`) ou ao endereço do Tailscale
 (`.ts.net`), o que também protege o painel de sites maliciosos abertos no computador. Para usar
 outro nome (por exemplo, o IP do computador na rede de casa, com `HOST=0.0.0.0`), acrescente-o em
 `hosts_permitidos` no `config.json`.
+
+## Avisos por som e voz: CANCIAN Voice Assistant
+
+O assistente acompanha o ouro junto com o painel e só interrompe você quando há algo novo e relevante. Exemplo, com os
+preços reais de 5 de outubro de 2026, às 5h:
+
+> "Cancian. Possível oportunidade vendedora no ouro, gráfico de quinze minutos. Varredura da máxima da sessão asiática, com
+> estrutura e tempo maior de baixa e região de oferta. Confirma com fechamento abaixo de quatro mil cento e cinquenta e
+> oito. Invalida acima de quatro mil cento e sessenta e seis."
+
+Cada aviso diz a situação, a direção, o que a fundamenta, o que confirmaria e o que invalidaria. A frase vem de regras,
+não de texto livre: **o que não foi medido não é dito**.
+
+### Os sinais
+
+| Sinal | Som | Quando |
+|---|---|---|
+| **Atenção** | uma nota suave | uma estrutura começou a se formar, ou a estrutura mudou de lado |
+| **Possível oportunidade** | duas notas subindo | vários critérios independentes convergem; ainda **não** é confirmação |
+| **Confirmação técnica** | três notas subindo | o preço fechou além do nível e o conjunto inteiro de critérios foi atendido |
+| **Risco** | duas notas graves descendo | cenário invalidado, volatilidade fora do normal, notícia ou indicador dos EUA próximo |
+| **Risco crítico** | o risco, repetido | um cenário que já estava confirmado deixou de valer, ou a volatilidade ficou extrema |
+
+| Prioridade | O que acontece |
+|---|---|
+| Baixa | fica só no registro; nunca interrompe |
+| Média | formação com bons fundamentos (só o sinal), possível oportunidade, mudança de estrutura no M15: respeita o intervalo entre mensagens |
+| Alta | confirmação, mudança de estrutura no H1, notícia de alto impacto: passa na frente das outras |
+| Crítica | sai na hora e interrompe a mensagem que estiver no ar |
+
+**Para não virar barulho:** nunca há duas vozes ao mesmo tempo; o mesmo movimento visto em vários períodos ou por várias
+técnicas é um aviso só; um cenário só volta a ser dito quando muda de fase (confirmou, invalidou, chegou ao alvo ou
+perdeu a validade); e há um intervalo mínimo entre mensagens (1 minuto; você escolhe). Em quatro meses de preços
+reais (julho a outubro de 2026), isso deu cerca de **13 a 16 mensagens por dia de pregão**, somando os três períodos e
+sem contar as de notícias.
+
+### Modo Silencioso
+
+O botão está na janela do programa, no alto do painel e na aba Alertas: 15 minutos, 1 hora, 4 horas ou até você
+voltar. Ele para os sons e a voz; **a análise, o registro e a tela continuam iguais**. Depois de voltar, o assistente não
+repete o que passou.
+
+### Central de Alertas Inteligentes (aba Alertas)
+
+| Parte | O que tem |
+|---|---|
+| **Assistente** | estado, o que está sendo analisado agora, última comunicação, último evento, quem fala, pausar, ligar e desligar a voz, **Ouvir agora** (a situação do ouro neste momento), testar, volume e velocidade |
+| **Alertas** | cenários em acompanhamento e os avisos recentes; clicar mostra fundamentos, condições e o que foi feito com cada um |
+| **Histórico** | todos os avisos, com filtros, resultado medido depois e planilha para baixar |
+| **Mensagens** | o que foi dito, onde e quando; e, quando algo não foi dito, por quê |
+| **Ajustes** | sons, voz, qual voz, explicação completa ou curta, intervalo mínimo, o que cada tipo de aviso faz (voz, só som ou só registrar), períodos falados e quais interfaces podem tocar |
+
+### Quem fala
+
+Uma interface por vez. No automático: a **janela do programa**; sem ela, o **Chrome**; sem ele, o **MetaTrader 5**.
+As outras mostram o aviso, sem som. Você pode escolher outra ordem e ligar ou desligar sons, voz e avisos de cada
+uma: por exemplo, calar o Chrome e manter o programa, ou silenciar só o MetaTrader 5 pelo botão **Silenciar** do
+gráfico.
+
+### No Chrome
+
+- O Chrome só toca som depois de um clique seu: use **Ativar som neste navegador**, na aba Alertas.
+- Minimizado ou em outra aba, a página continua recebendo e tocando os avisos enquanto o Chrome a mantiver aberta.
+  Para ele não descarregar a página: **Configurações → Desempenho → Sempre manter estes sites ativos** → adicione
+  `127.0.0.1`.
+- **O programa fala mesmo com o Chrome fechado.** É o caminho mais confiável.
+- Avisos na tela: o programa mostra um cartão discreto no canto do Windows. Sem o programa, valem as notificações
+  do Chrome (botão **Ativar notificações**).
+
+### As vozes
+
+- **Faber** (padrão) e **Cadu**: vozes neurais brasileiras, no seu computador, sem internet. Para instalar ou
+  reparar: `INSTALAR_VOZ.bat`. Ambas são masculinas.
+- **Voz do Windows:** aparece na lista quando o seu Windows tem uma voz em português. Serve também de reserva
+  automática. As vozes que você acrescenta em **Configurações → Fala** podem não aparecer aqui, porque o Windows as
+  guarda em outro lugar.
+- Sem nenhuma das duas, o Chrome usa a voz dele.
 
 ## Integração com o MetaTrader 5
 
@@ -160,6 +253,7 @@ MetaTrader 5 — é a conferência de que os preços batem. O relatório fica em
 ### O que o programa nunca faz
 
 - O painel não envia, altera nem cancela ordens; não abre nem fecha posições; não liga robôs.
+- O assistente de voz só informa: nenhum aviso abre, muda ou fecha ordem.
 - Não lê saldo, posições nem histórico da conta; não pede nem guarda senha. Da conta, ele só lê o
   relatório que o robô de scalp grava com as operações dele (arquivo na pasta comum do MT5) e o sinal
   de vida do robô de stop e alvo (ligado ou não, em que gráfico e o que o impede).
@@ -185,7 +279,7 @@ Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 | `mt5_autostart` | `true` faz o Gold TFM abrir o MetaTrader 5 sozinho |
 | `mt5_enabled` | `false` desliga a integração |
 | `radar_enabled` | `false` desliga as rotinas de mercado e de notícias em segundo plano |
-| `mt5_leitura` | `false` deixa de entregar as marcações aos gráficos do MetaTrader 5 (elas continuam no painel) |
+| `mt5_leitura` | `false` deixa de entregar as marcações e os avisos aos gráficos do MetaTrader 5 (eles continuam no painel) |
 | `history_enabled` | `false` desliga o histórico das marcações da IA (registro e avaliação) |
 | `hosts_permitidos` | outros nomes de endereço aceitos pelo painel (ex.: `["192.168.0.10"]`); por padrão, só este computador e o Tailscale (`.ts.net`) |
 | `mt5_common_files` | pasta `Common\Files` do MetaTrader 5, onde o robô de scalp grava o relatório, se a detecção automática errar |
@@ -212,6 +306,10 @@ segurança, o modelo novo e o registro (`registro.txt`).
 
 **Para voltar atrás:** dois cliques em **`mt5\DESFAZER_NO_MT5.bat`**. Ele lista as cópias por data,
 volta a que você escolher e guarda também o que existe agora.
+
+**Para tirar o Gold TFM do MetaTrader 5:** o `DESINSTALAR.bat` do programa pergunta se você quer. Saem o indicador, os
+scripts, os robôs e as marcações do Gold TFM; os seus gráficos, desenhos, modelos e outros robôs ficam. Sem o robô de
+stop e alvo, as ordens novas deixam de receber stop e alvo automáticos.
 
 **O que é seu fica:** desenhos, robôs, indicadores, zoom, perfis e todos os modelos. Só saem dos gráficos
 do ouro as peças antigas do próprio Gold TFM (as médias coloridas e as janelas de RSI e ATR que vinham com
@@ -253,9 +351,18 @@ como atual. As regras de cor, estado e modo são as mesmas do painel (veja "O qu
 - **Limpo, Análise, Completo:** botões no alto do gráfico. O modo inicial é o Limpo, e cada período
   lembra o modo escolhido.
 - **Ocultar:** apaga todas as marcações com um clique; **Mostrar IA** as traz de volta.
-- **`<<` e `>>`:** abrem e fecham o painel lateral (Mercado, Análise da IA, Notícias e Status do robô).
+- **`<<` e `>>`:** abrem e fecham o painel lateral (Assistente CANCIAN, Mercado, Análise da IA, Notícias e Status do robô).
+- **Assistente CANCIAN:** no alto do painel lateral, o estado, quem fala e os avisos mais recentes, com o que confirma e o
+  que invalida. São os mesmos do programa e do Chrome.
+- **Silenciar** (no painel lateral; com ele fechado, o botão **Som/Mudo** no alto): cala só o MetaTrader 5, em todos os
+  gráficos. A análise e as outras interfaces continuam.
 - **Mouse sobre uma marcação:** janela curta com significado, motivo, critérios, interpretação, o que
   confirma, o que invalida e o grau de confiança. **Clique:** a mesma análise, completa, no painel lateral.
+
+**Som e voz no MetaTrader 5.** O gráfico toca o aviso quando é ele que fala: se você escolher **MetaTrader 5** em *Alertas →
+Ajustes → Quem fala primeiro*, ou quando a janela do programa e o Chrome não puderem tocar. O MetaTrader 5 não
+tem voz própria; quem prepara o áudio é o programa, e o indicador só o toca. Com vários gráficos abertos, só um toca.
+O caminho completo está no `ARQUITETURA.md`, parte 6.
 
 Para tirar o indicador de vez: **Navegador → Scripts → OURO_Remover_Marcacoes**. Para voltar:
 **Scripts → GoldTFM → OURO_Configurar**.
@@ -464,7 +571,8 @@ há base estatística. Clicar abre a análise completa no painel lateral.
   com manchete e link, veículo, horário, relevância, impacto para o ouro (positivo, negativo, incerto), tipo
   (fato, dado, declaração, expectativa…), justificativa, a reação do preço desde a publicação e a **relação
   com o gráfico**. "Histórico 7 dias" mostra o que o programa guardou.
-- **Alertas:** o histórico de alertas, o botão das notificações do navegador e o som.
+- **Alertas:** a Central de Alertas Inteligentes: assistente de voz, avisos, histórico, mensagens ditas e ajustes (veja
+  "Avisos por som e voz").
 - **Risco:** o plano do TimesFM, o tamanho da posição pelo risco e o histórico (backtest) desse plano.
 - **Scalp:** quanto o ouro está andando, quanto o spread come do alvo de US$ 8, os minutos que ele leva para
   andar US$ 8 em cada hora do dia, o laboratório das regras do robô e o relatório do `OURO_Scalper8`.
@@ -513,9 +621,13 @@ Cada parte faz uma coisa só, e mudar a aparência não muda a análise:
 | Motor de análise | `structure.py`, `indicators.py`, `scenario.py`, `news.py` | encontra os padrões e monta os cenários; não sabe que existe tela |
 | Representação gráfica | `visual.py` → `static/marcas.js` (painel) e `OURO_Leitura_IA.mq5` (MetaTrader 5) | decide cor, símbolo, linha, lugar e modo; não calcula sinal |
 | Painel de informações | `painel.py` | as linhas dos quatro blocos do Resumo, iguais no painel e no MetaTrader 5 |
-| Alertas | `scenario.AlertEngine` | avisa uma vez por evento |
+| CANCIAN Intelligence Core | `nucleo.py` (estende `scenario.AlertEngine`) | junta o que é o mesmo acontecimento, acompanha cada cenário, classifica, não repete e guarda o histórico |
+| CANCIAN Voice Assistant | `assistente.py`, `falas.py`, `voz.py`, `sons.py` | decide o que merece som ou voz e por qual interface |
+| Interfaces | `programa.py`, `static/`, `OURO_Leitura_IA.mq5` | mostram e tocam o que receberam; não interpretam o mercado |
 | Conexão com o MetaTrader 5 | `mt5feed.py` (preços, só leitura) e `mt5bridge.py` (arquivos que o indicador lê) | nenhuma ordem passa por aqui |
 | Saúde | `saude.py` | só mede e informa |
+
+As decisões de arquitetura e os caminhos que foram recusados estão no `ARQUITETURA.md`.
 
 Os critérios de detecção (armadilhas, BOS/CHOCH, FVG, order blocks, suportes) são **os mesmos da 2.0.1**:
 `tests/test_visual.py` falha se algum parâmetro mudar.
@@ -613,24 +725,29 @@ palavras-chave. Não é inteligência artificial e pode errar em títulos ambíg
 confira o link antes de decidir. Dados oficiais (CPI, payroll) chegam pelas agências que os
 noticiam em segundos, não direto do órgão. Se uma fonte falhar, a aba mostra qual.
 
-## Alertas
+## O que gera aviso
 
-Gerados pelo programa, uma única vez por evento, e só para o que acabou de acontecer:
+| Tipo (liga e desliga em Ajustes) | O que é |
+|---|---|
+| Estrutura começando a se formar | o preço varreu um nível de liquidez e voltou, ou chegou a um order block ou FVG a favor da estrutura |
+| Possível oportunidade | critérios convergindo: 5 pontos ou mais, 2 de vantagem sobre o lado oposto, retorno de 1,5 ou mais e nada crítico contra |
+| Confirmação técnica | fechamento além do nível, com o conjunto inteiro de critérios atendido |
+| Cenário invalidado ou encerrado | fechamento além do limite, alvo atingido ou prazo vencido |
+| Mudança de estrutura | CHOCH; e quando ele contraria um cenário em andamento |
+| Volatilidade acima do normal | barra várias vezes maior que a média do período |
+| Notícias e dados econômicos | notícia de alto impacto confirmada, indicador dos EUA nos próximos 15 minutos, movimento brusco do dólar ou dos juros |
+| Conexão com o MetaTrader 5 | conexão perdida, preços parados e o retorno |
 
-- captura de liquidez seguida de reversão (armadilha confirmada) e armadilha em formação;
-- falso rompimento e armadilha invalidada;
-- mudança de estrutura (CHOCH) e rompimento (BOS, informativo);
-- notícia de alto impacto confirmada e indicador dos EUA nos próximos 15 minutos;
-- mudança brusca no dólar (DXY) ou no juro de 10 anos;
-- volatilidade atípica no ouro (barra com 2,5 vezes a amplitude média);
-- confluência entre notícia relevante e sinal técnico na mesma direção;
-- divergência entre as notícias e o gráfico;
-- **perda de conexão com o MetaTrader 5**, terminal sem servidor, preços parados e o retorno.
+**Um indicador sozinho nunca vira oportunidade**, e nenhuma notícia vira sinal de entrada. A previsão do TimesFM não conta
+pontos: nos testes, acertou a direção como cara ou coroa (veja "O que o histórico mostrou").
 
-Os alertas técnicos usam **barras fechadas** de M5, M15 e H1 (com o MetaTrader 5), verificadas a
-cada 15 segundos, qualquer que seja o gráfico aberto. O histórico fica guardado e reaparece ao
-reabrir o programa. Aparecem na aba Alertas, num aviso curto embaixo do gráfico (nunca sobre os
-candles), com som, e como notificação do navegador (clique em **Ativar notificações**).
+Os avisos técnicos usam **barras fechadas** de M5, M15 e H1 (com o MetaTrader 5), verificadas a cada 15 segundos,
+qualquer que seja o gráfico aberto. Se os preços da corretora pararem, nada é dito como se fosse atual.
+
+**Cada aviso fica guardado** com data, ativo, período, tipo, direção, fundamentos, condição de confirmação e de
+invalidação. Depois, o programa mede com os candles do MetaTrader 5 o que o preço fez. O número de critérios (8 de 10, por
+exemplo) é uma **contagem, não uma probabilidade**. A taxa de acerto só aparece com 20 resultados medidos ou mais, com a
+margem de incerteza. Os avisos de prioridade baixa ficam só na lista recente.
 
 ## Histórico das marcações da IA e avaliação de desempenho
 
@@ -750,20 +867,20 @@ Para desligar o registro: `"history_enabled": false` no `config.json`.
 
 ## O que roda em segundo plano — e o que não roda
 
-- **Três rotinas independentes:** a de **mercado** (a cada 2 segundos: conexão com o MetaTrader 5,
-  alertas técnicos e o histórico das marcações), a de **notícias** (a cada 5 minutos) e a de **leitura** (a
-  cada 5 segundos: marcações dos gráficos do MetaTrader 5 e as 14 verificações). Uma não espera pela outra.
-- **Funciona:** enquanto o programa Gold TFM e o MetaTrader 5 estiverem abertos, as três rotinas
+- **Quatro rotinas independentes:** a de **mercado** (a cada 2 segundos: conexão com o MetaTrader 5,
+  avisos técnicos e os históricos), a de **notícias** (a cada 5 minutos), a de **leitura** (a cada 5 segundos:
+  marcações dos gráficos do MetaTrader 5 e as 14 verificações) e a do **assistente** (som, voz e fila). Uma não espera
+  pela outra.
+- **Funciona:** enquanto o programa Gold TFM e o MetaTrader 5 estiverem abertos, as quatro rotinas
   rodam **mesmo com a página fechada ou com outra aba em uso**. Ao reabrir a página, o que
   aconteceu nesse meio-tempo está na lista.
 - **Não funciona:** com o programa fechado ou o computador desligado ou suspenso, não há
-  monitoramento. As notificações do navegador só aparecem enquanto a página estiver aberta em
-  alguma aba.
+  monitoramento.
 - **Para monitorar o dia todo:** deixe o programa abrir junto com o Windows (tecle `Win + R`,
   digite `shell:startup` e copie para a pasta que abrir o atalho **Gold TFM** da Área de
   Trabalho) e desative a suspensão automática do computador.
 - **No celular e no tablet:** o painel abre pelo Tailscale (veja "Abrir no celular e no tablet") enquanto o computador
-  estiver ligado com o programa aberto; os avisos aparecem dentro da página. **Avisos com o
+  estiver ligado com o programa aberto; os avisos aparecem dentro da página, com som se você escolher. **Avisos com o
   computador desligado** exigiriam um servidor ligado 24 horas e um canal de envio (por exemplo,
   um bot do Telegram): isso **não está incluído**.
 
@@ -868,6 +985,26 @@ varredura, alvo de 1,5 vez o risco, saída por tempo e spread de US$ 0,35.
 - **As notícias não puderam ser testadas:** não há histórico de manchetes com horário. O efeito
   delas nos cenários é uma hipótese razoável, não um resultado medido.
 
+### Os avisos da 4.0 com preços reais
+
+O núcleo rodou sobre candles de 1 minuto reais de julho a outubro de 2026 (outro servidor MetaTrader 5, 91 dias de pregão),
+como se estivesse ao vivo, e o resultado de cada cenário foi medido depois:
+
+| Cenários | Chegaram ao alvo | Invalidados antes | Em aberto | Acerto (margem de 95%) | Entradas sorteadas |
+|---|---|---|---|---|---|
+| **Confirmação técnica** (todos os critérios) | 67 | 162 | 23 | 29% (24% a 35%) | 34% |
+| Toda armadilha confirmada, com ou sem o conjunto | 556 | 489 | 104 | 53% (50% a 56%) | 52% |
+
+A última coluna é a comparação com o acaso: milhares de entradas sorteadas nos mesmos meses, com as mesmas distâncias até o
+alvo e até a invalidação e as mesmas regras de fim. Nenhum número desconta o spread.
+
+- **A confirmação técnica não mostrou vantagem.** Acertou menos que o sorteio, e a diferença cabe na margem de erro. O
+  alvo fica, na mediana, 2,3 vezes mais longe que o stop, por isso a taxa é baixa nos dois casos.
+- As armadilhas em geral acertam mais porque o alvo delas fica mais perto, e o sorteio acerta praticamente o mesmo.
+- Por isso o assistente diz "possível oportunidade" e "confirmação técnica", nunca "compre" ou "venda". Ele serve para você
+  não perder o que aconteceu e saber onde a análise deixa de valer.
+- As notícias não entraram nessa medição: não há histórico de manchetes com horário.
+
 Na prática: o painel não diz quando comprar ou vender. Ele organiza a leitura do mercado, obriga
 a esperar confirmação, mostra onde a operação fica errada (stop técnico e invalidação), avisa de
 notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o risco são seus.
@@ -887,10 +1024,15 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
   aproximação da atividade, não como volume financeiro real.
 - **O que não foi testado no MetaTrader 5 de verdade:** esta versão foi desenvolvida num
   ambiente sem Windows e sem MetaTrader 5. A leitura do terminal foi testada com um **terminal
-  simulado** que imita o pacote oficial (26 testes); a conexão com o seu terminal, os arquivos
-  MQL5, os robôs de stop e alvo e de scalp, os instaladores e o acesso pelo celular e tablet
-  (Tailscale) ainda precisam ser conferidos no seu computador. O instalador do MetaTrader 5, a aba
+  simulado** que imita o pacote oficial (27 testes); a conexão com o seu terminal, os arquivos
+  MQL5, os robôs de stop e alvo e de scalp, a janela do programa, os instaladores, o desinstalador, o som no
+  Windows e o acesso pelo celular e tablet (Tailscale) ainda precisam ser conferidos no seu computador. O instalador do MetaTrader 5, a aba
   **Sistema** e o `DIAGNOSTICO.bat` existem para isso.
+- **Som e voz:** o Chrome só toca depois de um clique seu e pode descarregar uma aba parada (veja "No Chrome"). O celular
+  só fala com a página aberta e a tela acesa. O MetaTrader 5 precisa estar aberto para tocar, e o som dele não funciona no
+  Testador de Estratégia. Com o computador desligado ou suspenso, não há avisos.
+- **As vozes neurais são geradas por computador:** a pronúncia de um número ou de uma sigla pode sair estranha às vezes. O
+  texto exato está sempre na tela.
 - **Scalps de US$ 8:** o estudo usou candles de outros servidores MT5, não da ActivTrades, e
   candles de 1 minuto não mostram a ordem dos preços dentro do minuto. Quem decide é o Testador de
   Estratégia com os ticks reais da sua corretora, seguido da conta demo.
@@ -912,14 +1054,19 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 
 | Arquivo | Função |
 |---|---|
-| `INSTALAR.bat`, `instalar.ps1` | instalador para Windows (cria os atalhos Gold TFM, Configurar MetaTrader 5 e Gold TFM no celular) |
+| `INSTALAR.bat`, `instalar.ps1`, `atalhos.ps1` | instalador para Windows e as regras dos atalhos |
+| `DESINSTALAR.bat`, `desinstalar.ps1`, `arquivos.txt` | desinstalador e a lista do que pertence ao programa |
+| `INSTALAR_VOZ.bat`, `instalar_voz.py` | instala ou repara a voz em português |
 | `CONFIGURAR_MT5.bat` | chama o instalador do MetaTrader 5, da pasta `mt5` |
 | `CELULAR_LIGAR.bat`, `CELULAR_DESLIGAR.bat`, `celular.ps1` | ligam e desligam o acesso pelo celular e tablet (Tailscale) |
 | `DIAGNOSTICO.bat`, `diagnostico.py` | relatório do ambiente e da conexão com o MetaTrader 5 |
-| `CHANGELOG.md`, `VERSION` | o que mudou em cada versão e o número da versão |
-| `run.bat`, `run.sh` | abrem a plataforma (Windows / macOS e Linux) |
+| `CHANGELOG.md`, `VERSION`, `ARQUITETURA.md`, `RELATORIO_4.0.0.md` | o que mudou, o número da versão, como a plataforma foi montada e o relatório dos testes da 4.0 |
+| `programa.py` | a janela do programa no Windows |
+| `nucleo.py` | CANCIAN Intelligence Core: eventos únicos, memória dos cenários, prioridades e histórico |
+| `assistente.py`, `falas.py`, `sons.py`, `voz.py`, `voz_local.py`, `voz_windows.ps1` | CANCIAN Voice Assistant: decisão e fila, frases, sinais e vozes |
+| `run.bat`, `run.sh` | abrem a plataforma sem a janela própria, no terminal (Windows / macOS e Linux) |
 | `app.py` | servidor, dados, modelo, plano, backtest, agenda e as rotinas em segundo plano |
-| `structure.py`, `indicators.py`, `scenario.py` | motor de análise: estrutura, armadilhas, zonas, indicadores, cenários e alertas |
+| `structure.py`, `indicators.py`, `scenario.py` | motor de análise: estrutura, armadilhas, zonas, indicadores, cenários e detecção dos fatos |
 | `news.py`, `marketcal.py` | monitor de notícias e de macro; calendário de pregão do ouro |
 | `visual.py`, `painel.py` | marcações prontas para desenhar; linhas do painel lateral |
 | `leitura.py`, `saude.py` | rotina que entrega a leitura à tela e ao MetaTrader 5; as 14 verificações |
@@ -928,8 +1075,9 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 | `scalp.py`, `ESTUDO_SCALP_8.md` | aba Scalp e o estudo completo dos scalps de US$ 8 |
 | `spotfeed.py` | referência externa de preço: validação do MT5 e basis da fonte Yahoo |
 | `config.exemplo.json` | modelo de configuração opcional |
-| `static/` | página, estilos, `app.js` (painel), `marcas.js` (desenho das marcações) e a biblioteca de gráficos |
-| `mt5/` | `INSTALAR_NO_MT5.bat`, `DESFAZER_NO_MT5.bat`, `instalar_mt5.ps1`, `LEIA-ME-MT5.txt` e os cinco `.mq5`: `OURO_Leitura_IA` (indicador), `OURO_Configurar` (padrão visual), `OURO_StopAlvo` (stop e alvo), `OURO_Scalper8` (scalp, só testador e demo) e `OURO_Remover_Marcacoes` |
+| `static/` | página, estilos, `app.js` (painel), `assistente.js` (assistente e Central de Alertas), `marcas.js` (desenho das marcações), sinais sonoros, identidade e a biblioteca de gráficos |
+| `marca/` | arquivos oficiais da identidade visual e `gera.py`, que só os redimensiona para cada uso |
+| `mt5/` | `INSTALAR_NO_MT5.bat`, `DESFAZER_NO_MT5.bat`, `instalar_mt5.ps1`, `LEIA-ME-MT5.txt` e os cinco `.mq5`: `OURO_Leitura_IA` (indicador: marcações, avisos, som e voz), `OURO_Configurar` (padrão visual), `OURO_StopAlvo` (stop e alvo), `OURO_Scalper8` (scalp, só testador e demo) e `OURO_Remover_Marcacoes` |
 
 **Testes** (`tests/`; cada arquivo roda sozinho com `python tests/<arquivo>`):
 
@@ -939,8 +1087,12 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 | `test_mt5.py`, `test_bridge.py` | leitura do terminal com um MetaTrader 5 simulado; arquivos trocados com o indicador e diagnóstico |
 | `test_visual.py`, `test_marcas_js.py`, `test_cores.py` | marcações e estados sem mudar os critérios; nada sobre os candles em gráficos sorteados, em 6 tamanhos de tela e nos 3 modos; paleta e contraste |
 | `test_pagina.py` | a página de verdade num navegador: períodos, modos, mouse, clique, painel, celular, tablet, ticks parados, terminal e programa fechados |
-| `test_saude.py`, `test_leitura_ia.py` | as 14 verificações; o indicador rodando num gráfico simulado |
-| `test_configurar_script.py`, `test_instalar_mt5.py`, `test_mq5_syntax.py` | o que o script muda nos gráficos e modelos; o instalador e o desfazer no PowerShell, contra um Windows simulado; sintaxe e tipos dos `.mq5` |
+| `test_nucleo.py`, `test_assistente.py`, `test_voz.py` | eventos únicos, fases dos cenários e histórico; fila, prioridades, silêncio e escolha de quem fala; frases, sinais e vozes |
+| `test_central.py` | a Central de Alertas no navegador de verdade: autorização do som, aba escondida, Modo Silencioso, celular, histórico |
+| `test_programa.py` | a janela do programa: abertura, avisos, silêncio, fechar, porta ocupada |
+| `test_instalar.py` | instalador e desinstalador no PowerShell, contra um Windows simulado: atalhos, atualização, dados preservados |
+| `test_saude.py`, `test_leitura_ia.py` | as 14 verificações; o indicador rodando num gráfico simulado, com avisos e som |
+| `test_configurar_script.py`, `test_instalar_mt5.py`, `test_mq5_syntax.py` | o que o script muda nos gráficos e modelos; o instalador, o desfazer e a retirada no PowerShell, contra um Windows simulado; sintaxe e tipos dos `.mq5` |
 | `test_robo_simulado.py`, `test_scalp.py` | os dois robôs executados num MetaTrader 5 simulado: trava de conta, reinícios, operações e relatório |
 | `test_historico.py`, `test_historico_app.py`, `test_celular.py`, `test_inicio.py` | histórico das marcações; endereços aceitos, tela inicial e Tailscale; abertura do programa |
 | `test_safety.py` | nenhuma função de negociação fora das duas exceções e a trava da conta real |
@@ -948,4 +1100,8 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 Variáveis de ambiente: `PORT` (8765), `HOST` (127.0.0.1), `OPEN_BROWSER` (1), `TFM_CONTEXT` (1024),
 `GOLD_TFM_RADAR` (`0` desliga o monitor de notícias e os alertas).
 
-Licenças: TimesFM 2.5 (código e pesos) Apache-2.0; TradingView Lightweight Charts Apache-2.0.
+Licenças: TimesFM 2.5 (código e pesos) Apache-2.0; TradingView Lightweight Charts Apache-2.0. A voz neural é instalada à
+parte, na pasta `.voz`, direto dos autores: Piper (`piper-tts`, GPL-3.0-or-later, usado como programa separado), ONNX
+Runtime (MIT) e NumPy (BSD), com as vozes `pt_BR-faber-medium` e `pt_BR-cadu-medium` do projeto Piper Voices, feitas de
+gravações em domínio público (CC0). Os sinais sonoros foram criados para esta plataforma. O logotipo Gold TFM é seu e não
+foi alterado, só redimensionado.

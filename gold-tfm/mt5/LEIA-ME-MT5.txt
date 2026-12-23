@@ -1,10 +1,11 @@
-GOLD TFM 3.0 - ARQUIVOS PARA O METATRADER 5
-===========================================
+GOLD TFM 4.0 - PLATAFORMA CANCIAN - ARQUIVOS PARA O METATRADER 5
+================================================================
 
 O QUE TEM AQUI
   INSTALAR_NO_MT5.bat ......... instala e confere tudo com dois cliques
   DESFAZER_NO_MT5.bat ......... volta os graficos e modelos ao que eram
-  OURO_Leitura_IA.mq5 ......... indicador: marcacoes da IA e painel lateral
+  OURO_Leitura_IA.mq5 ......... indicador: marcacoes da IA, painel lateral,
+                                avisos, som e voz do Assistente CANCIAN
   OURO_Configurar.mq5 ......... script: poe os graficos do ouro no padrao e
                                 salva o modelo XAUUSD_OPERACAO_LIMPA
   OURO_StopAlvo.mq5 ........... robo: stop e alvo de US$ 15 nas ordens que
@@ -13,6 +14,7 @@ O QUE TEM AQUI
                                 Estrategia e conta DEMO (veja abaixo)
   OURO_Remover_Marcacoes.mq5 .. script: tira dos graficos as marcacoes da IA
   instalar_mt5.ps1 ............ o instalador em si (usado pelos dois .bat)
+  marca.png ................... logotipo usado no relatorio (se vier no zip)
 
 
 INSTALAR (com dois cliques)
@@ -53,6 +55,11 @@ graficos, perfis e modelos da que voce escolher e guarda os de agora tambem.
 Atencao: se naquele dia o robo de stop e alvo nao estava em nenhum grafico, ele
 sai junto, e as ordens novas ficam SEM stop automatico (o programa avisa).
 
+Para tirar o Gold TFM do MetaTrader 5: rode o DESINSTALAR.bat do programa (na
+pasta GoldTFM do seu usuario). Ele pergunta se voce quer desinstalar e, depois,
+se quer tirar tambem o que esta no MetaTrader 5. Os seus graficos, desenhos,
+modelos e outros robos ficam.
+
 
 O QUE APARECE NO GRAFICO
 ------------------------
@@ -69,8 +76,10 @@ Botoes no alto do grafico:
    Completo .... tudo, inclusive o que ja foi invalidado.
    Ocultar ..... tira todas as marcacoes da tela com um clique. "Mostrar IA"
                  traz de volta.
-   << e >> ..... abrem e fecham o painel lateral (Mercado, Analise da IA,
-                 Noticias e Status do robo).
+   << e >> ..... abrem e fecham o painel lateral (Assistente CANCIAN, Mercado,
+                 Analise da IA, Noticias e Status do robo).
+   Som / Mudo .. aparece com o painel lateral fechado: cala ou devolve o som
+                 do MetaTrader 5.
 Em grafico estreito, os botoes ficam so com a letra: L, A, C e O.
 Trocar o modo ou ocultar muda so a tela: a IA continua analisando tudo.
 
@@ -93,6 +102,33 @@ PDH e PDL maxima e minima do pregao anterior; SL stop; TP alvo.
 As marcacoes atrapalham? Clique em Ocultar. Para tirar de vez: Navegador
 (Ctrl+N) > Scripts > arraste OURO_Remover_Marcacoes para qualquer grafico. Para
 trazer de volta: Scripts > GoldTFM > dois cliques em OURO_Configurar.
+
+
+AVISOS, SOM E VOZ (ASSISTENTE CANCIAN)
+--------------------------------------
+O bloco Assistente CANCIAN, no alto do painel lateral, mostra o estado, quem
+esta falando e os avisos mais recentes. Clique em um aviso para ver o que
+confirma e o que invalida. Sao os mesmos avisos do programa e do Chrome.
+
+- Uma mensagem e dita por um lugar so. No automatico, quem fala e a janela do
+  programa Gold TFM; sem ela, o Chrome; sem ele, o MetaTrader 5.
+- Para o MetaTrader 5 falar primeiro: painel Gold TFM > aba Alertas > Ajustes >
+  Quem fala primeiro > MetaTrader 5.
+- Com varios graficos abertos, so um toca.
+- Silenciar cala so o MetaTrader 5, em todos os graficos. O programa e o
+  Chrome continuam, e a analise tambem.
+- O Modo Silencioso, na janela do programa ou no painel, cala tudo de uma vez.
+- O volume e o do programa Gold TFM (aba Alertas). O MetaTrader 5 tambem precisa
+  estar com som no Misturador de Volume do Windows.
+- O MetaTrader 5 nao tem voz propria: o programa prepara o audio e o indicador
+  so toca. Por isso o programa Gold TFM precisa estar aberto.
+- Os avisos sao analises, nao ordens nem garantias. O indicador nao envia, nao
+  altera e nao fecha nada.
+
+Como funciona por dentro: o programa grava o arquivo
+MQL5\Files\GoldTFM\avisos.txt, e o indicador le a cada segundo. Nao usa DLL,
+nao pede permissao nova e nao para o grafico. Um som com mais de 8 segundos de
+atraso e descartado: aviso velho nao toca.
 
 
 MODELO XAUUSD_OPERACAO_LIMPA

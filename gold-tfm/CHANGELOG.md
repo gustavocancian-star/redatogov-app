@@ -1,5 +1,72 @@
 # Novidades do Gold TFM
 
+## 4.0.0 — 23/12/2026 — Plataforma CANCIAN: uma inteligência, avisos por som e voz, programa com janela própria
+
+**Atualize com o `INSTALAR.bat` e instale de novo no MetaTrader 5** (`mt5\INSTALAR_NO_MT5.bat`): o indicador novo é que
+recebe os avisos. As suas configurações e os históricos ficam. O relatório completo está no `RELATORIO_4.0.0.md`.
+
+### CANCIAN Intelligence Core
+
+- **Uma análise só** alimenta o gráfico, os alertas, os históricos, o Chrome, o celular e o MetaTrader 5.
+- **Cada cenário tem memória:** formação, desenvolvimento, confirmação, invalidação e encerramento. O programa sabe o que
+  já foi avisado, inclusive depois de fechar e abrir.
+- **O mesmo movimento é um aviso só**, mesmo visto em M5, M15 e H1 ou por técnicas diferentes.
+- Quatro prioridades: baixa, média, alta e crítica. Um indicador sozinho nunca vira oportunidade.
+
+### CANCIAN Voice Assistant
+
+- **Voz em português** no seu computador, sem internet: diz a situação, a direção, os fundamentos, o que confirma e o
+  que invalida. Só fala o que foi medido.
+- **Seis sinais sonoros** próprios, um para cada tipo de aviso.
+- **Uma mensagem por vez e uma interface só:** programa, Chrome, celular ou MetaTrader 5. Se a escolhida não responder,
+  a seguinte assume.
+- **Modo Silencioso** na janela, no alto do painel e na aba Alertas: para o som, não a análise.
+- **Central de Alertas Inteligentes** (aba Alertas): assistente, cenários em acompanhamento, histórico com o resultado
+  medido, mensagens ditas e todos os ajustes.
+
+### Programa no Windows
+
+- **Janela própria** com o logotipo, o estado do sistema e o assistente, no lugar da janela preta. Clicar dentro da janela
+  preta pausava o programa; isso acabou.
+- Aviso discreto no canto da tela, mesmo com o Chrome fechado.
+- **Instalador:** ícone oficial na Área de Trabalho e no Menu Iniciar, sem duplicar atalhos em atualizações, e registro em
+  Aplicativos instalados.
+- **Desinstalador:** remove os atalhos e o programa. Os seus dados ficam, a não ser que você peça para apagar.
+
+### MetaTrader 5
+
+- Os avisos aparecem no painel lateral do gráfico, com o que confirma e o que invalida, e o gráfico pode tocar o sinal e a
+  voz. Com vários gráficos abertos, só um toca.
+- Botão **Silenciar**, que cala só o MetaTrader 5.
+- O programa conversa com o indicador por arquivos: sem DLL, sem permissão nova e sem parar o gráfico.
+
+### Identidade visual
+
+- Logotipo, ícone e cores oficiais na abertura, no cabeçalho, na janela, nos ícones, na aba do Chrome, no indicador e
+  nos relatórios. Os gráficos continuam no padrão que você pediu: fundo branco, candles azuis e pretos.
+
+### Corrigido
+
+- Os alertas e o histórico refaziam, em outro momento, a conta que o gráfico já tinha feito, e podiam discordar dele por
+  alguns segundos. Agora todos usam o mesmo resultado.
+- O mesmo acontecimento gerava alertas repetidos em períodos diferentes.
+
+### Não mudou
+
+- Os critérios de detecção, os indicadores e os cenários. Um teste falha se algum parâmetro mudar.
+- As travas: nenhum aviso envia, altera ou fecha ordens; o robô de stop e alvo só altera stop e alvo; o de scalp só
+  funciona no Testador e em conta demo.
+
+### Testes
+
+- 361 testes automáticos passando, nos Pythons 3.12 e 3.13.
+- Quatro meses de preços reais passados pelo núcleo e pelo assistente: 13 a 16 mensagens por dia, nenhuma sobreposta.
+- Cada aviso desses quatro meses foi conferido com o gráfico por uma conta separada: 10.484 verificações, nenhuma diferença.
+- 370 avisos de 24 dias reais tiveram o resultado refeito por uma conta separada: os 370 iguais.
+- **A confirmação técnica não mostrou vantagem:** 29% de acerto em 229 cenários decididos, contra 34% de entradas sorteadas
+  com as mesmas distâncias (veja o README, "Os avisos da 4.0 com preços reais").
+- **Ainda não conferido num Windows nem num MetaTrader 5 de verdade.** O instalador faz a conferência no seu computador.
+
 ## 3.0.0 — 23/12/2026 — Gráfico limpo, leitura da IA reorganizada e saúde medida
 
 **Instale de novo também no MetaTrader 5:** `mt5\INSTALAR_NO_MT5.bat`. Além do gráfico novo, isso

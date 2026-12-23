@@ -10,6 +10,7 @@ ESTUDO_SCALP_8.md
 INSTALAR.bat
 INSTALAR_VOZ.bat
 README.md
+RELATORIO_4.0.0.md
 VERSION
 app.py
 arquivos.txt

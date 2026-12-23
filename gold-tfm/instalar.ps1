@@ -265,7 +265,7 @@ function Invoke-Instalador {
     Write-Host '  Abrindo o Gold TFM: a janela dele mostra o estado da IA, e o painel abre no navegador, em'
     Write-Host '  http://127.0.0.1:8765. Pode minimizar a janela: a análise, os avisos e a voz continuam.'
     Write-Host '  Nas próximas vezes, use o atalho Gold TFM. Para fixar na barra de tarefas, use o atalho do menu'
-    Write-Host '  Iniciar (botão direito > Fixar na barra de tarefas), e não a janela aberta.'
+    Write-Host '  Iniciar (botão direito > Mais > Fixar na barra de tarefas), e não a janela aberta.'
     Write-Host ''
     Write-Host '  Para usar as cotações da ActivTrades: deixe o MetaTrader 5 da ActivTrades aberto e logado'
     Write-Host '  (conta demo serve). O Gold TFM conecta sozinho; veja o LEIA-ME (README.md).'

@@ -35,7 +35,7 @@ delas interpreta o mercado.
 |---|---|
 | Motor de análise (`structure.py`, `indicators.py`, `scenario.py`, `news.py`) | **igual**. Um teste falha se algum parâmetro mudar |
 | Motor de alertas (`scenario.AlertEngine`) | o núcleo é uma **extensão** dele: a detecção de cada fato é a mesma, e a memória foi acrescentada |
-| Leitura dos gráficos (`leitura.py`) | virou a leitura **única**. Antes, alertas, marcações e histórico refaziam a mesma conta; agora usam o mesmo resultado |
+| Leitura dos gráficos (`leitura.py`) | virou a leitura **única**. Antes, os alertas e o histórico refaziam a conta que o gráfico já tinha feito; agora usam o mesmo resultado |
 | Histórico das marcações (`historico.py`) | o histórico dos alertas usa o mesmo armazenamento (cadeia de códigos) e o mesmo avaliador |
 | Indicador do MetaTrader 5 e troca de arquivos (`mt5bridge.py`) | ganhou um arquivo a mais: `avisos.txt` |
 | Servidor local (`app.py`) | ganhou os endereços do assistente e um canal de eventos ao vivo |
@@ -61,7 +61,16 @@ ativo + período + lado + candle de origem + nível. O cenário só anda para a 
 | encerrado | chegou ao alvo, passou do prazo ou deixou de ser atual | Informativo | baixa ou média |
 
 Os números da convergência são os que o motor já exigia para um cenário prevalecer. **Um indicador sozinho nunca
-vira oportunidade.**
+vira oportunidade.** Contam até 10 pontos: estrutura do período, tempo maior, preço barato ou caro na faixa, armadilha
+confirmada, evidência forte na varredura, order block ou FVG junto da entrada, espaço até o alvo, notícias e macro, pavio de
+rejeição e lado da média de 50.
+
+**O que aparece, mas não soma pontos**
+
+- **Previsão do TimesFM:** em 22 mil previsões testadas, acertou a direção em metade das vezes, como cara ou coroa (veja o
+  README). Usá-la como critério daria uma confiança que ela não tem. Continua no gráfico e na aba Risco.
+- **Divergência de RSI:** entra como observação no cenário.
+- **Volatilidade:** tem aviso próprio, de risco.
 
 **Como as repetições são evitadas**
 
@@ -110,7 +119,7 @@ começa; com dois arquivos, um cortaria o outro.
 
 ## 5. Chrome
 
-- O áudio é liberado com um clique em **Ativar som e voz** (o Chrome não permite tocar sem um gesto). O programa
+- O áudio é liberado com um clique em **Ativar som neste navegador** (o Chrome não permite tocar sem um gesto). O programa
   sabe se a página conseguiu e, se não, outra interface fala.
 - Os eventos chegam por um canal aberto (`/api/fluxo`), e não por consultas repetidas. O Chrome atrasa os
   relógios de páginas em segundo plano, mas não esse canal: no teste, com a aba escondida por 6 minutos e meio, o
@@ -150,7 +159,7 @@ retorno_<período>.txt  (cada gráfico escreve; o programa lê)
 - **Sem mensagem velha:** cada som vale 8 segundos e cada número só cresce. Um arquivo incompleto (sem a última
   linha) é ignorado.
 - **Depois de uma desconexão:** o indicador lê o estado atual e os últimos 6 avisos, sem tocar os que passaram.
-- **Botão de sino no gráfico:** silencia só o MetaTrader 5. A análise e as outras interfaces continuam.
+- **Botão Silenciar no gráfico:** cala só o MetaTrader 5. A análise e as outras interfaces continuam.
 - `PlaySound` toca apenas WAV e não funciona no Testador de Estratégia.
 
 ## 7. Programa no Windows
@@ -171,7 +180,7 @@ Todo aviso de prioridade média ou maior é gravado para sempre, com data, ativo
 fundamentos, o que confirmaria e o que invalidaria. Depois, o programa mede **com os candles do MetaTrader 5** o
 que o preço fez. O registro usa uma cadeia de códigos: alterar uma linha antiga aparece na tela.
 
-Não há "nível de confiança" em porcentagem. O que aparece é a **contagem de critérios** (por exemplo, 8 de 11), com o
+Não há "nível de confiança" em porcentagem. O que aparece é a **contagem de critérios** (por exemplo, 8 de 10), com o
 aviso de que não é probabilidade. A taxa de acerto só é mostrada depois de 20 resultados medidos, sempre com a
 faixa de incerteza (Wilson, 95%).
 
