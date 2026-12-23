@@ -1,5 +1,69 @@
 # Novidades do Gold TFM
 
+## 3.0.0 — 23/12/2026 — Gráfico limpo, leitura da IA reorganizada e saúde medida
+
+**Instale de novo também no MetaTrader 5:** `mt5\INSTALAR_NO_MT5.bat`. Além do gráfico novo, isso
+corrige um defeito importante do robô de stop e alvo (primeiro item abaixo).
+
+### Corrigido
+
+- **O robô de stop e alvo sumia no primeiro reinício do MetaTrader 5 (erro da 2.0.1 e anteriores).** O
+  instalador o punha num gráfico que o MetaTrader 5 não guarda ao fechar. Depois do reinício, as ordens
+  novas ficavam **sem stop automático**, sem aviso. Agora o robô vai para um gráfico salvo, o instalador
+  reabre o programa e confere se ele voltou, e o painel mostra se ele está ligado.
+- **O selo de conexão continuava verde com o programa fechado ou o tablet sem rede.** A página agora mostra
+  "Programa sem resposta", apaga os sinais e volta sozinha quando a resposta volta.
+- **Os candles podiam sumir ao trocar de período com o volume desligado** (falha da biblioteca de gráficos,
+  contornada).
+- O calendário econômico fora do ar podia atrasar as análises. Agora só uma rotina espera por ele, no máximo
+  uma vez a cada dois minutos.
+- A página do histórico usava uma cor que não existia mais.
+
+### Gráfico e marcações (painel e MetaTrader 5)
+
+- **Três modos:** Limpo (o inicial), Análise e Completo. Um botão oculta tudo, e as categorias podem ser
+  ligadas e desligadas. A análise continua igual com as marcações escondidas.
+- **Nada cobre os candles.** Linhas finas e faixas transparentes atrás deles; textos curtos na margem, em
+  ordem de preço, sem um sobre o outro. Marcações próximas dividem uma etiqueta; as antigas perdem destaque.
+- **Uma cor para cada significado**, igual no painel, no histórico e no MetaTrader 5. O estado (possível,
+  confirmada, invalidada, neutra) aparece pela linha e pelo símbolo, não só pela cor.
+- **Explicação ao passar o mouse**, com 8 campos, e análise completa no painel lateral ao clicar. Nas telas de
+  toque, basta tocar.
+- **As marcações voltaram ao MetaTrader 5**, no indicador novo `OURO_Leitura_IA`, com os mesmos modos, as
+  mesmas explicações e o botão **Ocultar**. Se atrapalharem, um clique as esconde.
+- **Painel lateral recolhível** com Mercado, Análise da IA, Notícias e Status do robô.
+- Saíram: textos longos sobre os candles, setas de "alvo provável", médias coloridas, legenda grande, faixa
+  de volume fixa e avisos sobre o painel.
+
+### MetaTrader 5
+
+- **Um instalador só**, com cópia de segurança antes de mudar, teste de reinício, fotos e relatório.
+- **`DESFAZER_NO_MT5.bat`** volta os gráficos e modelos ao que eram.
+- Modelo **`XAUUSD_OPERACAO_LIMPA`** aplicado em M1, M5, M15, H1 e H4. Seus desenhos, robôs, indicadores e
+  modelos ficam.
+- `OURO_Remover_Marcacoes` também reconhece o indicador novo.
+
+### Saúde do sistema
+
+- **14 verificações** com medições de verdade: preços comparados com os do gráfico, candles refeitos a partir
+  do M1, indicadores recalculados por outra conta, marcações conferidas de novo nos candles. O verde só aparece
+  com medição recente.
+
+### Não mudou
+
+- Os critérios de detecção de armadilhas, estrutura, FVG, order blocks e suportes, e os cálculos dos
+  indicadores e dos cenários. Um teste falha se algum parâmetro mudar.
+- As travas: o painel só lê; o robô de stop e alvo só altera stop e alvo; o de scalp só funciona no Testador e
+  em conta demo.
+
+### Testes
+
+- 263 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
+  gráficos sorteados, a página num navegador de verdade (inclusive com o terminal e o programa fechados) e o
+  indicador e o script rodando num MetaTrader 5 simulado.
+- **Ainda não conferido num MetaTrader 5 de verdade.** O instalador faz essa conferência no seu computador e
+  mostra o resultado no relatório.
+
 ## 2.0.1 — 22/12/2026 — Correções nos robôs e no relatório da demo
 
 **Atualize também os robôs:** rode de novo o `INSTALAR_NO_MT5.bat` da pasta `mt5`. As correções

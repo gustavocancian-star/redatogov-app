@@ -1630,7 +1630,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_POST(self):  # noqa: N802
-        """Acoes pedidas pelo usuario na aba MT5. So aceita chamadas da propria pagina."""
+        """Acoes pedidas pelo usuario na aba Sistema. So aceita chamadas da propria pagina."""
         if self.recusar_host():
             return
         url = urllib.parse.urlparse(self.path)

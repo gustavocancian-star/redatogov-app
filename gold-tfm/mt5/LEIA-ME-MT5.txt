@@ -1,13 +1,18 @@
-GOLD TFM - ARQUIVOS PARA O METATRADER 5
-=======================================
+GOLD TFM 3.0 - ARQUIVOS PARA O METATRADER 5
+===========================================
 
 O QUE TEM AQUI
-  INSTALAR_NO_MT5.bat ......... instala tudo com dois cliques
-  OURO_StopAlvo.mq5 ........... robo: coloca stop e alvo automaticos (US$ 15)
-  OURO_Remover_Marcacoes.mq5 .. script: tira as marcacoes dos graficos
+  INSTALAR_NO_MT5.bat ......... instala e confere tudo com dois cliques
+  DESFAZER_NO_MT5.bat ......... volta os graficos e modelos ao que eram
+  OURO_Leitura_IA.mq5 ......... indicador: marcacoes da IA e painel lateral
+  OURO_Configurar.mq5 ......... script: poe os graficos do ouro no padrao e
+                                salva o modelo XAUUSD_OPERACAO_LIMPA
+  OURO_StopAlvo.mq5 ........... robo: stop e alvo de US$ 15 nas ordens que
+                                VOCE abre
   OURO_Scalper8.mq5 ........... robo de scalp de US$ 8: SO Testador de
                                 Estrategia e conta DEMO (veja abaixo)
-  instalar_mt5.ps1 ............ o instalador em si (usado pelo .bat)
+  OURO_Remover_Marcacoes.mq5 .. script: tira dos graficos as marcacoes da IA
+  instalar_mt5.ps1 ............ o instalador em si (usado pelos dois .bat)
 
 
 INSTALAR (com dois cliques)
@@ -16,31 +21,102 @@ INSTALAR (com dois cliques)
 2. Na pasta extraida, de dois cliques em INSTALAR_NO_MT5.bat.
    Se o Windows mostrar "O Windows protegeu o computador", clique em
    "Mais informacoes" e depois em "Executar assim mesmo".
-3. Se o MetaTrader 5 estiver aberto, o instalador pergunta se pode fechar o
-   programa: responda S. As suas posicoes continuam abertas na corretora; so o
-   programa fecha por alguns segundos.
+3. O instalador pergunta se pode comecar: digite S e tecle Enter. Ele fecha e
+   abre o MetaTrader 5 duas vezes (uns 3 minutos). As suas posicoes continuam
+   abertas na corretora; enquanto o programa esta fechado, os robos dele ficam
+   parados.
 4. Ele faz sozinho:
-   - copia e compila os robos e o script (o robo de scalp fica instalado,
-     mas desligado: ele nao vai para nenhum grafico);
-   - tira as marcacoes do Gold TFM de todos os graficos e modelos (guarda antes
-     uma copia de seguranca: pasta MQL5\Profiles-copia-GoldTFM-DATA);
-   - abre o MetaTrader 5 com o Algo Trading ligado e o robo num grafico GOLD M5.
-5. Confira: no grafico GOLD, no canto de cima a direita, aparece
-   "OURO_StopAlvo" com um chapeu azul. Se o chapeu estiver cinza, ligue o botao
-   Algo Trading na barra de cima.
-6. Teste com 0,01 lote: em cerca de 1 segundo a posicao ganha stop e alvo.
-   Em Ferramentas > Experts aparece o que o robo fez.
+   - guarda uma copia dos seus graficos, perfis e modelos ANTES de mudar algo;
+   - copia e compila os cinco arquivos (se a compilacao falhar, para ai, sem
+     tocar nos graficos);
+   - deixa os graficos M1, M5, M15, H1 e H4 do ouro no padrao e abre os que
+     faltarem;
+   - salva o modelo XAUUSD_OPERACAO_LIMPA;
+   - poe o robo de stop e alvo num grafico do ouro que fica salvo;
+   - fecha, reabre e confere se os cinco graficos e o robo voltaram.
+5. No fim abre um relatorio com fotos dos graficos, a lista do que mudou e, se
+   sobrar algo para voce fazer, o passo exato.
+6. Teste o robo com 0,01 lote: em cerca de 1 segundo a posicao ganha stop e
+   alvo.
 
-Se aparecer algum erro, mande o arquivo instalar_mt5.log (fica na pasta
-extraida).
+O relatorio fica em Documentos > Gold TFM - MetaTrader 5 > (data e hora):
+   relatorio.html .......... o resultado, com fotos
+   registro.txt ............ o detalhe; mande este arquivo se algo der errado
+   XAUUSD_OPERACAO_LIMPA.tpl  a configuracao nova
+   copia-de-seguranca ...... tudo como era antes
 
 
-COMO O ROBO FUNCIONA
---------------------
+VOLTAR ATRAS
+------------
+Dois cliques em DESFAZER_NO_MT5.bat. Ele mostra as copias por data, volta os
+graficos, perfis e modelos da que voce escolher e guarda os de agora tambem.
+Atencao: se naquele dia o robo de stop e alvo nao estava em nenhum grafico, ele
+sai junto, e as ordens novas ficam SEM stop automatico (o programa avisa).
+
+
+O QUE APARECE NO GRAFICO
+------------------------
+As marcacoes so aparecem com o programa Gold TFM aberto neste computador
+(atalho Gold TFM). Sem ele, o grafico continua limpo e avisa "Abra o painel
+Gold TFM" ou ha quanto tempo ele parou.
+
+Botoes no alto do grafico:
+   Limpo ....... preco, tendencia principal (media de 200), o suporte e a
+                 resistencia mais importantes e o sinal mais relevante. E o
+                 modo inicial.
+   Analise ..... acrescenta liquidez, armadilhas, BOS, CHOCH, FVG e Order
+                 Blocks.
+   Completo .... tudo, inclusive o que ja foi invalidado.
+   Ocultar ..... tira todas as marcacoes da tela com um clique. "Mostrar IA"
+                 traz de volta.
+   << e >> ..... abrem e fecham o painel lateral (Mercado, Analise da IA,
+                 Noticias e Status do robo).
+Em grafico estreito, os botoes ficam so com a letra: L, A, C e O.
+Trocar o modo ou ocultar muda so a tela: a IA continua analisando tudo.
+
+Passe o mouse sobre uma marcacao para ver o que ela significa. Clique nela para
+abrir os detalhes no painel lateral.
+
+Cores:                               Estados:
+   verde-azulado ... compra             linha continua, seta cheia: confirmada
+   laranja ......... venda              linha tracejada, "?": possivel
+   roxo ............ liquidez           cinza com X: invalidada
+   verde ........... suporte            cinza pontilhada: neutra
+   terracota ....... resistencia
+   cinza-azulado ... tendencia
+
+Siglas: S suporte; R resistencia; LIQ liquidez; TRAP armadilha; BOS rompimento
+de estrutura; CHOCH mudanca de estrutura; FVG lacuna de preco; OB order block;
+PDH e PDL maxima e minima do pregao anterior; SL stop; TP alvo.
+"x2" depois do preco: a regiao ja segurou o preco 2 vezes.
+
+As marcacoes atrapalham? Clique em Ocultar. Para tirar de vez: Navegador
+(Ctrl+N) > Scripts > arraste OURO_Remover_Marcacoes para qualquer grafico. Para
+trazer de volta: Scripts > GoldTFM > dois cliques em OURO_Configurar.
+
+
+MODELO XAUUSD_OPERACAO_LIMPA
+----------------------------
+- Os graficos voltam iguais depois de fechar e abrir o MetaTrader 5.
+- Grafico novo do ouro: botao direito no grafico > Modelos >
+  XAUUSD_OPERACAO_LIMPA. O MetaTrader 5 nao permite ligar um modelo a um ativo
+  ou periodo, entao este passo e manual. Graficos novos de qualquer ativo ja
+  abrem com as cores do padrao.
+- Os seus modelos continuam na lista. O modelo padrao que existia antes ficou
+  salvo com o nome default-original.
+- Aplicar um modelo troca o conteudo do grafico: desenhos e robo daquele
+  grafico saem. Use em grafico novo, nao no que tem o OURO_StopAlvo.
+
+
+ROBO DE STOP E ALVO (OURO_StopAlvo)
+-----------------------------------
 Toda posicao nova no ouro, aberta no computador ou no celular, recebe:
    compra a 3.540,00 -> stop 3.525,00 e alvo 3.555,00
    venda  a 3.540,00 -> stop 3.555,00 e alvo 3.525,00
 
+- Confira se ele esta ligado: nome OURO_StopAlvo no canto de cima, a direita,
+  de um grafico do ouro, com um chapeu azul. Chapeu cinza: ligue o botao Algo
+  Trading na barra de cima. O painel lateral tambem mostra o estado dele.
 - So funciona com este MetaTrader 5 aberto no computador. Ordens abertas pelo
   celular com o computador desligado recebem stop e alvo quando voce abrir o
   MetaTrader 5 de novo (o preco pode ter andado nesse tempo).
@@ -57,17 +133,6 @@ Toda posicao nova no ouro, aberta no computador ou no celular, recebe:
   Entradas. "Como medir a distancia" pode ser "Distancia no preco" (padrao) ou
   "Valor em dinheiro por posicao" (15 = perder ou ganhar US$ 15 por posicao,
   qualquer que seja o lote).
-
-
-MARCACOES
----------
-- As marcacoes continuam no painel do Gold TFM, no navegador.
-- O CONFIGURAR_MT5.bat do Gold TFM 1.10 ou mais novo nao coloca marcacoes nos
-  graficos. O das versoes anteriores colocava: atualize o Gold TFM antes de usa-lo.
-- Se ainda aparecer alguma marcacao: no MetaTrader 5, Navegador (Ctrl+N) >
-  Scripts > arraste OURO_Remover_Marcacoes para qualquer grafico.
-- Para desfazer a limpeza: feche o MetaTrader 5 e copie de volta o conteudo da
-  pasta MQL5\Profiles-copia-GoldTFM-DATA para MQL5\Profiles.
 
 
 ROBO DE SCALP DE US$ 8 (OURO_Scalper8) - SO PARA TESTE
@@ -141,11 +206,27 @@ pode dar prejuizo.
 
 SE PREFERIR INSTALAR A MAO
 --------------------------
-1. MetaTrader 5: Arquivo > Abrir pasta de dados > MQL5.
-2. Copie OURO_StopAlvo.mq5 e OURO_Scalper8.mq5 para MQL5\Experts e
-   OURO_Remover_Marcacoes.mq5 para MQL5\Scripts.
+1. MetaTrader 5: Arquivo > Abrir pasta de dados > MQL5. Para poder voltar
+   atras, copie antes a pasta Profiles para outro lugar.
+2. Copie os arquivos:
+     OURO_Leitura_IA.mq5 ........... para MQL5\Indicators\GoldTFM
+     OURO_Configurar.mq5 ........... para MQL5\Scripts\GoldTFM
+     OURO_Remover_Marcacoes.mq5 .... para MQL5\Scripts
+     OURO_StopAlvo.mq5 ............. para MQL5\Experts
+     OURO_Scalper8.mq5 ............. para MQL5\Experts
+   (crie a pasta GoldTFM se ela nao existir)
 3. Aperte F4, abra cada arquivo e aperte F7 (Compilar): deve dar "0 errors".
-4. Navegador > botao direito > Atualizar. Arraste o script para um grafico.
+   Compile o OURO_Leitura_IA antes do OURO_Configurar.
+4. Navegador (Ctrl+N) > botao direito > Atualizar. Em Scripts > GoldTFM, dois
+   cliques em OURO_Configurar: ele monta os cinco graficos e salva o modelo.
 5. Arraste o OURO_StopAlvo para UM grafico do ouro, marque "Permitir Algo
    Trading" na aba Comum e ligue o botao Algo Trading. O OURO_Scalper8 nao vai
    para grafico de conta real: use-o no Testador ou na conta demo.
+6. Feche e abra o MetaTrader 5: e ao fechar que ele salva os graficos.
+
+
+O QUE AINDA NAO FOI CONFERIDO
+-----------------------------
+Estes arquivos foram testados num MetaTrader 5 simulado, porque o programa foi
+escrito num ambiente sem Windows. O instalador confere tudo no seu computador e
+diz o que nao deu certo: por isso ele reabre o MetaTrader 5 e tira fotos.

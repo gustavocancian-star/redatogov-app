@@ -46,10 +46,11 @@ const ROTEIROS = {
     for (const [tf, modo] of [['5m', 'limpo'], ['5m', 'completo'], ['1h', 'completo'], ['15m', 'limpo'], ['1m', 'analise'], ['4h', 'completo'], ['5m', 'analise'], ['1d', 'completo'], ['15m', 'completo']]) {
       await troca(p, tf, modo);
       const onde = tf + ' ' + modo, [azul, preto] = await candles(p), n = await p.evaluate(m => {
-        const c = GoldPainel.cena(), niv = { limpo: 1, analise: 2, completo: 3 }[m];
-        return { errado: c.marks.filter(x => x.level > niv).length, total: GoldPainel.dados().marks.length, vistas: c.marks.length, erro: GoldPainel.desenho().erro };
+        const c = GoldPainel.cena(), niv = { limpo: 1, analise: 2, completo: 3 }[m], v = GoldPainel.dados().candles.slice(-c.bars.length);
+        return { alta: v.filter(q => q.close > q.open).length, baixa: v.filter(q => q.close < q.open).length, errado: c.marks.filter(x => x.level > niv).length, total: GoldPainel.dados().marks.length, vistas: c.marks.length, erro: GoldPainel.desenho().erro };
       }, modo);
-      if (azul < 200 || preto < 200) falha(onde, 'candles sumiram do grafico', [azul, preto]);
+      // cada candle a vista pinta ao menos 3 pontos da sua cor (num movimento forte, quase todos podem ser da mesma)
+      if (n.alta + n.baixa < 40 || azul < 3 * n.alta || preto < 3 * n.baixa) falha(onde, 'candles sumiram do grafico', { azul, preto, alta: n.alta, baixa: n.baixa });
       if (n.erro) falha(onde, 'erro no desenho', n.erro);
       if (n.errado) falha(onde, 'marcacao de um modo mais detalhado', n);
       if (modo === 'completo' && n.vistas !== n.total) falha(onde, 'o modo Completo nao mostra tudo', n);

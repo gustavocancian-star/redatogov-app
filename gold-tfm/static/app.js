@@ -1482,7 +1482,7 @@
     });
   }
 
-  // ------------------------------------------------------------ aba MT5
+  // ------------------------------------------------------------ aba Sistema
   var PHASE = {
     ao_vivo: ['AO VIVO', 'long'], mercado_fechado: ['MERCADO FECHADO', ''], sem_ticks: ['SEM PREÇOS', 'bad'],
     sem_servidor: ['SEM SERVIDOR', 'bad'], desconectado: ['DESCONECTADO', 'bad'], sem_pacote: ['NÃO INSTALADO', 'bad']

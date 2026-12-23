@@ -20,10 +20,11 @@ confirmações, e emite **alertas** quando algo novo acontece. Também traz as p
 **Os preços vêm do MetaTrader 5 da sua corretora** (ex.: ActivTrades), em somente leitura, e
 nada os substitui: se o terminal fecha ou para de receber cotações, o painel avisa e suspende
 a análise em vez de trocar de fonte. Tudo roda no seu computador: um pequeno servidor em
-Python lê o terminal e entrega a página em `http://127.0.0.1:8765`. **Pelo celular**, o mesmo
-painel abre de qualquer lugar, só nos seus aparelhos, pelo Tailscale (veja "Abrir no celular").
-As marcações (liquidez, armadilhas, cenários) ficam **só no painel**: não vão mais para os
-gráficos do MetaTrader 5. O que mudou em cada versão está em **`CHANGELOG.md`**.
+Python lê o terminal e entrega a página em `http://127.0.0.1:8765`. **Pelo celular ou tablet**, o
+mesmo painel abre de qualquer lugar, só nos seus aparelhos, pelo Tailscale (veja "Abrir no celular
+e no tablet"). A leitura da IA também aparece, limpa, **dentro dos gráficos do MetaTrader 5**, com
+um botão que oculta tudo (veja "Organizar o MetaTrader 5"). O que mudou em cada versão está em
+**`CHANGELOG.md`**.
 
 **Começar em 3 passos:** instale (abaixo), abra o MetaTrader 5 logado e dê dois cliques no
 atalho **Gold TFM**. Se algo não conectar, dê dois cliques em **`DIAGNOSTICO.bat`**.
@@ -34,7 +35,12 @@ atalho **Gold TFM**. Se algo não conectar, dê dois cliques em **`DIAGNOSTICO.b
 > custo (os números estão em "O que o histórico mostrou"). Use-o para organizar a leitura do
 > mercado e controlar o risco, não como previsão.
 
-**Novo na 2.0: scalps de US$ 8.** A aba **Scalp** mostra quanto o ouro está andando agora, quanto
+**Novo na 3.0: gráfico limpo.** O painel e os gráficos do MetaTrader 5 mostram a mesma leitura, com as
+mesmas cores e regras: nenhuma marcação cobre os candles, cada cor tem um significado só e há três
+modos (**Limpo**, **Análise** e **Completo**). Passar o mouse explica a marcação; clicar abre os
+detalhes. Um selo no alto diz se o sistema está mesmo funcionando, com base em 14 medições.
+
+**Scalps de US$ 8 (desde a 2.0).** A aba **Scalp** mostra quanto o ouro está andando agora, quanto
 o spread come de cada operação e um laboratório que testa regras de scalp nos candles do seu
 MetaTrader 5. O robô `OURO_Scalper8` executa essas regras, mas **só no Testador de Estratégia e em
 conta demo**. O estudo com quase três anos de candles de 1 minuto **não aprovou nenhuma regra**
@@ -74,7 +80,7 @@ falhou; no uso, a aba Notícias mostra quais fontes não responderam.
 
 Com Python 3.10–3.13 instalado: `./run.sh` dentro da pasta (instala na primeira vez e abre).
 O MetaTrader 5 e o pacote de integração só existem para Windows: nesses sistemas o painel
-funciona apenas com a referência externa (Yahoo), escolhida no campo **Fonte**.
+funciona apenas com a referência externa (Yahoo), escolhida em **Ajustes → Fonte dos preços**.
 
 ### Manual
 
@@ -84,27 +90,29 @@ python -m venv .venv
 .venv/bin/python app.py
 ```
 
-## Abrir no celular (de qualquer lugar)
+## Abrir no celular e no tablet (de qualquer lugar)
 
-O painel continua rodando no seu computador, com os preços do MetaTrader 5, e o celular o abre
-pela internet de forma privada, usando o **Tailscale** (gratuito): ele liga os seus aparelhos por
+O painel continua rodando no seu computador, com os preços do MetaTrader 5, e o celular ou tablet o
+abre pela internet de forma privada, usando o **Tailscale** (gratuito): ele liga os seus aparelhos por
 uma rede criptografada. **Só os aparelhos da sua conta Tailscale abrem o painel**; nada fica aberto
 na internet, e o servidor continua escutando só no próprio computador.
 
-1. Instale o **Tailscale** no computador (tailscale.com/download) e no celular (Play Store ou App
-   Store) e entre nos dois com a **mesma conta** (Google, Microsoft ou Apple).
+1. Instale o **Tailscale** no computador (tailscale.com/download) e no celular ou tablet (Play Store ou
+   App Store) e entre em todos com a **mesma conta** (Google, Microsoft ou Apple).
 2. No computador, dê dois cliques no atalho **Gold TFM no celular** da Área de Trabalho (ou em
    `CELULAR_LIGAR.bat`, na pasta do Gold TFM). Na primeira vez, o Tailscale pode mostrar um link
    para ativar o recurso **Serve/HTTPS** da sua conta: abra, confirme e rode o atalho de novo.
 3. O atalho mostra o endereço, algo como `https://meu-pc.tail1234.ts.net`. Ele também aparece na
-   aba **MT5** do painel, com um botão **Copiar** (mande para você mesmo pelo WhatsApp ou e-mail).
-4. No celular, com o app Tailscale ligado, abra o endereço e use **Adicionar à tela inicial** no
-   menu do navegador: o painel vira um ícone, como um app.
+   aba **Sistema** do painel, com um botão **Copiar** (mande para você mesmo pelo WhatsApp ou e-mail).
+4. No celular ou tablet, com o app Tailscale ligado, abra o endereço no Chrome, toque nos três pontinhos
+   e em **Adicionar à tela inicial** (ou **Instalar app**): o painel vira um ícone e abre em tela cheia.
 
 Basta fazer uma vez: o acesso continua ligado depois de reiniciar o computador. Para desligar:
 `CELULAR_DESLIGAR.bat`. O computador precisa estar **ligado**, com o **Gold TFM** e o
-**MetaTrader 5** abertos (é dali que vêm os preços). No celular, os alertas aparecem dentro da
-página, um de cada vez; as notificações do sistema do celular não são usadas.
+**MetaTrader 5** abertos (é dali que vêm os preços). Nas telas de toque, **tocar** numa marcação faz o
+papel do mouse. Os alertas aparecem dentro da página, um de cada vez; as notificações do sistema do
+celular não são usadas. Se o computador for desligado ou a internet cair, a página avisa **Programa sem
+resposta** e deixa de mostrar qualquer sinal como atual.
 
 O servidor só aceita pedidos endereçados a este computador (`127.0.0.1`) ou ao endereço do Tailscale
 (`.ts.net`), o que também protege o painel de sites maliciosos abertos no computador. Para usar
@@ -120,15 +128,15 @@ O Gold TFM usa o pacote oficial `MetaTrader5` para Python. Com o terminal aberto
 - lê os candles de **M1, M5, M15, H1, H4 e D1** direto da corretora (o H4 é o dela, alinhado
   ao relógio do servidor) e o preço de venda (bid) e de compra (ask) a cada segundo;
 - detecta o fuso do servidor e mostra o gráfico **no horário da corretora**, igual ao do MT5
-  (pode ser trocado para o horário do computador em Camadas);
+  (pode ser trocado para o horário do computador em **Ajustes**);
 - mostra spread, ticks e spread médio dos últimos 5 minutos (`copy_ticks_range`);
 - avisa quando a conexão cai, quando o terminal perde o servidor ou quando passa de 90
   segundos sem tick com o mercado aberto — e **suspende a análise** até os preços voltarem.
 
 **Nada substitui o preço da corretora.** Uma referência externa (gold-api.com) é consultada só
-para comparar: a aba MT5 mostra a diferença e avisa se ela for anormal. O futuro de ouro do
-Yahoo continua disponível no campo **Fonte** como "Referência externa", para estudo sem o MT5,
-mas só entra se você o escolher.
+para comparar: a aba **Sistema** mostra a diferença e avisa se ela for anormal. O futuro de ouro do
+Yahoo continua disponível em **Ajustes → Fonte dos preços** como "Referência externa", para estudo
+sem o MT5, mas só entra se você o escolher.
 
 Para começar:
 
@@ -140,7 +148,7 @@ Para começar:
 
 ### Diagnóstico (etapas 1 e 2)
 
-Dois cliques em **`DIAGNOSTICO.bat`** (ou o botão na aba **MT5** do painel) geram um relatório
+Dois cliques em **`DIAGNOSTICO.bat`** (ou o botão na aba **Sistema** do painel) geram um relatório
 que confere, sem alterar nada: Python, pacote, terminal, tipo de conta, símbolo, cotação, fuso
 do servidor, candles de cada período, ticks, diferença para a referência externa e a pasta usada
 pelo configurador dos gráficos. Os itens marcados com `>>>` pedem que você compare o número com a tela do
@@ -150,7 +158,8 @@ MetaTrader 5 — é a conferência de que os preços batem. O relatório fica em
 
 - O painel não envia, altera nem cancela ordens; não abre nem fecha posições; não liga robôs.
 - Não lê saldo, posições nem histórico da conta; não pede nem guarda senha. Da conta, ele só lê o
-  relatório que o robô de scalp grava com as operações dele (arquivo na pasta comum do MT5).
+  relatório que o robô de scalp grava com as operações dele (arquivo na pasta comum do MT5) e o sinal
+  de vida do robô de stop e alvo (ligado ou não, em que gráfico e o que o impede).
 - Não altera nenhuma configuração financeira da conta.
 - Um teste automático (`tests/test_safety.py`) falha se qualquer função de negociação aparecer
   no código, em Python ou em MQL5, fora das duas exceções abaixo.
@@ -173,6 +182,7 @@ Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 | `mt5_autostart` | `true` faz o Gold TFM abrir o MetaTrader 5 sozinho |
 | `mt5_enabled` | `false` desliga a integração |
 | `radar_enabled` | `false` desliga as rotinas de mercado e de notícias em segundo plano |
+| `mt5_leitura` | `false` deixa de entregar as marcações aos gráficos do MetaTrader 5 (elas continuam no painel) |
 | `history_enabled` | `false` desliga o histórico das marcações da IA (registro e avaliação) |
 | `hosts_permitidos` | outros nomes de endereço aceitos pelo painel (ex.: `["192.168.0.10"]`); por padrão, só este computador e o Tailscale (`.ts.net`) |
 | `mt5_common_files` | pasta `Common\Files` do MetaTrader 5, onde o robô de scalp grava o relatório, se a detecção automática errar |
@@ -180,144 +190,94 @@ Ajustes opcionais: copie `config.exemplo.json` como `config.json`.
 
 ## Organizar o MetaTrader 5
 
-O pacote de Python não mexe em gráficos, então a organização visual é feita por arquivos MQL5
-(pasta `mt5/`) que rodam **dentro do MetaTrader 5**:
+Dois cliques em **`mt5\INSTALAR_NO_MT5.bat`** (ou no atalho **Configurar MetaTrader 5 (Gold TFM)** da
+Área de Trabalho, que faz o mesmo). Leva uns três minutos, e cada passo aparece na tela:
 
-| Arquivo | Tipo | O que faz |
-|---|---|---|
-| `OURO_Configurar.mq5` | script | abre os gráficos do ouro em M1, M5, M15, H1 e H4 no **padrão de cores** (abaixo): candles, volume, linhas de compra e venda, separadores de período, médias; RSI 14 e ATR 14 só no M5 (o principal), para não poluir; salva os modelos **OURO-ANALISE** (completo) e **OURO-LIMPO** (só médias e volume) e troca o modelo **default** (o que o MetaTrader 5 usa em todo gráfico novo), guardando o anterior como **default-original** |
-| `OURO_Medias.mq5` | indicador | EMA 20 (laranja), 50 (verde) e 200 (magenta, mais grossa) num indicador só; cores escolhidas para não se confundirem com os candles azuis e pretos |
-| `OURO_StopAlvo.mq5` | robô (Expert) | coloca stop e alvo automáticos (padrão: US$ 15 no preço) em toda posição nova do ouro que você abrir; nunca abre nem fecha posições (veja "Stop e alvo automáticos") |
-| `OURO_Remover_Marcacoes.mq5` | script | tira de todos os gráficos abertos o antigo indicador de marcações do Gold TFM e os desenhos dele; os seus desenhos e os outros indicadores ficam |
+| Passo | O que ele faz |
+|---|---|
+| 1 | encontra o MetaTrader 5 e o ouro da sua corretora |
+| 2 | pede a sua licença, fecha o programa como o X da janela (nunca à força) e guarda uma **cópia de segurança** dos gráficos, perfis e modelos |
+| 3 | copia e compila os arquivos com o MetaEditor do próprio terminal. Se algo não compilar, para aqui, sem tocar nos gráficos |
+| 4 | deixa os gráficos **M1, M5, M15, H1 e H4** do ouro no padrão (abre os que faltarem), com o indicador da leitura da IA, e salva o modelo **`XAUUSD_OPERACAO_LIMPA`** |
+| 5 | fecha e põe o robô de stop e alvo num gráfico do ouro que fica salvo |
+| 6 | reabre e **confere o reinício**: os cinco gráficos e o robô precisam responder de novo |
+| 7 | se o painel estiver aberto, mede as 14 verificações de saúde |
+
+No fim abre um **relatório** com fotos dos gráficos, o que mudou em cada um e, se sobrar algo para você
+fazer, o passo exato. Ele fica em `Documentos\Gold TFM - MetaTrader 5\<data e hora>`, com a cópia de
+segurança, o modelo novo e o registro (`registro.txt`).
+
+**Para voltar atrás:** dois cliques em **`mt5\DESFAZER_NO_MT5.bat`**. Ele lista as cópias por data,
+volta a que você escolher e guarda também o que existe agora.
+
+**O que é seu fica:** desenhos, robôs, indicadores, zoom, perfis e todos os modelos. Só saem dos gráficos
+do ouro as peças antigas do próprio Gold TFM (as médias coloridas e as janelas de RSI e ATR que vinham com
+elas). O instalador não envia ordens, não toca em posições e não pede senha.
 
 ### Padrão de cores
 
-Todos os gráficos montados pelo script seguem o mesmo padrão, conferido por `tests/test_cores.py`
-(inclusive o contraste de cada cor com o fundo, pela fórmula do WCAG):
+Conferido por `tests/test_cores.py` (inclusive o contraste de cada cor com o fundo, pela fórmula do WCAG)
+e por `tests/test_configurar_script.py` (o que fica em cada gráfico e modelo):
 
 | Elemento | Cor | Propriedade do MetaTrader 5 |
 |---|---|---|
 | Fundo | branco (255,255,255), uniforme | `CHART_COLOR_BACKGROUND` |
-| Eixos, escalas, preços e OHLC | quase preto (20,20,20) | `CHART_COLOR_FOREGROUND` |
-| Candles de alta: corpo | azul (0,90,230) | `CHART_COLOR_CANDLE_BULL` |
-| Candles de alta: pavio e borda | o mesmo azul | `CHART_COLOR_CHART_UP` |
-| Candles de baixa: corpo | preto (0,0,0) | `CHART_COLOR_CANDLE_BEAR` |
-| Candles de baixa: pavio e borda | o mesmo preto | `CHART_COLOR_CHART_DOWN` |
-| Grade | desligada (se religada: cinza 235) | `CHART_SHOW_GRID`, `CHART_COLOR_GRID` |
+| Eixos, escalas e preços | quase preto (20,20,20) | `CHART_COLOR_FOREGROUND` |
+| Candles de alta: corpo, pavio e borda | azul (0,90,230) | `CHART_COLOR_CANDLE_BULL`, `CHART_COLOR_CHART_UP` |
+| Candles de baixa: corpo, pavio e borda | preto (0,0,0) | `CHART_COLOR_CANDLE_BEAR`, `CHART_COLOR_CHART_DOWN` |
 | Doji (abertura = fechamento) | cinza-escuro (90,90,90) | `CHART_COLOR_CHART_LINE` |
-| Volume | cinza-claro (180,180,180) | `CHART_COLOR_VOLUME` |
-| Linha de venda (bid) / compra (ask) | cinza (110,110,110) / vermelho suave (205,85,85) | `CHART_COLOR_BID`, `CHART_COLOR_ASK` |
+| Grade, volume e linha de compra (ask) | desligados, para não competir com os candles | `CHART_SHOW_GRID`, `CHART_SHOW_VOLUMES`, `CHART_SHOW_ASK_LINE` |
+| Linha do preço de venda (bid) | cinza (110,110,110) | `CHART_COLOR_BID` |
 | Stop e alvo de posições | laranja (210,120,0) | `CHART_COLOR_STOP_LEVEL` |
 
-Onde vale: nos cinco gráficos (M1, M5, M15, H1, H4), nos modelos OURO-ANALISE e OURO-LIMPO, no
-modelo **default** (gráficos novos já abrem assim) e nos outros gráficos que estiverem abertos no
-mesmo perfil (só as cores; indicadores e períodos deles não mudam). O MetaTrader 5 grava o perfil
-ao fechar e os modelos são arquivos em `MQL5\Profiles\Templates`, então tudo continua igual depois
-de fechar e reabrir.
+Nos gráficos de outros ativos abertos no mesmo perfil mudam só as cores.
 
-Para voltar ao modelo de antes nos gráficos novos: num gráfico qualquer, botão direito → **Modelos
-→ default-original**; depois botão direito → **Modelos → Salvar modelo…** → `default`.
+### O modelo XAUUSD_OPERACAO_LIMPA
 
-### Com um duplo clique
+- Os cinco gráficos voltam iguais depois de reiniciar: o MetaTrader 5 guarda o perfil ao fechar.
+- **Gráfico novo do ouro:** botão direito → **Modelos → XAUUSD_OPERACAO_LIMPA**. O MetaTrader 5 não tem
+  como ligar um modelo a um ativo ou período, então esse clique é seu. O modelo `default`, que ele usa em
+  todo gráfico novo, passa a ter só as cores do padrão; o que existia antes fica como `default-original`.
+- Aplicar um modelo troca o conteúdo do gráfico: os desenhos e o robô daquele gráfico saem. Use em gráfico
+  novo, não no que tem o `OURO_StopAlvo`.
 
-Há dois configuradores; os dois fazem a mesma coisa no MetaTrader 5 e só pedem uma resposta sua:
+### A leitura da IA dentro do gráfico
 
-- **Só os gráficos, sem instalar o painel** — `mt5\CONFIGURAR_GRAFICOS.bat` (também entregue
-  sozinho como `GoldTFM-graficos-MT5.zip`, com um `LEIA-ME.txt`). Usa só o PowerShell que já vem
-  no Windows; não instala nada. Põe nos gráficos as médias, o RSI e o ATR, sem as marcações do painel.
-- **Com o painel instalado** — `CONFIGURAR_MT5.bat` (atalho **Configurar MetaTrader 5 (Gold TFM)**
-  na Área de Trabalho). Faz o mesmo, a partir do painel. Nenhum dos dois põe marcações nos gráficos:
-  elas ficam só no painel.
+O indicador `OURO_Leitura_IA` só **desenha**: quem analisa é o painel, que precisa estar aberto no mesmo
+computador. Sem ele, o gráfico continua limpo e avisa que o painel parou; nenhuma leitura antiga aparece
+como atual. As regras de cor, estado e modo são as mesmas do painel (veja "O que aparece na tela").
 
-O que acontece, sempre mostrado na tela:
+- **Limpo, Análise, Completo:** botões no alto do gráfico. O modo inicial é o Limpo, e cada período
+  lembra o modo escolhido.
+- **Ocultar:** apaga todas as marcações com um clique; **Mostrar IA** as traz de volta.
+- **`<<` e `>>`:** abrem e fecham o painel lateral (Mercado, Análise da IA, Notícias e Status do robô).
+- **Mouse sobre uma marcação:** janela curta com significado, motivo, critérios, interpretação, o que
+  confirma, o que invalida e o grau de confiança. **Clique:** a mesma análise, completa, no painel lateral.
 
-1. Acha o MetaTrader 5 aberto e a pasta de dados dele (se houver dois abertos, pergunta qual).
-2. Copia os arquivos para a pasta do terminal e os compila com o MetaEditor do próprio terminal.
-   Se a compilação falhar, **para aqui**, sem mexer no MetaTrader 5, e guarda a mensagem do
-   MetaEditor no relatório.
-3. Pergunta se pode fechar e reabrir o MetaTrader 5. Sem o seu "S", nada é fechado.
-4. Pede ao MetaTrader 5 para fechar (como o X da janela; nunca à força) e o reabre com um arquivo
-   de configuração de inicialização — recurso documentado pela MetaQuotes (`terminal64.exe
-   /config:arquivo`, seção `[StartUp]`, chave `Script`) — num perfil novo, `OURO - MONITORAMENTO E
-   ANALISE`. O script monta os cinco gráficos e grava o que fez em `MQL5\Files\GoldTFM\configuracao.txt`.
-5. Fecha e reabre o MetaTrader 5 do jeito normal, já no perfil novo (o terminal grava o perfil ao
-   fechar), e diz o que sobrou: apertar `Alt+R`. Os gráficos antigos continuam no perfil de antes.
+Para tirar o indicador de vez: **Navegador → Scripts → OURO_Remover_Marcacoes**. Para voltar:
+**Scripts → GoldTFM → OURO_Configurar**.
 
-O arquivo de configuração tem só o perfil, o script e o gráfico provisório em que o script roda:
-nada de conta, senha ou robôs. O relatório fica em `configuracao_graficos.txt` (ou
-`configuracao_mt5.txt`), na pasta do configurador.
+### Se preferir instalar à mão
 
-**O que foi e o que não foi testado:** cada função MQL5 usada foi conferida na documentação
-oficial; os três arquivos passam numa checagem de sintaxe e de tipos (compilador C++ contra as
-assinaturas documentadas, `tests/test_mq5_syntax.py`); os dois configuradores rodam de ponta a
-ponta contra um Windows e um MetaTrader 5 simulados (`tests/test_configurar.py` e
-`tests/test_configurar_graficos.py`, este no PowerShell). **Nada disso rodou num MetaTrader 5 de
-verdade**: o MetaEditor só existe para Windows e não pôde ser instalado no ambiente em que o
-programa foi escrito. Se algo falhar, o relatório traz a mensagem exata.
+O passo a passo está em `mt5\LEIA-ME-MT5.txt`. Pelo painel, a aba **Sistema → Gráficos do MetaTrader 5 →
+Se preferir à mão** copia os arquivos; depois é só dar dois cliques em **Scripts → GoldTFM →
+OURO_Configurar**, no Navegador do MetaTrader 5.
 
-### Passo a passo manual
+### Janelas e segurança no terminal
 
-1. Com o MetaTrader 5 aberto, vá à aba **MT5** do painel e clique em **Copiar arquivos para o
-   MT5** (ou copie os arquivos à mão: **Arquivo → Abrir pasta de dados**, `MQL5\Indicators\GoldTFM`
-   e `MQL5\Scripts\GoldTFM`).
-2. No MetaTrader 5, abra o **Navegador** (`Ctrl+N`), clique com o botão direito em **Scripts**
-   e escolha **Atualizar**. Se `GoldTFM` não aparecer, abra o MetaEditor (`F4`), abra cada
-   arquivo de `Scripts\GoldTFM` e `Indicators\GoldTFM` e tecle `F7` (Compilar).
-3. Dê dois cliques em **Scripts → GoldTFM → OURO_Configurar**.
-4. Tecle **`Alt+R`** (Janela → Lado a lado) para arrumar os cinco gráficos.
-5. **Arquivo → Perfis → Salvar como…** e digite **`OURO - MONITORAMENTO E ANÁLISE`**. O perfil
-   guarda os gráficos e a arrumação; ele reabre junto com o terminal.
-
-Para abrir um gráfico novo já configurado: botão direito no gráfico → **Modelos →
-OURO-ANALISE** (ou OURO-LIMPO).
-
-### Janelas (não dá para automatizar: o MetaTrader 5 não oferece comando para isso)
-
-- **Observação do Mercado** (`Ctrl+M`), à esquerda: botão direito → **Ocultar tudo** e deixe só
-  o ouro (e o que mais você acompanhar); botão direito → **Colunas** → marque **Spread**, para
-  ver compra, venda e spread.
-- **Navegador** (`Ctrl+N`), abaixo da Observação do Mercado.
-- **Caixa de Ferramentas** (`Ctrl+T`), embaixo: abas Alertas e Diário (as mensagens dos
-  indicadores aparecem em Experts).
-- **Janela de Dados** (`Ctrl+D`), se quiser os valores da barra sob o cursor.
-- Para ganhar espaço, esconda as barras que não usa em **Exibir → Barras de Ferramentas**.
-
-### Recomendações de segurança no terminal
-
-- O painel não precisa do botão **Algo Trading**. Ele só precisa ficar ligado se você usar o robô
-  de stop e alvo (`OURO_StopAlvo`), o único programa do Gold TFM que pode alterar posições — e só o
-  stop e o alvo das que você abriu.
+- **Observação do Mercado** (`Ctrl+M`): botão direito → **Colunas → Spread** mostra compra, venda e spread.
+- **Caixa de Ferramentas** (`Ctrl+T`), abas **Experts** e **Diário**: mensagens dos indicadores e robôs.
+- O painel não precisa do botão **Algo Trading**. Ele fica ligado por causa do robô de stop e alvo
+  (`OURO_StopAlvo`), o único programa do Gold TFM que altera posições, e só o stop e o alvo das que
+  você abriu.
 - Em **Ferramentas → Opções → Negociação**, deixe **Negociação com um clique** desmarcada.
-- Use conta demo para testes. O diagnóstico avisa se a conta for real ou se o Algo Trading
-  estiver ligado.
+- Use conta demo para testes. O diagnóstico avisa se a conta for real ou se o Algo Trading estiver ligado.
 
-### Se preferir configurar à mão
-
-1. Abra o gráfico do ouro e escolha o período (M5).
-2. `F8` (Propriedades): aba **Comum** → Candles; marque Mostrar OHLC, linha Bid, linha Ask,
-   separadores de período e volume de ticks; desmarque a grade. Aba **Cores**: fundo branco,
-   primeiro plano (textos e eixos) preto, barra de alta e corpo do candle de alta azuis, barra de
-   baixa e corpo do candle de baixa pretos (a "barra" é a cor do pavio e da borda).
-3. **Inserir → Indicadores → Tendência → Moving Average**: período 20, método Exponential,
-   aplicar a Close, cor laranja. Repita com 50 (verde) e com 200 (magenta).
-4. **Inserir → Indicadores → Osciladores → Relative Strength Index** (período 14) e
-   **Average True Range** (período 14).
-5. Botão direito no gráfico → **Modelos → Salvar modelo…** → `OURO-ANALISE`.
-6. Abra os outros períodos (M1, M15, H1, H4), aplique o modelo, tecle `Alt+R` e salve o perfil.
-7. Para os gráficos novos abrirem no mesmo padrão: num gráfico só com as cores (sem indicadores),
-   **Modelos → Salvar modelo…** → `default` (guarde antes o atual com outro nome, se quiser).
-
-### Marcações: só no painel
-
-A seu pedido, as marcações do painel (liquidez, suportes e resistências, armadilhas, BOS/CHOCH,
-cenários) **não vão mais para os gráficos do MetaTrader 5**: o painel não grava mais o arquivo
-que o indicador lia, o indicador `OURO_Marcacoes` saiu do programa e os configuradores não o colocam
-nos gráficos. Para tirar dos seus gráficos as marcações que ficaram de versões anteriores:
-
-- **`mt5\INSTALAR_NO_MT5.bat`** (recomendado): limpa todos os gráficos e modelos salvos, com uma
-  cópia de segurança antes (pasta `MQL5\Profiles-copia-GoldTFM-DATA`), e instala o robô de stop
-  e alvo; ou
-- o script **OURO_Remover_Marcacoes** (Navegador → Scripts), que limpa os gráficos abertos.
+**O que foi e o que não foi testado:** cada função MQL5 usada foi conferida na documentação oficial; os
+arquivos passam numa checagem de sintaxe e de tipos; o script, o indicador e os robôs são **executados** num
+MetaTrader 5 simulado, e o instalador roda de ponta a ponta contra um Windows simulado. **Nada disso rodou
+num MetaTrader 5 de verdade**: ele só existe para Windows, e o programa foi escrito num ambiente sem Windows.
+Por isso o próprio instalador confere tudo no seu computador e diz o que não deu certo.
 
 ## Stop e alvo automáticos (robô OURO_StopAlvo)
 
@@ -344,14 +304,13 @@ Padrão: **US$ 15 no preço**.
   medir em **distância no preço** (padrão) ou em **valor em dinheiro por posição** (15 = perder ou
   ganhar US$ 15 por posição, qualquer que seja o lote); colocar só o stop ou só o alvo.
 
-**Instalar:** na pasta `mt5`, dois cliques em **`INSTALAR_NO_MT5.bat`**. Ele pede licença para fechar
-o MetaTrader 5 (as posições continuam abertas na corretora), copia e compila os robôs (o de scalp
-fica instalado, mas desligado) e o script de remoção, limpa as marcações antigas (com cópia de segurança) e reabre o MetaTrader 5 com o
-**Algo Trading** ligado e o robô num gráfico **GOLD M5**. Confira o nome `OURO_StopAlvo` com um
-chapéu azul no canto de cima, à direita, e faça o primeiro teste com **0,01 lote**. O passo a passo
-manual está em `mt5\LEIA-ME-MT5.txt`. O robô e o instalador foram conferidos com um compilador e
-com o PowerShell num MetaTrader 5 simulado, **não num terminal de verdade**: se o MetaEditor apontar
-algum erro, o instalador mostra a mensagem e o registro fica em `mt5\instalar_mt5.log`.
+**Instalar:** ele vem junto no **`mt5\INSTALAR_NO_MT5.bat`** (veja "Organizar o MetaTrader 5"), que o
+põe num gráfico do ouro, liga o **Algo Trading** e, depois de reabrir o MetaTrader 5, confere se ele deu
+sinal de vida. Confira o nome `OURO_StopAlvo` com um chapéu azul no canto de cima, à direita, e faça o
+primeiro teste com **0,01 lote**. O estado dele também aparece no painel, em **Resumo → Status do robô**.
+
+**Se você instalou a 2.0.1 ou anterior, instale de novo.** Aquele instalador punha o robô num gráfico que
+o MetaTrader 5 não guarda: no primeiro reinício ele sumia, e as ordens ficavam **sem stop automático**.
 
 ## Scalps de US$ 8: aba Scalp e robô OURO_Scalper8 (só teste)
 
@@ -444,69 +403,118 @@ nas posições do `OURO_Scalper8`: ele só cuida das ordens abertas à mão.
 
 ## O que aparece na tela
 
-**Topo.** Preço (o de venda — bid — da corretora, o mesmo do gráfico dela), preço de compra
-(ask), variação do dia, ATR, máxima e mínima do pregão anterior, spread, máxima e mínima de
-hoje, e os indicadores de conexão: corretora e símbolo, estado do mercado (ao vivo, fechado,
-sem preços), notícias e modelo. O horário mostra o relógio do computador e o da corretora.
+**Topo.** Preço (o de venda — bid — da corretora, o mesmo do gráfico dela), variação do dia, Bid, Ask e
+spread, e três selos: a **saúde do sistema**, o estado do mercado (ao vivo, fechado, parado) e a corretora
+com o símbolo. Clicar no selo de saúde abre a aba Sistema.
 
-**Visual.** O painel segue o mesmo padrão dos gráficos do MetaTrader 5: fundo branco e
-uniforme, sem grade, candles azuis nas altas e pretos nas baixas (pavio e borda da mesma cor do
-candle) e eixos e preços em quase preto. Nos textos, azul quer dizer alta, compra ou positivo;
-vermelho-escuro, baixa, venda ou negativo (os candles de baixa continuam pretos); âmbar, atenção.
+**Gráfico.** Fundo branco, sem grade, candles azuis nas altas e pretos nas baixas, igual ao do MetaTrader 5.
+A regra principal: **nenhuma marcação cobre os candles**. Linhas e faixas ficam atrás deles; os textos vão
+para a margem direita, em ordem de preço, ou para um lugar sem candle. Quando duas marcações disputam o mesmo
+lugar, a mais importante fica e a outra entra na etiqueta dela (`R 3.666,39 · OB`).
 
-**Gráfico.** Candles do ouro em M1, M5, M15, H1, H4 ou D1, atualizados a cada tick. O botão
-**Camadas** liga e desliga cada desenho, e **Modo simples** esconde o que é secundário:
+| Modo | O que mostra |
+|---|---|
+| **Limpo** (inicial) | candles, tendência principal (média de 200), o suporte e a resistência mais importantes e o sinal mais relevante (cenário ou armadilha ativa) |
+| **Análise** | mais: liquidez, armadilhas, BOS, CHOCH, FVG, Order Blocks, média de 50 e horários de indicadores |
+| **Completo** | tudo, inclusive marcações antigas e invalidadas, notícias, divergências, rejeições e média de 20; volume, previsão e plano do modelo podem ser ligados em **Categorias** |
 
-| Desenho | Cor | O que mostra |
+**Ocultar** tira tudo com um clique, e **Categorias** liga e desliga cada grupo. Nada disso muda a análise: a
+IA continua calculando o que está escondido.
+
+Cada cor tem um significado só, o mesmo no painel, no histórico e no MetaTrader 5:
+
+| Cor | Significado | Siglas |
 |---|---|---|
-| Possível compra / possível venda | azul / vermelho | região de entrada do cenário, com a linha do stop (SL) e a do alvo (TP) |
-| Armadilha de alta (bull trap) | magenta | rompeu um topo, atraiu compradores e voltou: caixa na região da entrada precipitada, ponto no extremo (reversão), linha de confirmação e seta para o alvo provável |
-| Armadilha de baixa (bear trap) | azul-petróleo | o mesmo, abaixo de um fundo |
-| Em formação × confirmada × invalidada | contorno tracejado × cheio × cinza | o estado de cada armadilha |
-| Regiões de liquidez | dourado-escuro tracejado | topos e fundos ainda não varridos, topos/fundos iguais, máxima e mínima do pregão anterior (PDH/PDL), da semana anterior (PWH/PWL) e da sessão asiática |
-| BOS / CHOCH | cinza-escuro pontilhado (CHOCH em preto) | continuação e mudança de estrutura, por fechamento |
-| Order blocks e FVG | azul (demanda) / vermelho (oferta) | zonas ainda não invalidadas (camada desligada por padrão) |
-| Notícia de alto impacto | roxo | linha no horário de publicação |
-| Indicador dos EUA / incerteza | âmbar / hachurado cinza | horário do indicador e a janela em que os cenários ficam bloqueados |
-| Volume | barras cinza-claro no rodapé | ticks da corretora (MetaTrader 5) ou contratos do futuro (referência externa) |
-| Médias | laranja, verde e magenta | EMA 20, 50 e 200, com a mesma fórmula do MetaTrader 5 |
-| Divergência de RSI | vermelho (de baixa) / azul (de alta) | liga os dois topos (ou fundos) em que o RSI não acompanhou o preço |
-| Ask | pontilhado vermelho | preço de compra da corretora (o candle mostra o de venda) |
-| TimesFM | cinza-grafite | mediana prevista e faixas de 80% e 40%; o plano do modelo é uma camada opcional |
+| Verde-azulado | possível oportunidade de compra | `Compra?`, `SL` (stop), `TP` (alvo), `TRAP` (armadilha de baixa) |
+| Laranja | possível oportunidade de venda | `Venda?`, `SL`, `TP`, `TRAP` (armadilha de alta) |
+| Roxo | região de liquidez | `LIQ`; `PDH`/`PDL` e `PWH`/`PWL`: máxima e mínima do pregão e da semana anterior |
+| Verde | suporte e interesse comprador | `S`, `FVG`, `OB` |
+| Terracota | resistência e interesse vendedor | `R`, `FVG`, `OB` |
+| Cinza-azulado | tendência e estrutura | `BOS`, `CHOCH`, médias |
+| Cinza | neutro, pendente ou invalidado | `REJ`, eventos |
 
-**Aba Cenário.** O painel de oportunidades: postura (aguardar, comprador, vendedor ou suspensa),
-tendência predominante, direção provável, estrutura em cada tempo gráfico (o **período
-principal** vem sublinhado e o usado na confirmação, pontilhado), volatilidade, grau de
-confiança e, quando houver, a **divergência entre o macro e o gráfico**; os três cenários; os
-indicadores (EMA 20/50/200, RSI 14, ATR 14 e divergências); o cruzamento das três dimensões; a
-lista de liquidez, suportes e resistências; e os próximos indicadores dos EUA.
+O estado não depende da cor, e uma possibilidade nunca aparece como confirmação:
+
+| Estado | Linha | Símbolo |
+|---|---|---|
+| **Possível** (em formação) | tracejada | seta vazada e `?` no texto |
+| **Confirmada** (critérios atendidos) | contínua | seta cheia |
+| **Invalidada** | cinza, apagada | X |
+| **Neutra** (só aviso) | cinza pontilhada | ponto |
+
+**Explicações.** Passe o mouse (ou toque) sobre uma marcação: aparecem nome, significado, motivo, critérios,
+interpretação, o que confirma, o que invalida e o grau de confiança. A porcentagem de acerto só aparece
+quando o seu histórico tem pelo menos 30 análises daquele tipo já avaliadas; antes disso, a janela diz que não
+há base estatística. Clicar abre a análise completa no painel lateral.
+
+**Painel lateral.** O botão **Recolher painel** dá a tela toda ao gráfico.
+
+- **Resumo:** quatro blocos que abrem e fecham. *Mercado* (preço, Bid, Ask, spread, volatilidade, tendência);
+  *Análise da IA* (último sinal, armadilhas, liquidez, estrutura e os três cenários); *Notícias* (as últimas
+  relevantes, com o efeito no ouro, e os próximos eventos); *Status do robô* (módulo de IA, conexão, última
+  atualização, última análise, robô de stop e alvo e erros).
+- **Cenário:** o painel de oportunidades: postura (aguardar, comprador, vendedor ou suspensa), tendência,
+  estrutura em cada tempo gráfico, volatilidade, grau de confiança e, quando houver, a **divergência entre o
+  macro e o gráfico**; os três cenários; os indicadores (EMA 20/50/200, RSI 14, ATR 14); a lista de liquidez,
+  suportes e resistências; e os próximos indicadores dos EUA.
+- **Notícias:** o estado do monitor, dólar (DXY), juro de 10 anos, o saldo das notícias e a lista, cada item
+  com manchete e link, veículo, horário, relevância, impacto para o ouro (positivo, negativo, incerto), tipo
+  (fato, dado, declaração, expectativa…), justificativa, a reação do preço desde a publicação e a **relação
+  com o gráfico**. "Histórico 7 dias" mostra o que o programa guardou.
+- **Alertas:** o histórico de alertas, o botão das notificações do navegador e o som.
+- **Risco:** o plano do TimesFM, o tamanho da posição pelo risco e o histórico (backtest) desse plano.
+- **Scalp:** quanto o ouro está andando, quanto o spread come do alvo de US$ 8, os minutos que ele leva para
+  andar US$ 8 em cada hora do dia, o laboratório das regras do robô e o relatório do `OURO_Scalper8`.
+- **Sistema:** as 14 verificações, a conexão com a corretora, o papel de cada período, a configuração dos
+  gráficos do MetaTrader 5, o endereço do painel no celular e o diagnóstico.
 
 Papel de cada período: **M1** curtíssimo prazo, **M5** movimentos rápidos e armadilhas, **M15**
 confirmação, **H1** tendência predominante, **H4** contexto geral. O período escolhido no
 painel é o principal da análise; a confirmação vem do período seguinte (M5 → M15, M15 → H1…).
 
-**Aba Notícias.** O estado do monitor (última verificação, próxima, fontes que responderam),
-dólar (DXY), juro de 10 anos e ouro em 30 minutos, o saldo das notícias e a lista, cada item com
-manchete e link, veículo, horário de publicação, relevância (alta, média, baixa), impacto para
-o ouro (positivo, negativo, incerto), tipo (fato, dado, declaração, expectativa, prévia, não
-confirmado, análise), justificativa econômica, possível consequência para o XAU/USD, a reação
-do preço desde a publicação e a **relação com o gráfico** (coerente, divergente ou sem
-confirmação do preço). "Histórico 7 dias" mostra o que o programa guardou.
+## Saúde do sistema: as 14 verificações
 
-**Aba Alertas.** O histórico de alertas (guardado em disco), o botão para ativar as
-notificações do navegador e o som.
+O selo no alto não diz que o programa está aberto; ele diz o que foi **medido**. As 14 verificações rodam a
+cada 15 segundos (e na hora, quando a conexão muda), e o verde só aparece com medição recente. O que não dá
+para medir agora (mercado fechado, por exemplo) fica cinza, nunca verde.
 
-**Aba Risco.** O plano do TimesFM, o tamanho da posição pelo risco e o histórico (backtest)
-desse plano.
+| # | Verificação | Como é medida |
+|---|---|---|
+| 1 | MetaTrader 5 conectado | o terminal responde e está ligado ao servidor da corretora |
+| 2 | Ativo certo | símbolo do ouro à vista em dólar, contrato e comparação com uma referência externa |
+| 3 | Preços iguais aos do terminal | Bid e Ask comparados com os que o próprio gráfico do MetaTrader 5 devolve |
+| 4 | Ticks atualizando | idade do último tick |
+| 5 | Candles corretos | candles maiores refeitos a partir dos de M1 |
+| 6 | Indicadores calculados | médias, RSI e ATR refeitos por outra conta e comparados com os do MetaTrader 5 |
+| 7 | Marcações sendo geradas | leitura em dia nos cinco períodos |
+| 8 | Critérios técnicos | cada marcação conferida de novo, direto nos candles |
+| 9 | Explicações | os 8 campos preenchidos e o teste do mouse feito pela página e pelo gráfico |
+| 10 | Histórico registrando | última busca e última análise guardada |
+| 11 | Notícias | quantas fontes responderam, e há quanto tempo |
+| 12 | Erros nos registros | erros do programa na última hora e do Diário do MetaTrader 5 |
+| 13 | Velocidade e carga | tempo de cada leitura e uso do processador |
+| 14 | Módulos se comunicando | o que o indicador leu e desenhou em cada gráfico |
 
-**Aba Scalp.** Quanto o ouro está andando agora, o spread e quanto ele come do alvo de US$ 8, os
-minutos que o ouro leva para andar US$ 8 em cada hora do dia (no seu horário), o que entradas
-sorteadas dariam, o laboratório das regras do robô e o relatório do robô `OURO_Scalper8` (veja
-"Scalps de US$ 8").
+Estados do selo: **Conectado e recebendo dados**; **Conectado, mas sem novos ticks**; **Dados
+desatualizados**; **IA funcionando** ou **IA sem novas análises**; **Monitoramento de notícias funcionando**; e
+**Falha em algum módulo**, com o nome dele. Se o programa for fechado ou a rede cair, a página mostra
+**Programa sem resposta** em vermelho e apaga os sinais.
 
-**Aba MT5.** Estado da conexão, terminal, corretora, tipo de conta, símbolo e especificação,
-cotação, spread, relógio do servidor, conferência com a referência externa, o papel de cada
-período, o botão para copiar os arquivos ao MetaTrader 5, o endereço do painel no celular e o diagnóstico.
+## Como o programa é dividido
+
+Cada parte faz uma coisa só, e mudar a aparência não muda a análise:
+
+| Parte | Arquivos | O que faz |
+|---|---|---|
+| Motor de análise | `structure.py`, `indicators.py`, `scenario.py`, `news.py` | encontra os padrões e monta os cenários; não sabe que existe tela |
+| Representação gráfica | `visual.py` → `static/marcas.js` (painel) e `OURO_Leitura_IA.mq5` (MetaTrader 5) | decide cor, símbolo, linha, lugar e modo; não calcula sinal |
+| Painel de informações | `painel.py` | as linhas dos quatro blocos do Resumo, iguais no painel e no MetaTrader 5 |
+| Alertas | `scenario.AlertEngine` | avisa uma vez por evento |
+| Conexão com o MetaTrader 5 | `mt5feed.py` (preços, só leitura) e `mt5bridge.py` (arquivos que o indicador lê) | nenhuma ordem passa por aqui |
+| Saúde | `saude.py` | só mede e informa |
+
+Os critérios de detecção (armadilhas, BOS/CHOCH, FVG, order blocks, suportes) são **os mesmos da 2.0.1**:
+`tests/test_visual.py` falha se algum parâmetro mudar.
 
 ## Como os cenários são montados
 
@@ -617,8 +625,8 @@ Gerados pelo programa, uma única vez por evento, e só para o que acabou de aco
 
 Os alertas técnicos usam **barras fechadas** de M5, M15 e H1 (com o MetaTrader 5), verificadas a
 cada 15 segundos, qualquer que seja o gráfico aberto. O histórico fica guardado e reaparece ao
-reabrir o programa. Aparecem na aba Alertas, num aviso no canto da tela,
-com som, e como notificação do navegador (clique em **Ativar notificações**).
+reabrir o programa. Aparecem na aba Alertas, num aviso curto embaixo do gráfico (nunca sobre os
+candles), com som, e como notificação do navegador (clique em **Ativar notificações**).
 
 ## Histórico das marcações da IA e avaliação de desempenho
 
@@ -738,10 +746,10 @@ Para desligar o registro: `"history_enabled": false` no `config.json`.
 
 ## O que roda em segundo plano — e o que não roda
 
-- **Duas rotinas independentes:** a de **mercado** (a cada 2 segundos: conexão com o
-  MetaTrader 5, alertas técnicos e o histórico das marcações) e a de **notícias** (a cada 5 minutos). Uma não
-  espera pela outra.
-- **Funciona:** enquanto o programa Gold TFM e o MetaTrader 5 estiverem abertos, as duas rotinas
+- **Três rotinas independentes:** a de **mercado** (a cada 2 segundos: conexão com o MetaTrader 5,
+  alertas técnicos e o histórico das marcações), a de **notícias** (a cada 5 minutos) e a de **leitura** (a
+  cada 5 segundos: marcações dos gráficos do MetaTrader 5 e as 14 verificações). Uma não espera pela outra.
+- **Funciona:** enquanto o programa Gold TFM e o MetaTrader 5 estiverem abertos, as três rotinas
   rodam **mesmo com a página fechada ou com outra aba em uso**. Ao reabrir a página, o que
   aconteceu nesse meio-tempo está na lista.
 - **Não funciona:** com o programa fechado ou o computador desligado ou suspenso, não há
@@ -750,14 +758,14 @@ Para desligar o registro: `"history_enabled": false` no `config.json`.
 - **Para monitorar o dia todo:** deixe o programa abrir junto com o Windows (tecle `Win + R`,
   digite `shell:startup` e copie para a pasta que abrir o atalho **Gold TFM** da Área de
   Trabalho) e desative a suspensão automática do computador.
-- **No celular:** o painel abre pelo Tailscale (veja "Abrir no celular") enquanto o computador
+- **No celular e no tablet:** o painel abre pelo Tailscale (veja "Abrir no celular e no tablet") enquanto o computador
   estiver ligado com o programa aberto; os avisos aparecem dentro da página. **Avisos com o
   computador desligado** exigiriam um servidor ligado 24 horas e um canal de envio (por exemplo,
   um bot do Telegram): isso **não está incluído**.
 
 ## Como o plano do modelo é calculado
 
-Este é o plano da aba **Modelo e risco**, baseado só na previsão do TimesFM.
+Este é o plano da aba **Risco**, baseado só na previsão do TimesFM.
 
 1. O TimesFM recebe os últimos 1.024 fechamentos e devolve, para cada barra futura, os quantis
    de 10% a 90%.
@@ -875,9 +883,10 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
   aproximação da atividade, não como volume financeiro real.
 - **O que não foi testado no MetaTrader 5 de verdade:** esta versão foi desenvolvida num
   ambiente sem Windows e sem MetaTrader 5. A leitura do terminal foi testada com um **terminal
-  simulado** que imita o pacote oficial (25 testes); a conexão com o seu terminal, os arquivos
-  MQL5, os robôs de stop e alvo e de scalp, os instaladores e o acesso pelo celular (Tailscale)
-  ainda precisam ser conferidos no seu computador — o `DIAGNOSTICO.bat` existe para isso.
+  simulado** que imita o pacote oficial (26 testes); a conexão com o seu terminal, os arquivos
+  MQL5, os robôs de stop e alvo e de scalp, os instaladores e o acesso pelo celular e tablet
+  (Tailscale) ainda precisam ser conferidos no seu computador. O instalador do MetaTrader 5, a aba
+  **Sistema** e o `DIAGNOSTICO.bat` existem para isso.
 - **Scalps de US$ 8:** o estudo usou candles de outros servidores MT5, não da ActivTrades, e
   candles de 1 minuto não mostram a ordem dos preços dentro do minuto. Quem decide é o Testador de
   Estratégia com os ticks reais da sua corretora, seguido da conta demo.
@@ -900,27 +909,37 @@ notícias e indicadores e ajuda a dimensionar o lote pelo risco. A decisão e o 
 | Arquivo | Função |
 |---|---|
 | `INSTALAR.bat`, `instalar.ps1` | instalador para Windows (cria os atalhos Gold TFM, Configurar MetaTrader 5 e Gold TFM no celular) |
-| `CELULAR_LIGAR.bat`, `CELULAR_DESLIGAR.bat`, `celular.ps1` | ligam e desligam o acesso ao painel pelo celular (Tailscale) |
+| `CONFIGURAR_MT5.bat` | chama o instalador do MetaTrader 5, da pasta `mt5` |
+| `CELULAR_LIGAR.bat`, `CELULAR_DESLIGAR.bat`, `celular.ps1` | ligam e desligam o acesso pelo celular e tablet (Tailscale) |
+| `DIAGNOSTICO.bat`, `diagnostico.py` | relatório do ambiente e da conexão com o MetaTrader 5 |
 | `CHANGELOG.md`, `VERSION` | o que mudou em cada versão e o número da versão |
 | `run.bat`, `run.sh` | abrem a plataforma (Windows / macOS e Linux) |
-| `app.py` | servidor, dados, modelo, plano, backtest, agenda e a rotina em segundo plano |
-| `structure.py` | estrutura de mercado: topos e fundos, BOS/CHOCH, liquidez, armadilhas, order blocks, FVG |
-| `scenario.py` | os três cenários, o cruzamento das dimensões e o motor de alertas |
-| `historico.py` | histórico das marcações da IA: registro imutável, avaliação com o MetaTrader 5, estatísticas, sugestões e planilha |
-| `static/historico.html`, `historico.js`, `historico.css` | a página do histórico |
-| `news.py` | monitor de notícias e de macro (fontes, classificação, reação do preço) |
-| `marketcal.py` | calendário de pregão do ouro |
-| `mt5feed.py` | leitura do MetaTrader 5: candles, cotação, ticks e saúde da conexão (somente leitura) |
-| `scalp.py`, `ESTUDO_SCALP_8.md` | aba Scalp: velocidade do ouro, entradas sorteadas, laboratório das regras do robô e leitura do relatório dele; o estudo completo dos scalps de US$ 8 |
-| `mt5bridge.py` | instala os arquivos MQL5 dos gráficos (OURO_Configurar e OURO_Medias) na pasta do MetaTrader 5 |
-| `mt5/` | `OURO_Configurar.mq5` e `OURO_Medias.mq5`; `CONFIGURAR_GRAFICOS.bat` e `configurar_graficos.ps1` (só os gráficos, sem o painel) e o `LEIA-ME.txt` desse pacote; `OURO_StopAlvo.mq5` (stop e alvo automáticos), `OURO_Scalper8.mq5` (scalp de US$ 8, só testador e demo), `OURO_Remover_Marcacoes.mq5`, `INSTALAR_NO_MT5.bat`, `instalar_mt5.ps1` e `LEIA-ME-MT5.txt` |
-| `configurar_mt5.py`, `CONFIGURAR_MT5.bat` | monta os gráficos no MetaTrader 5 com um duplo clique (sem marcações: elas ficam no painel) |
-| `diagnostico.py`, `DIAGNOSTICO.bat` | relatório do ambiente e da conexão com o MetaTrader 5 |
-| `indicators.py` | EMA 20/50/200, RSI 14, ATR 14 e divergências de RSI |
+| `app.py` | servidor, dados, modelo, plano, backtest, agenda e as rotinas em segundo plano |
+| `structure.py`, `indicators.py`, `scenario.py` | motor de análise: estrutura, armadilhas, zonas, indicadores, cenários e alertas |
+| `news.py`, `marketcal.py` | monitor de notícias e de macro; calendário de pregão do ouro |
+| `visual.py`, `painel.py` | marcações prontas para desenhar; linhas do painel lateral |
+| `leitura.py`, `saude.py` | rotina que entrega a leitura à tela e ao MetaTrader 5; as 14 verificações |
+| `mt5feed.py`, `mt5bridge.py` | leitura do MetaTrader 5 (somente leitura); arquivos trocados com o indicador e cópia dos `.mq5` |
+| `historico.py`, `static/historico.*` | histórico das marcações da IA: registro imutável, avaliação, estatísticas, planilha e a página |
+| `scalp.py`, `ESTUDO_SCALP_8.md` | aba Scalp e o estudo completo dos scalps de US$ 8 |
 | `spotfeed.py` | referência externa de preço: validação do MT5 e basis da fonte Yahoo |
 | `config.exemplo.json` | modelo de configuração opcional |
-| `static/` | página, estilos, script e a biblioteca de gráficos |
-| `tests/` | testes: `test_logic.py` (plano, simulador, janelas), `test_feed.py` (spot e basis), `test_mt5.py` (com um MT5 simulado), `test_structure.py` (estrutura e armadilhas), `test_news.py` (notícias, com amostras reais dos feeds em `tests/fixtures/`), `test_scenario.py` (cenários e alertas), `test_indicators.py`, `test_bridge.py` (instalador dos `.mq5` e diagnóstico), `test_configurar.py` e `test_configurar_graficos.py` (os dois configuradores, com um Windows simulado; o segundo usa `fake_windows.ps1` e precisa do PowerShell), `test_mq5_syntax.py` (sintaxe e tipos dos `.mq5`, com `mql5_shim.h`; o robô de stop e alvo, com `mql5_shim_negociacao.h`, que só tem a alteração de stop e alvo; o robô de scalp, com `mql5_shim_robo.h`, que só tem comprar e vender a mercado e fechar a própria posição), `test_scalp.py` (simulação das operações, laboratório, relatório do robô e o robô decidindo igual ao painel, candle a candle), `test_robo_simulado.py` (executa os dois robôs num MetaTrader 5 simulado, `mt5_simulado.h`: a trava de conta, os reinícios, as operações e o relatório), `test_instalar_mt5.py` (o `INSTALAR_NO_MT5` no PowerShell, num MetaTrader 5 simulado), `test_celular.py` (endereços aceitos, tela inicial e o script do Tailscale), `test_cores.py` (padrão de cores e contraste), `test_historico.py` e `test_historico_app.py` (histórico das marcações) e `test_safety.py` (nenhuma função de negociação; no robô de stop e alvo, só stop e alvo; no de scalp, a trava de testador e demo) |
+| `static/` | página, estilos, `app.js` (painel), `marcas.js` (desenho das marcações) e a biblioteca de gráficos |
+| `mt5/` | `INSTALAR_NO_MT5.bat`, `DESFAZER_NO_MT5.bat`, `instalar_mt5.ps1`, `LEIA-ME-MT5.txt` e os cinco `.mq5`: `OURO_Leitura_IA` (indicador), `OURO_Configurar` (padrão visual), `OURO_StopAlvo` (stop e alvo), `OURO_Scalper8` (scalp, só testador e demo) e `OURO_Remover_Marcacoes` |
+
+**Testes** (`tests/`; cada arquivo roda sozinho com `python tests/<arquivo>`):
+
+| Arquivo | O que confere |
+|---|---|
+| `test_logic.py`, `test_indicators.py`, `test_structure.py`, `test_scenario.py`, `test_news.py`, `test_feed.py` | plano e simulador, indicadores, estrutura e armadilhas, cenários e alertas, notícias (com amostras reais dos feeds) e referência externa |
+| `test_mt5.py`, `test_bridge.py` | leitura do terminal com um MetaTrader 5 simulado; arquivos trocados com o indicador e diagnóstico |
+| `test_visual.py`, `test_marcas_js.py`, `test_cores.py` | marcações e estados sem mudar os critérios; nada sobre os candles em gráficos sorteados, em 6 tamanhos de tela e nos 3 modos; paleta e contraste |
+| `test_pagina.py` | a página de verdade num navegador: períodos, modos, mouse, clique, painel, celular, tablet, ticks parados, terminal e programa fechados |
+| `test_saude.py`, `test_leitura_ia.py` | as 14 verificações; o indicador rodando num gráfico simulado |
+| `test_configurar_script.py`, `test_instalar_mt5.py`, `test_mq5_syntax.py` | o que o script muda nos gráficos e modelos; o instalador e o desfazer no PowerShell, contra um Windows simulado; sintaxe e tipos dos `.mq5` |
+| `test_robo_simulado.py`, `test_scalp.py` | os dois robôs executados num MetaTrader 5 simulado: trava de conta, reinícios, operações e relatório |
+| `test_historico.py`, `test_historico_app.py`, `test_celular.py`, `test_inicio.py` | histórico das marcações; endereços aceitos, tela inicial e Tailscale; abertura do programa |
+| `test_safety.py` | nenhuma função de negociação fora das duas exceções e a trava da conta real |
 
 Variáveis de ambiente: `PORT` (8765), `HOST` (127.0.0.1), `OPEN_BROWSER` (1), `TFM_CONTEXT` (1024),
 `GOLD_TFM_RADAR` (`0` desliga o monitor de notícias e os alertas).

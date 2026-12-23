@@ -184,7 +184,7 @@ def test_diagnostico_com_o_terminal_simulado():
     assert not w.connect()
     text, good = diagnostico.run(feed=w, now=now, connect=False)
     assert not good and "sem conta logada" in text and "6. COTAÇÃO" not in text
-    # o painel roda o mesmo diagnostico pela aba MT5
+    # o painel roda o mesmo diagnostico pela aba Sistema
     with Sandbox(f, ref=mid):
         res = app.api_diagnostic()
         assert "DIAGNÓSTICO DO GOLD TFM" in res["text"] and "gold-api.com" in res["text"]
