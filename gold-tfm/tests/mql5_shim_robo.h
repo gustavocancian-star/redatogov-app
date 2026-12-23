@@ -25,7 +25,6 @@ enum ENUM_DEAL_REASON { DEAL_REASON_CLIENT, DEAL_REASON_MOBILE, DEAL_REASON_WEB,
 enum ENUM_TRADE_TRANSACTION_TYPE { TRADE_TRANSACTION_DEAL_ADD, TRADE_TRANSACTION_POSITION };
 
 const int    FILE_COMMON = 4096;
-const int    TIME_DATE = 1, TIME_MINUTES = 2, TIME_SECONDS = 4;
 const double EMPTY_VALUE = 1.7976931348623157e308;
 const uint   TRADE_RETCODE_PLACED = 10008, TRADE_RETCODE_DONE = 10009;
 
@@ -57,7 +56,6 @@ int      iBands(string symbol, ENUM_TIMEFRAMES period, int bands_period, int ban
 int      CopyRates(string symbol, ENUM_TIMEFRAMES timeframe, int start_pos, int count, dynarray<MqlRates> &rates_array);
 bool     SymbolInfoSessionTrade(string name, ENUM_DAY_OF_WEEK day_of_week, uint session_index, datetime &from, datetime &to);
 bool     TimeToStruct(datetime dt, MqlDateTime &dt_struct);
-string   TimeToString(datetime value, int mode = TIME_DATE | TIME_MINUTES);
 ulong    FileSize(int file_handle);
 bool     FileSeek(int file_handle, long offset, ENUM_FILE_POSITION origin);
 

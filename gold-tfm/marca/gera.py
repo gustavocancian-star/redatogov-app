@@ -43,6 +43,20 @@ def main():
     # "GOLD TFM" com o filete dourado, recortado da assinatura, para o cabecalho
     nome = horizontal.crop((699, 248, 1527, 428))
     salva(nome.resize((414, 90), Image.LANCZOS), "marca", "nome.png")
+    # painel do indicador no MetaTrader 5: icone e nome sobre o azul da marca. O MT5 nao redimensiona imagem: uma por escala de tela
+    letras = horizontal.crop((707, 252, 1520, 368))
+    for escala in (100, 125, 150, 200):
+        def px(v):
+            return int(round(v * escala / 100))
+        alto = px(26)
+        largo = px(15) * letras.width // letras.height
+        faixa = Image.new("RGB", (px(36) + largo + px(4), alto), FUNDO)
+        faixa.paste(cheio.resize((alto, alto), Image.LANCZOS), (px(5), 0))
+        faixa.paste(letras.resize((largo, px(15)), Image.LANCZOS), (px(36), (alto - px(15)) // 2))
+        destino = os.path.join(STATIC, "marca", "mt5", "marca_%d.bmp" % escala)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        faixa.save(destino)
+        print("marca/mt5/marca_%d.bmp %d x %d" % (escala, faixa.width, faixa.height))
 
 
 if __name__ == "__main__":

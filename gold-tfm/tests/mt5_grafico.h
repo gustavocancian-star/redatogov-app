@@ -48,6 +48,7 @@ namespace sim
    long     este = 1, proximo = 2;
    datetime agora = 0;                                    // relogio de Greenwich
    long     fuso = 0;                                     // relogio do servidor - Greenwich, em segundos
+   long     local = -10800;                               // relogio do computador - Greenwich (Brasil)
    double   bid = 0, ask = 0, folga = 0.04;               // folga do preco no alto e embaixo (escala automatica)
    double   manual_min = 0, manual_max = 0;
    int      dpi = 96, conectado = 1, rola = 0, comprados = 0;
@@ -254,9 +255,37 @@ namespace sim
       return i == o.n.end() ? 0 : i->second;
      }
 
+   // caminho que comeca com barra e relativo a pasta MQL5 (documentacao de PlaySound e dos recursos); "pasta" e MQL5\Files
+   std::string de_mql5(const std::string &nome)
+     {
+      std::string c = nome;
+      for(size_t i = 0; i < c.size(); i++)
+         if(c[i] == '\\')
+            c[i] = '/';
+      return c.empty() || c[0] != '/' ? std::string() : pasta + "/.." + c;
+     }
+   bool tamanho_bmp(const std::string &nome, int &w, int &h)
+     {
+      unsigned char b[26];
+      FILE *f = fopen(de_mql5(nome).c_str(), "rb");
+      bool ok = f && fread(b, 1, 26, f) == 26 && b[0] == 'B' && b[1] == 'M';
+      if(f) fclose(f);
+      if(ok) { w = b[18] | (b[19] << 8); h = b[22] | (b[23] << 8); }
+      return ok;
+     }
+
    // retangulo que o objeto ocupa na tela, em pixels (textos medidos com a mesma tabela de TextGetSize)
    bool caixa(const Obj &o, double r[4])
      {
+      if(o.tipo == OBJ_BITMAP_LABEL)                       // sem o arquivo, o MetaTrader 5 nao desenha nada
+        {
+         int bw = 0, bh = 0;
+         std::map<int, std::string>::const_iterator a = o.s.find(OBJPROP_BMPFILE);
+         if(a == o.s.end() || !tamanho_bmp(a->second, bw, bh))
+            return false;
+         r[0] = valor(o, OBJPROP_XDISTANCE); r[1] = valor(o, OBJPROP_YDISTANCE); r[2] = r[0] + bw; r[3] = r[1] + bh;
+         return true;
+        }
       if(o.tipo == OBJ_RECTANGLE_LABEL)
         {
          r[0] = valor(o, OBJPROP_XDISTANCE); r[1] = valor(o, OBJPROP_YDISTANCE);
@@ -300,8 +329,8 @@ namespace sim
      {
       static const char *IN[] = {"cor", "atras", "selecionavel", "oculto", "estilo", "espessura", "raio_dir", "raio_esq", "cheio",
                                  "seta", "fonte_tam", "ancora", "canto", "x", "y", "larg", "alt", "fundo", "borda"};
-      static const char *ST[] = {"texto", "dica", "fonte"};
-      static const char *TP[] = {"linha", "retangulo", "seta", "texto", "vertical", "letra", "quadro"};
+      static const char *ST[] = {"texto", "dica", "fonte", "arquivo"};
+      static const char *TP[] = {"linha", "retangulo", "seta", "texto", "vertical", "letra", "quadro", "imagem"};
       printf("[");
       for(size_t i = 0; i < g.objs.size(); i++)
         {
@@ -422,6 +451,24 @@ int      GetLastError() { return 0; }
 void     ResetLastError() {}
 void     Sleep(int) {}
 datetime TimeGMT() { return sim::agora; }
+datetime TimeLocal() { return sim::agora + sim::local; }
+string   TimeToString(datetime t, int modo)
+  {
+   time_t s = (time_t)t;
+   struct tm q = *gmtime(&s);
+   char d[24] = "", h[16] = "";
+   if(modo & TIME_DATE) snprintf(d, sizeof d, "%04d.%02d.%02d", q.tm_year + 1900, q.tm_mon + 1, q.tm_mday);
+   if(modo & TIME_SECONDS) snprintf(h, sizeof h, "%02d:%02d:%02d", q.tm_hour, q.tm_min, q.tm_sec);
+   else if(modo & TIME_MINUTES) snprintf(h, sizeof h, "%02d:%02d", q.tm_hour, q.tm_min);
+   return string((std::string(d) + (*d && *h ? " " : "") + h).c_str());
+  }
+bool     PlaySound(string nome)                           // so confere e anota: quem ouve e o teste
+  {
+   if(nome == string("")) { printf("SOM_PARA %lld\n", sim::agora); return true; }
+   FILE *f = sim::falhas["PlaySound"] ? NULL : fopen(sim::de_mql5(nome.texto).c_str(), "rb");
+   if(f) { fclose(f); printf("SOM %s %lld\n", nome.texto, sim::agora); }
+   return f != NULL;
+  }
 datetime TimeCurrent() { return sim::agora + sim::fuso; }
 ulong    GetTickCount64() { return sim::relogio / 1000; }
 ulong    GetMicrosecondCount() { return sim::relogio += 3; }
@@ -464,6 +511,15 @@ ushort StringGetCharacter(string s, int i)
    return i >= 0 && i < (int)a.size() ? (ushort)a[i] : 0;
   }
 string ShortToString(ushort c) { return string(sim::bytes(std::vector<unsigned int>(1, c)).c_str()); }
+int    StringReplace(string &s, const string de, const string por)
+  {
+   std::string t = s.texto;
+   int n = 0;
+   for(size_t i = t.find(de.texto); *de.texto && i != std::string::npos; i = t.find(de.texto, i + strlen(por.texto)), n++)
+      t.replace(i, strlen(de.texto), por.texto);
+   s = string(t.c_str());
+   return n;
+  }
 bool   StringToUpper(string &s) { for(char *c = s.texto; *c; c++) *c = (char)toupper(*c); return true; }
 bool   StringToLower(string &s) { for(char *c = s.texto; *c; c++) *c = (char)tolower(*c); return true; }
 int    StringSplit(const string s, const ushort sep, dynarray<string> &r)
@@ -550,13 +606,66 @@ bool   SymbolSelect(string nome, bool)
    return false;
   }
 
-bool     GlobalVariableCheck(string k) { return sim::globais.count(k.texto) > 0; }
-double   GlobalVariableGet(string k) { return GlobalVariableCheck(k) ? sim::globais[k.texto] : 0.0; }
+// As variaveis globais sao do terminal. Com SIM_GLOBAIS, um arquivo as divide entre varios graficos (um processo cada),
+// com uma trava de verdade: e assim que se confere que dois graficos nao tocam o mesmo aviso.
+namespace sim
+  {
+   std::mt19937 sorte(std::random_device{}());
+   int atraso = 0;                                        // microssegundos (comando "atraso")
+   struct Terminal
+     {
+      std::string arq, trava;
+      Terminal() : arq(env("SIM_GLOBAIS", "")), trava(arq + ".trava")
+        {
+         if(arq.empty()) return;
+         std::error_code erro;
+         while(!std::filesystem::create_directory(trava, erro)) std::this_thread::sleep_for(std::chrono::microseconds(200));
+         FILE *f = fopen(arq.c_str(), "r");
+         char k[128]; double v;
+         while(f && fscanf(f, "%127s %lf", k, &v) == 2) globais[k] = v;
+         if(f) fclose(f);
+        }
+      void grava()
+        {
+         FILE *f = arq.empty() ? NULL : fopen(arq.c_str(), "w");
+         for(std::map<std::string, double>::iterator q = globais.begin(); f && q != globais.end(); ++q) fprintf(f, "%s %.3f\n", q->first.c_str(), q->second);
+         if(f) fclose(f);
+        }
+      ~Terminal()                                          // depois de soltar a trava, os graficos se cruzam de verdade
+        {
+         std::error_code erro;
+         if(!arq.empty()) std::filesystem::remove(trava, erro);
+         if(atraso) std::this_thread::sleep_for(std::chrono::microseconds(sorte() % atraso));
+        }
+     };
+  }
+bool     GlobalVariableCheck(string k) { sim::Terminal t; return sim::globais.count(k.texto) > 0; }
+double   GlobalVariableGet(string k) { sim::Terminal t; return sim::globais.count(k.texto) ? sim::globais[k.texto] : 0.0; }
 datetime GlobalVariableSet(string k, double v)
   {
    if(strlen(k.texto) > 63) { printf("NOME_LONGO %s\n", k.texto); exit(4); }
+   sim::Terminal t;
    sim::globais[k.texto] = v;
+   t.grava();
    return TimeCurrent();
+  }
+bool     GlobalVariableTemp(string k)                      // cria com zero; se ja existe, nao mexe e devolve false
+  {
+   sim::Terminal t;
+   if(sim::globais.count(k.texto))
+      return false;
+   sim::globais[k.texto] = 0.0;
+   t.grava();
+   return true;
+  }
+bool     GlobalVariableSetOnCondition(string k, double v, double se)     // troca so se o valor ainda for o esperado
+  {
+   sim::Terminal t;
+   if(!sim::globais.count(k.texto) || sim::globais[k.texto] != se)
+      return false;
+   sim::globais[k.texto] = v;
+   t.grava();
+   return true;
   }
 
 void GlobalVariablesFlush() {}
@@ -826,6 +935,7 @@ bool   ObjectSetString(long id, string nome, ENUM_OBJECT_PROPERTY_STRING p, stri
    o->s[p] = v.texto;
    return true;
   }
+bool   ObjectSetString(long id, string nome, ENUM_OBJECT_PROPERTY_STRING p, int, string v) { return ObjectSetString(id, nome, p, v); }
 
 // ------------------------------------------------------------------ conversa com o teste (um comando por linha)
 int main(int argc, char **argv)
@@ -874,6 +984,9 @@ int main(int argc, char **argv)
       else if(k == "lista") lista();
       else if(k == "marco") printf("MARCO \n");
       else if(k == "falha") falhas[std::string(resto)] = 1;
+      else if(k == "conserta") falhas.erase(std::string(resto));
+      else if(k == "atraso") atraso = atoi(resto);
+      else if(k == "esquece") globais.clear();
       else if(k == "robo") { char n[64] = ""; long id = 0; sscanf(resto, "%lld %63s", &id, n); achar(id)->robo = n; }
       else if(k == "opcao") { long id = 0, p = 0, v = 0; sscanf(resto, "%lld %lld %lld", &id, &p, &v); achar(id)->n[(int)p] = v; }
 #ifdef SIM_SCRIPT

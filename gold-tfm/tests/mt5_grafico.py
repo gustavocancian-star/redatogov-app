@@ -19,8 +19,13 @@ CABECALHO = """#define ulong ulong_do_sistema
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <chrono>
+#include <filesystem>
 #include <map>
+#include <random>
 #include <string>
+#include <thread>
 #include <vector>
 #undef ulong
 """
@@ -52,8 +57,9 @@ def compilar(nome, trocar=(), script=False):
 class Terminal:
     """Um programa .mq5 rodando no MetaTrader 5 simulado. manda() envia comandos; mostra() devolve a tela."""
 
-    def __init__(self, nome, pasta, simbolo="GOLD", periodo="5m", script=False, trocar=(), compilados=None):
-        env = dict(os.environ, SIM_SIMBOLO=simbolo, SIM_PERIODO=periodo)
+    def __init__(self, nome, pasta, simbolo="GOLD", periodo="5m", script=False, trocar=(), compilados=None, globais=None):
+        """globais: arquivo que divide as variaveis globais entre varios graficos do mesmo terminal."""
+        env = dict(os.environ, SIM_SIMBOLO=simbolo, SIM_PERIODO=periodo, SIM_GLOBAIS=globais or "")
         if compilados is not None:
             env["SIM_COMPILADOS"] = ",".join(compilados)
         self.avisos, self.graficos, self.modelos, self.globais = [], {}, {}, {}

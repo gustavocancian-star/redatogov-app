@@ -6,6 +6,7 @@
 //
 // De proposito NAO existe aqui nenhuma funcao de negociacao (OrderSend, CTrade, PositionSelect...).
 #pragma once
+#include <cstddef>
 
 typedef unsigned char      uchar;
 typedef unsigned short     ushort;
@@ -69,7 +70,7 @@ enum ENUM_SYMBOL_INFO_DOUBLE { SYMBOL_BID, SYMBOL_ASK, SYMBOL_POINT, SYMBOL_TRAD
                                SYMBOL_VOLUME_MAX, SYMBOL_VOLUME_STEP };
 enum ENUM_SYMBOL_INFO_INTEGER { SYMBOL_DIGITS, SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_TRADE_FREEZE_LEVEL };
 enum ENUM_TERMINAL_INFO_INTEGER { TERMINAL_BUILD, TERMINAL_SCREEN_DPI, TERMINAL_TRADE_ALLOWED, TERMINAL_CONNECTED };
-enum ENUM_OBJECT { OBJ_TREND, OBJ_RECTANGLE, OBJ_ARROW, OBJ_TEXT, OBJ_VLINE, OBJ_LABEL, OBJ_RECTANGLE_LABEL };
+enum ENUM_OBJECT { OBJ_TREND, OBJ_RECTANGLE, OBJ_ARROW, OBJ_TEXT, OBJ_VLINE, OBJ_LABEL, OBJ_RECTANGLE_LABEL, OBJ_BITMAP_LABEL };
 enum ENUM_OBJECT_PROPERTY_INTEGER
   {
    OBJPROP_COLOR, OBJPROP_BACK, OBJPROP_SELECTABLE, OBJPROP_HIDDEN, OBJPROP_STYLE, OBJPROP_WIDTH, OBJPROP_RAY_RIGHT,
@@ -80,7 +81,7 @@ enum ENUM_BORDER_TYPE { BORDER_FLAT };
 enum ENUM_LINE_STYLE { STYLE_SOLID, STYLE_DASH, STYLE_DOT };
 enum ENUM_DRAW_TYPE { DRAW_NONE, DRAW_LINE };
 enum ENUM_ARROW_ANCHOR { ANCHOR_TOP, ANCHOR_BOTTOM };
-enum ENUM_OBJECT_PROPERTY_STRING { OBJPROP_TEXT, OBJPROP_TOOLTIP, OBJPROP_FONT };
+enum ENUM_OBJECT_PROPERTY_STRING { OBJPROP_TEXT, OBJPROP_TOOLTIP, OBJPROP_FONT, OBJPROP_BMPFILE };
 enum ENUM_ANCHOR_POINT { ANCHOR_LEFT_UPPER, ANCHOR_LEFT, ANCHOR_LEFT_LOWER, ANCHOR_RIGHT_UPPER, ANCHOR_RIGHT_LOWER };
 enum ENUM_BASE_CORNER { CORNER_LEFT_UPPER, CORNER_RIGHT_UPPER, CORNER_RIGHT_LOWER };
 enum ENUM_CHART_EVENT { CHARTEVENT_MOUSE_MOVE, CHARTEVENT_CLICK, CHARTEVENT_OBJECT_CLICK, CHARTEVENT_CHART_CHANGE };
@@ -94,6 +95,7 @@ const int  INVALID_HANDLE = -1;
 const int  FILE_READ = 1, FILE_WRITE = 2, FILE_BIN = 4, FILE_CSV = 8, FILE_TXT = 16, FILE_ANSI = 32, FILE_UNICODE = 64,
            FILE_SHARE_READ = 128, FILE_SHARE_WRITE = 256;
 const uint CP_ACP = 0, CP_UTF8 = 65001;
+const int  TIME_DATE = 1, TIME_MINUTES = 2, TIME_SECONDS = 4;
 const color clrGold = 1, clrDodgerBlue = 2, clrMediumOrchid = 3, clrSilver = 4, clrOrange = 5, clrLimeGreen = 6,
             clrTomato = 7;
 
@@ -122,6 +124,9 @@ ulong    GetMicrosecondCount();
 int      GetLastError();
 void     ResetLastError();
 datetime TimeGMT();
+datetime TimeLocal();
+string   TimeToString(datetime value, int mode = TIME_DATE | TIME_MINUTES);
+bool     PlaySound(string filename);
 double   MathAbs(double value);
 double   MathCeil(double value);
 double   MathRound(double value);
@@ -137,6 +142,7 @@ int      StringFind(string string_value, string match_substring, int start_pos =
 string   StringSubstr(string string_value, int start_pos, int length = -1);
 ushort   StringGetCharacter(string string_value, int pos);
 string   ShortToString(ushort symbol_code);
+int      StringReplace(string &str, const string find, const string replacement);
 bool     StringToUpper(string &string_var);
 bool     StringToLower(string &string_var);
 int      StringSplit(const string string_value, const ushort separator, dynarray<string> &result);
@@ -171,6 +177,8 @@ bool     GlobalVariableCheck(string name);
 double   GlobalVariableGet(string name);
 datetime GlobalVariableSet(string name, double value);
 void     GlobalVariablesFlush();
+bool     GlobalVariableSetOnCondition(string name, double value, double check_value);
+bool     GlobalVariableTemp(string name);
 
 bool     TextSetFont(const string name, int size, uint flags, int orientation = 0);
 bool     TextGetSize(const string text, uint &width, uint &height);
@@ -220,6 +228,7 @@ int      ObjectsDeleteAll(long chart_id, const string prefix, int sub_window = -
 int      ObjectsDeleteAll(long chart_id, int sub_window, int type);
 bool     ObjectSetInteger(long chart_id, string name, ENUM_OBJECT_PROPERTY_INTEGER prop_id, long prop_value);
 bool     ObjectSetString(long chart_id, string name, ENUM_OBJECT_PROPERTY_STRING prop_id, string prop_value);
+bool     ObjectSetString(long chart_id, string name, ENUM_OBJECT_PROPERTY_STRING prop_id, int prop_modifier, string prop_value);
 
 bool     EventSetTimer(int seconds);
 void     EventKillTimer();

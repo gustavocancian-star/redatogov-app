@@ -23,8 +23,8 @@
 //|  com X; neutra = cinza pontilhada.                               |
 //+------------------------------------------------------------------+
 #property copyright "Gold TFM"
-#property version   "3.00"
-#property description "Leitura da IA do painel Gold TFM: marcacoes limpas, explicacoes ao passar o mouse e painel lateral."
+#property version   "4.00"
+#property description "Leitura da IA do painel Gold TFM: marcacoes, explicacoes, painel lateral e avisos do assistente."
 #property description "Le os arquivos gravados pelo painel. Somente visualizacao: nao negocia."
 #property indicator_chart_window
 #property indicator_buffers 3
@@ -60,7 +60,9 @@ input int  InpLargura = 250;    // Largura do painel lateral, em pixels
 #define FONTE_F  "Segoe UI Semibold"
 #define N_CAT    9
 #define N_COR    7
-#define N_SEC    4
+#define N_SEC    5
+#define SEC_IA   4             // secao do assistente: a ultima posicao, para nao trocar o que ja estava guardado das outras
+#define N_AVISO  6
 #define N_INFO   8
 #define CAT_SINAL 1
 #define CAT_TRAP  2
@@ -80,6 +82,9 @@ input int  InpLargura = 250;    // Largura do painel lateral, em pixels
 #define COR_OK     C'47,100,41'
 #define COR_AVISO  C'111,89,0'
 #define COR_FALHA  C'176,32,48'
+#define COR_MARCA  C'10,20,35'   // cores da marca, medidas nos arquivos oficiais do logotipo
+#define COR_OURO   C'224,181,82'
+#define COR_CLARO  C'239,243,248'
 
 // as mesmas tabelas de visual.py, na mesma ordem (as cores chegam no arquivo e substituem estas)
 string g_cat_id[N_CAT]   = {"sr", "sinal", "trap", "liq", "estr", "zona", "evento", "media", "outros"};
@@ -143,6 +148,17 @@ struct Linha                   // uma linha do painel lateral
    string valor;
    string tom;
    string marca;
+  };
+
+struct Aviso                   // um aviso do assistente
+  {
+   long   num;
+   long   utc;
+   string tipo;                // atencao, oportunidade, confirmacao, risco, info
+   string titulo;
+   string detalhe;
+   string confirma;
+   string invalida;
   };
 
 struct Botao
@@ -252,6 +268,28 @@ int      g_novos = 0;          // objetos criados neste desenho
 int      g_pq = 0;             // objetos usados pelo painel (quadros e letras)
 int      g_pl = 0;
 string   g_vivo[3];            // letras de preco, bid/ask e spread (atualizadas a cada tick)
+
+// avisos do assistente: o painel analisa, decide o que falar e quem fala; aqui eles aparecem e, na vez do MetaTrader, tocam
+Aviso    g_a[];
+int      g_an = 0;
+bool     g_av_tem = false;     // o painel ja mandou os avisos
+long     g_av_utc = 0;
+string   g_av_cod = "";        // ativo, silenciado ou pausado
+string   g_av_txt = "";
+string   g_av_tom = "";
+string   g_av_quem = "";       // quem fala agora
+bool     g_av_mostra = true;   // avisos no MetaTrader ligados no painel
+long     g_av_ultimo = 0;
+long     g_av_aberto = -1;     // aviso com os detalhes abertos (-1 = o mais novo, 0 = nenhum)
+long     g_av_visto = 0;       // aviso curto dispensado com um clique
+int      g_nota = -1;          // aviso curto na tela (so com o painel recolhido)
+int      g_nota_y = 0;
+int      g_nota_w = 0;
+int      g_nota_h = 0;
+int      g_nota_larg = 0;
+bool     g_mudo = false;       // som desligado so neste MetaTrader; vale para todos os graficos
+uint     g_ordem = 0;          // ordem em que quadros e letras entram no desenho do painel
+uint     g_ordem_feita = 0;    // a mesma ordem, quando os objetos que estao na tela foram criados
 
 int      g_tique = 0;
 int      g_visiveis = 0;
@@ -560,7 +598,7 @@ void LeEstado()
             else
                if(c >= 3 && f[0] == "SEC")
                  {
-                  if(g_sn < N_SEC)
+                  if(g_sn < N_SEC - 1)
                     {
                      g_sec_id[g_sn] = f[1];
                      g_sec_nome[g_sn] = f[2];
@@ -583,6 +621,31 @@ void LeEstado()
                      g_ln++;
                     }
      }
+  }
+
+//+------------------------------------------------------------------+
+//| Variaveis globais do terminal que valem para todos os graficos.  |
+//+------------------------------------------------------------------+
+double Global(const string nome)
+  {
+   if(GlobalVariableCheck(PFX + nome))
+      return(GlobalVariableGet(PFX + nome));
+   return(0.0);
+  }
+
+//+------------------------------------------------------------------+
+//| Um aviso esta tocando agora neste MetaTrader?                    |
+//+------------------------------------------------------------------+
+bool Tocando()
+  {
+   return((double)TimeGMT() <= Global("som_fim"));
+  }
+
+//+------------------------------------------------------------------+
+bool AvisosVelhos()
+  {
+   long idade = (long)TimeGMT() - g_av_utc;
+   return(!g_av_tem || idade > InpParado || idade < -300);
   }
 
 //+------------------------------------------------------------------+
@@ -1666,10 +1729,31 @@ void Letra(const string nome, const int x, const int y, const string texto, cons
   }
 
 //+------------------------------------------------------------------+
+//| Imagem da marca. O Gold TFM leva o arquivo para MQL5\Images.     |
+//+------------------------------------------------------------------+
+void Imagem(const string nome, const int x, const int y, const string arquivo)
+  {
+   if(ObjectFind(0, nome) < 0)
+     {
+      ObjectCreate(0, nome, OBJ_BITMAP_LABEL, 0, 0, 0.0);
+      ObjectSetInteger(0, nome, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, nome, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+      ObjectSetInteger(0, nome, OBJPROP_BACK, false);
+      ObjectSetInteger(0, nome, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, nome, OBJPROP_HIDDEN, true);
+      ObjectSetString(0, nome, OBJPROP_TOOLTIP, "\n");
+      ObjectSetString(0, nome, OBJPROP_BMPFILE, 0, arquivo);
+     }
+   ObjectSetInteger(0, nome, OBJPROP_XDISTANCE, x);
+   ObjectSetInteger(0, nome, OBJPROP_YDISTANCE, y);
+  }
+
+//+------------------------------------------------------------------+
 string PQuadro(const int x, const int y, const int w, const int h, const color fundo, const color borda)
   {
    string nome = PFX + "PQ" + IntegerToString(g_pq);
    g_pq++;
+   g_ordem = g_ordem * 31 + (uint)(g_pl + 1);
    Quadro(nome, x, y, w, h, fundo, borda);
    return(nome);
   }
@@ -1837,11 +1921,18 @@ int Barra(const int esq, const int y, const bool estreita)
    int x = esq;
    int f = Px(estreita ? 5 : 6);
    if(g_oculto)
-      return(BotaoPlano(x, y, "Mostrar IA", false, 2, 0, f));
+     {
+      x = BotaoPlano(x, y, "Mostrar IA", false, 2, 0, f);
+      if(Tocando())                              // tudo oculto, mas falando agora: da para calar com um clique
+         x = BotaoPlano(x, y, "Silenciar", false, 9, 0, f);
+      return(x);
+     }
    x = BotaoPlano(x, y, estreita ? "L" : "Limpo", g_modo == 1, 1, 1, f);
    x = BotaoPlano(x, y, estreita ? "A" : "An" + ShortToString(0x00E1) + "lise", g_modo == 2, 1, 2, f);
    x = BotaoPlano(x, y, estreita ? "C" : "Completo", g_modo == 3, 1, 3, f);
    x = BotaoPlano(x, y, estreita ? "O" : "Ocultar", false, 2, 0, f);
+   if(g_painel == 0 && g_av_tem)
+      x = BotaoPlano(x, y, g_mudo ? "Mudo" : "Som", g_mudo, 9, 0, f);
    if(!g_curto && !g_volta)
       x = BotaoPlano(x, y, g_painel > 0 ? ">>" : "<<", false, 3, 0, Px(4));
    return(x);
@@ -1852,7 +1943,7 @@ int LarguraBarra(const bool estreita)
   {
    int f = Px(estreita ? 5 : 6);
    if(g_oculto)
-      return(LarguraTexto("Mostrar IA", 8, false) + 2 * f);
+      return(LarguraTexto("Mostrar IA", 8, false) + 2 * f + (Tocando() ? LarguraTexto("Silenciar", 8, false) + 2 * f + Px(3) : 0));
    int w = 0;
    if(estreita)
       w = LarguraTexto("L", 8, false) + LarguraTexto("A", 8, false) + LarguraTexto("C", 8, false) + LarguraTexto("O", 8, false);
@@ -1860,6 +1951,8 @@ int LarguraBarra(const bool estreita)
       w = LarguraTexto("Limpo", 8, false) + LarguraTexto("An" + ShortToString(0x00E1) + "lise", 8, false) +
           LarguraTexto("Completo", 8, false) + LarguraTexto("Ocultar", 8, false);
    w += 8 * f + 3 * Px(3);
+   if(g_painel == 0 && g_av_tem)
+      w += LarguraTexto(g_mudo ? "Mudo" : "Som", 8, false) + 2 * f + Px(3);
    if(!g_curto && !g_volta)
       w += LarguraTexto(">>", 8, false) + 2 * Px(4) + Px(3);
    return(w);
@@ -2016,8 +2109,233 @@ void Categorias(const int x, int y, const int w)
   }
 
 //+------------------------------------------------------------------+
-void Painel()
+//| Faixa da marca no alto do painel. O nome escrito fica embaixo da |
+//| imagem oficial: sem o arquivo da imagem, e ele que aparece.      |
+//+------------------------------------------------------------------+
+void FaixaMarca(const int x, const int y, const int w, const int alt)
   {
+   PQuadro(x, y, w, alt, COR_MARCA, COR_MARCA);
+   PLetra(x + Px(10), y + (alt - AlturaTexto(9)) / 2, "GOLD TFM", COR_CLARO, 9, true);
+   PLetra(x + w - LarguraTexto("CANCIAN", 8, true) - Px(10), y + (alt - AlturaTexto(8)) / 2, "CANCIAN", COR_OURO, 8, true);
+   int k = 100;                                  // o MetaTrader nao redimensiona imagens: ha uma para cada escala de tela
+   if(g_k >= 1.9)
+      k = 200;
+   else
+      if(g_k >= 1.4)
+         k = 150;
+      else
+         if(g_k >= 1.2)
+            k = 125;
+   Imagem(PFX + "PB0", x + 1, y + Maior(0, alt - (int)MathRound(26.0 * k / 100.0)) / 2,
+          "\\Images\\GoldTFM\\marca_" + IntegerToString(k) + ".bmp");
+  }
+
+//+------------------------------------------------------------------+
+//| Hora de um aviso no relogio do computador; de outro dia, a data. |
+//+------------------------------------------------------------------+
+string Hora(const long utc)
+  {
+   long fuso = (long)TimeLocal() - (long)TimeGMT();
+   string dia = TimeToString((datetime)(utc + fuso), TIME_DATE);
+   if(dia != TimeToString(TimeLocal(), TIME_DATE))
+      return(StringSubstr(dia, 8, 2) + "/" + StringSubstr(dia, 5, 2));
+   return(TimeToString((datetime)(utc + fuso), TIME_MINUTES));
+  }
+
+//+------------------------------------------------------------------+
+//| Estado do assistente em uma linha. Verde so com analise recente. |
+//+------------------------------------------------------------------+
+void SituacaoAssistente(string &texto, color &c)
+  {
+   if(AvisosVelhos())
+     {
+      texto = "Sem contato com o assistente";
+      c = COR_FALHA;
+      return;
+     }
+   if(g_mudo && g_av_cod == "ativo")
+     {
+      texto = "Som desligado neste MetaTrader. A an" + ShortToString(0x00E1) + "lise continua.";
+      c = COR_AVISO;
+      return;
+     }
+   texto = g_av_txt;
+   c = CorTom(g_av_tom);
+  }
+
+//+------------------------------------------------------------------+
+//| Um texto com quebra, se couber. -> proximo y (-1 = nao coube)    |
+//+------------------------------------------------------------------+
+int Paragrafo(const int x, const int y, const int w, const string texto, const color c, const bool forte, const int maximo)
+  {
+   if(texto == "")
+      return(y);
+   int h = AlturaTexto(8);
+   string v[];
+   int n = Quebra(texto, w, 8, forte, maximo, v);
+   if(y + n * h > g_pfim)
+      return(-1);
+   for(int k = 0; k < n; k++)
+      PLetra(x, y + k * h, v[k], c, 8, forte);
+   return(y + n * h);
+  }
+
+//+------------------------------------------------------------------+
+//| Secao do assistente: estado, quem fala e os ultimos avisos. O    |
+//| botao cala so este MetaTrader; a analise e as outras saidas      |
+//| continuam. -> proximo y                                          |
+//+------------------------------------------------------------------+
+int Assistente(const int x, const int inicio, const int w)
+  {
+   int h = AlturaTexto(8);
+   int y = inicio;
+   int xi = x + Px(10);
+   int wi = w - Px(20);
+   bool velho = AvisosVelhos();
+   PQuadro(x + 1, y, w - 1, h + Px(4), COR_BOTAO, COR_BOTAO);
+   PLetra(xi, y + Px(2), "Assistente CANCIAN", velho ? COR_ROTULO : COR_TINTA, 8, true);
+   PLetra(x + w - Px(18), y + Px(2), g_sec_fechada[SEC_IA] ? "+" : ShortToString(0x2013), COR_ROTULO, 8, true);
+   NovoBotao(x, y, g_W, y + h + Px(4), 6, SEC_IA);
+   string bt = (g_mudo ? "Ativar som" : "Silenciar");
+   BotaoPlano(x + w - Px(24) - LarguraTexto(bt, 8, false) - Px(12), y, bt, g_mudo, 9, 0, Px(6));
+   y += h + Px(7);
+   if(g_sec_fechada[SEC_IA])
+      return(y);
+   string sit = "";
+   color c = COR_TINTA;
+   SituacaoAssistente(sit, c);
+   int p = Paragrafo(xi + Px(14), y, wi - Px(14), sit, c, false, 2);
+   if(p < 0)
+      return(y);
+   PLetra(xi, y, ShortToString(0x25CF), c, 8, false);      // bolinha + palavras: nunca so a cor
+   y = p;
+   if(!velho && g_av_quem != "")
+     {
+      p = LinhaPainel(xi, y, wi, "Quem fala", g_av_quem, COR_TINTA, "", -1);
+      if(p > 0)
+         y = p;
+     }
+   if(!g_av_mostra)
+      return(y + Px(5));
+   y += Px(3);
+   int col = Px(36);
+   int postos = 0;
+   for(int k = g_an - 1; k >= 0 && postos < 3; k--)        // do mais novo para o mais antigo
+     {
+      bool aberto = (g_a[k].num == g_av_aberto || (g_av_aberto < 0 && postos == 0));
+      color ct = COR_TINTA;
+      if(velho)
+         ct = COR_ROTULO;
+      else
+         if(g_a[k].tipo == "risco")
+            ct = COR_FALHA;
+      p = Paragrafo(xi + col, y, wi - col, g_a[k].titulo, ct, aberto, aberto ? 3 : 2);   // a direcao nunca fica cortada
+      if(p < 0)
+         break;
+      int topo = y;
+      PLetra(xi, y, Hora(g_a[k].utc), COR_ROTULO, 8, false);
+      y = p;
+      if(aberto)
+        {
+         string t[3];
+         t[0] = g_a[k].detalhe;
+         t[1] = "";
+         t[2] = "";
+         if(g_a[k].confirma != "")
+            t[1] = (g_a[k].tipo == "confirmacao" ? "Confirmou: " : "Confirma: ") + g_a[k].confirma;
+         if(g_a[k].invalida != "")
+            t[2] = "Invalida: " + g_a[k].invalida;
+         for(int q = 0; q < 3; q++)
+           {
+            p = Paragrafo(xi + col, y, wi - col, t[q], velho ? COR_ROTULO : COR_TINTA, false, 4);
+            if(p > 0)
+               y = p;
+           }
+        }
+      NovoBotao(x, topo, g_W, y, 10, k);
+      y += Px(3);
+      postos++;
+     }
+   if(g_an == 0 && !velho)
+     {
+      p = Paragrafo(xi, y, wi, "Nenhum aviso relevante at" + ShortToString(0x00E9) + " agora.", COR_ROTULO, false, 2);
+      if(p > 0)
+         y = p;
+     }
+   return(y + Px(5));
+  }
+
+//+------------------------------------------------------------------+
+//| Com o painel recolhido, um aviso novo aparece na margem livre,   |
+//| por dois minutos ou ate um clique. -> posicao na lista ou -1     |
+//+------------------------------------------------------------------+
+int NotaVale()
+  {
+   if(g_painel > 0 || g_oculto || !g_av_mostra || g_an == 0 || AvisosVelhos())
+      return(-1);
+   long idade = (long)TimeGMT() - g_a[g_an - 1].utc;
+   if(g_a[g_an - 1].num <= g_av_visto || idade > 120 || idade < -60)
+      return(-1);
+   return(g_an - 1);
+  }
+
+//+------------------------------------------------------------------+
+//| Lugar do aviso curto: so em espaco livre, junto da barra. Se     |
+//| houver candle ali, ele nao aparece (o aviso continua no painel). |
+//+------------------------------------------------------------------+
+void MedeNota()
+  {
+   g_nota = -1;
+   int k = NotaVale();
+   if(k < 0)
+      return;
+   string v[];
+   int h = AlturaTexto(8);
+   string sit = "";
+   color c = COR_TINTA;
+   Situacao(sit, c);
+   int linha = (c == COR_OK ? 0 : h + Px(7));    // a linha de situacao, quando ha algo a avisar, fica entre a barra e o aviso
+   for(int larg = 280; larg >= 130; larg -= 50)  // margem estreita: mais linhas, menos largura
+     {
+      g_nota_larg = Px(larg);
+      int n = Quebra(Hora(g_a[k].utc) + "  " + g_a[k].titulo, g_nota_larg, 8, true, 4, v);
+      g_nota_w = 0;
+      for(int q = 0; q < n; q++)
+         g_nota_w = Maior(g_nota_w, LarguraTexto(v[q], 8, true));
+      g_nota_w += Px(16);
+      g_nota_h = n * h + Px(6);
+      int y = Px(TOPO) + (g_barra_y == Px(TOPO) ? h + Px(8) : Px(4)) + linha;
+      if(g_barra_y > Px(TOPO))
+         y = g_barra_y - linha - g_nota_h - Px(4);
+      if(y >= 0 && y + g_nota_h <= g_H && SemCandle(g_W - g_nota_w - Px(6), y, g_W, y + g_nota_h))
+        {
+         g_nota = k;
+         g_nota_y = y;
+         return;
+        }
+     }
+  }
+
+//+------------------------------------------------------------------+
+void Nota()
+  {
+   if(g_nota < 0 || g_nota >= g_an)
+      return;
+   string v[];
+   int h = AlturaTexto(8);
+   int x = g_W - g_nota_w - Px(6);
+   int n = Quebra(Hora(g_a[g_nota].utc) + "  " + g_a[g_nota].titulo, g_nota_larg, 8, true, 4, v);
+   PQuadro(x, g_nota_y, g_nota_w, g_nota_h, COR_FUNDO, COR_BORDA);
+   PQuadro(x, g_nota_y, Px(3), g_nota_h, COR_OURO, COR_OURO);
+   for(int q = 0; q < n; q++)
+      PLetra(x + Px(9), g_nota_y + Px(3) + q * h, v[q], g_a[g_nota].tipo == "risco" ? COR_FALHA : COR_TINTA, 8, true);
+   NovoBotao(x, g_nota_y, g_W, g_nota_y + g_nota_h, 11, g_nota);
+  }
+
+//+------------------------------------------------------------------+
+void DesenhaPainel()
+  {
+   g_ordem = 17;
    g_pq = 0;
    g_pl = 0;
    g_bn = 0;
@@ -2040,6 +2358,7 @@ void Painel()
             ys = g_barra_y - hb;
          PLetra(g_W - ws - Px(8), ys, sit, csit, 8, true);
         }
+      Nota();
       Sobras("PQ", g_pq);
       Sobras("PL", g_pl);
       return;
@@ -2048,6 +2367,8 @@ void Painel()
    int x = g_W - L;
    int topo = Px(TOPO);
    PQuadro(x, topo - Px(2), L, g_H - topo + Px(2), COR_FUNDO, COR_BORDA);
+   FaixaMarca(x, topo - Px(2), L, Px(26));
+   topo += Px(25);
    Barra(x + Px(8), topo + Px(3), LarguraBarra(false) > L - Px(12));
    int h = AlturaTexto(8);
    int xi = x + Px(10);
@@ -2077,6 +2398,8 @@ void Painel()
    int rodape = h + Px(6);
    g_pfim = g_H - rodape - Px(2);
    bool cheio = false;
+   if(g_av_tem && g_simbolo == _Symbol && y + 2 * h <= g_pfim)
+      y = Assistente(x, y, L);
    for(int s = 0; s < g_sn && !cheio; s++)
      {
       if(y + 2 * h > g_pfim)
@@ -2138,6 +2461,23 @@ void Painel()
   }
 
 //+------------------------------------------------------------------+
+//| O painel, com uma garantia: no MetaTrader quem e criado depois   |
+//| fica por cima. Se a ordem entre quadros e letras mudou (secao    |
+//| recolhida, aviso novo), tudo e refeito, e nenhuma letra some.    |
+//+------------------------------------------------------------------+
+void Painel()
+  {
+   bool havia = (ObjectFind(0, PFX + "PL0") >= 0);
+   DesenhaPainel();
+   if(havia && g_ordem != g_ordem_feita)
+     {
+      ObjectsDeleteAll(0, PFX + "P");
+      DesenhaPainel();
+     }
+   g_ordem_feita = g_ordem;
+  }
+
+//+------------------------------------------------------------------+
 //| Margem livre a direita do ultimo candle: cabe a etiqueta e, se   |
 //| aberto, o painel lateral. Grafico estreito: painel recolhido.    |
 //| Uma margem maior, escolhida por voce, e respeitada; "exata"      |
@@ -2193,6 +2533,9 @@ void Desenha()
       if(g_barra_y >= 0)
          Ocupa(g_W - LarguraBarra(g_curto) - Px(10), g_barra_y - Px(2), g_W, g_barra_y + AlturaTexto(8) + Px(6));
      }
+   MedeNota();
+   if(g_nota >= 0)
+      Ocupa(g_W - g_nota_w - Px(8), g_nota_y - Px(2), g_W, g_nota_y + g_nota_h + Px(2));
    Agrupa();
    for(int i = 0; i < g_mn; i++)
      {
@@ -2485,100 +2828,6 @@ void Passa(const int x, const int y)
   }
 
 //+------------------------------------------------------------------+
-void Clique(const int x, const int y)
-  {
-   // o MetaTrader manda dois avisos para o mesmo clique (no objeto e no grafico): vale um so
-   ulong agora = GetTickCount64();
-   if(agora - g_clique_em < 250 && Dist(x, g_clique_x) <= 2 && Dist(y, g_clique_y) <= 2)
-      return;
-   g_clique_em = agora;
-   g_clique_x = x;
-   g_clique_y = y;
-   for(int k = g_bn - 1; k >= 0; k--)
-     {
-      if(x < g_b[k].x1 || x > g_b[k].x2 || y < g_b[k].y1 || y > g_b[k].y2)
-         continue;
-      int arg = g_b[k].arg;
-      switch(g_b[k].acao)
-        {
-         case 1:                                 // modo
-            g_modo = arg;
-            Guarda("modo", g_modo);
-            break;
-         case 2:                                 // ocultar tudo de uma vez, e mostrar de novo
-            g_oculto = !g_oculto;
-            g_det = "";
-            Guarda("oculto", g_oculto ? 1 : 0);
-            AjustaMargem(true);
-            break;
-         case 3:                                 // abrir e recolher o painel
-            g_aberto = !g_aberto;
-            g_det = "";
-            Guarda("painel", g_aberto ? 1 : 0);
-            AjustaMargem(true);
-            break;
-         case 4:                                 // voltar dos detalhes
-            g_det = "";
-            break;
-         case 5:                                 // linha do painel ligada a uma marcacao
-            if(arg >= 0 && arg < g_mn)
-               g_det = g_m[arg].id;
-            break;
-         case 6:                                 // recolher uma secao
-            if(arg >= 0 && arg < N_SEC)
-              {
-               g_sec_fechada[arg] = !g_sec_fechada[arg];
-               Guarda("sec" + IntegerToString(arg), g_sec_fechada[arg] ? 1 : 0);
-              }
-            break;
-         case 7:                                 // ligar e desligar uma categoria
-            if(arg >= 0 && arg < N_CAT)
-              {
-               g_desl[arg] = !g_desl[arg];
-               Guarda("cat_" + g_cat_id[arg], g_desl[arg] ? 1 : 0);
-              }
-            break;
-         case 8:                                 // categorias e legenda
-            g_cats = !g_cats;
-            break;
-         default:
-            break;
-        }
-      g_cliques++;
-      FechaJanela();
-      Desenha();
-      return;
-     }
-   int i = Acha(x, y);
-   if(i < 0)
-      return;
-   g_cliques++;
-   g_cats = false;
-   g_det = g_m[i].id;                            // abre os detalhes no painel lateral
-   FechaJanela();
-   Desenha();
-  }
-
-//+------------------------------------------------------------------+
-//| Autoteste: procura uma marcacao visivel pela posicao dela na     |
-//| tela, como o mouse faria. Mede se a explicacao abriria mesmo.    |
-//+------------------------------------------------------------------+
-void Autoteste()
-  {
-   for(int i = 0; i < g_mn; i++)
-     {
-      if(!Visivel(i) || g_m[i].lider >= 0 || g_m[i].bx2 <= g_m[i].bx1)
-         continue;
-      int k = Acha((g_m[i].bx1 + g_m[i].bx2) / 2, (g_m[i].by1 + g_m[i].by2) / 2);
-      bool texto = true;
-      for(int c = 0; c < N_INFO; c++)
-         texto = texto && g_m[i].info[c] != "";
-      g_teste = (k == i && texto && InpJanela && ChartGetInteger(0, CHART_EVENT_MOUSE_MOVE, 0) != 0) ? 1 : 0;
-      return;
-     }
-  }
-
-//+------------------------------------------------------------------+
 double UltimoFechado(const int handle)
   {
    if(handle == INVALID_HANDLE)
@@ -2638,6 +2887,8 @@ void GravaRetorno()
               DoubleToString(e200, 3) + ";" + DoubleToString(UltimoFechado(g_hrsi), 3) + ";" +
               DoubleToString(UltimoFechado(g_hatr), 4) + ";" + IntegerToString(TerminalInfoInteger(TERMINAL_BUILD)) + ";" +
               IntegerToString(NoPadrao()) + ";" + _Symbol;
+   double som = Global("som_ok");                // ultimo aviso que este MetaTrader tocou (negativo = nao conseguiu)
+   s = s + ";" + IntegerToString((long)MathAbs(som)) + ";" + IntegerToString(som > 0.0 ? 1 : 0) + ";" + IntegerToString(g_mudo ? 1 : 0);
    ResetLastError();
    int h = FileOpen(PASTA + "retorno_" + g_tf + ".txt", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ | FILE_SHARE_WRITE, '\t', CP_UTF8);
    if(h == INVALID_HANDLE)
@@ -2647,6 +2898,225 @@ void GravaRetorno()
      }
    FileWriteString(h, FORMATO + "\r\n" + s + "\r\n#END;1\r\n");
    FileClose(h);
+  }
+
+//+------------------------------------------------------------------+
+//| Som e voz: um arquivo WAV pronto, gravado pelo Gold TFM. Cada    |
+//| numero toca uma vez so, em um grafico so: quem consegue trocar a |
+//| variavel global do terminal e quem toca. Numero antigo ou        |
+//| vencido nao toca. Nada aqui espera nem trava o MetaTrader.       |
+//+------------------------------------------------------------------+
+void Cala()
+  {
+   if(!Tocando())
+      return;
+   PlaySound(NULL);
+   GlobalVariableSet(PFX + "som_fim", 0.0);
+  }
+
+//+------------------------------------------------------------------+
+void Corta(const long vez)
+  {
+   string chave = PFX + "corte";
+   GlobalVariableTemp(chave);                    // cria com zero so se nao existir
+   double antes = GlobalVariableGet(chave);
+   if((long)antes != vez && GlobalVariableSetOnCondition(chave, (double)vez, antes))
+      Cala();
+  }
+
+//+------------------------------------------------------------------+
+void Toca(const long num, const long ate, const string arquivo, const int segundos)
+  {
+   long agora = (long)TimeGMT();
+   if(g_mudo || num <= 0 || agora > ate || ate - agora > 60)
+      return;
+   string chave = PFX + "som";
+   GlobalVariableTemp(chave);                    // cria com zero so se nao existir: nunca desfaz a escolha de outro grafico
+   double antes = GlobalVariableGet(chave);
+   if((double)num <= antes && antes - (double)num < 3600.0)
+      return;                                    // ja tocou (o limite cobre um relogio que foi atrasado)
+   if(!GlobalVariableSetOnCondition(chave, (double)num, antes))
+      return;                                    // outro grafico pegou este aviso
+   string caminho = "\\Files\\" + arquivo;
+   ResetLastError();
+   bool ok = PlaySound(caminho);
+   if(!ok)
+     {
+      g_erro = GetLastError();
+      StringReplace(caminho, "\\", "/");
+      ok = PlaySound(caminho);
+     }
+   GlobalVariableSet(PFX + "som_ok", ok ? (double)num : -(double)num);
+   GlobalVariableSet(PFX + "som_fim", ok ? (double)(agora + segundos + 1) : 0.0);
+   GravaRetorno();                               // responde na hora: sem resposta, o painel escolhe outra saida
+  }
+
+//+------------------------------------------------------------------+
+void LeAvisos()
+  {
+   if(g_tf == "" || !g_tem || g_simbolo != _Symbol)
+      return;                                    // so o grafico que mostra a analise mostra e toca os avisos
+   string ln[];
+   string f[];
+   int n = LeArquivo("avisos.txt", ln);
+   if(n == 0)
+      return;                                    // sendo trocado neste instante: vale a ultima leitura, e a idade dela conta
+   int k = 0;
+   ArrayResize(g_a, N_AVISO);
+   for(int i = 1; i < n - 1; i++)
+     {
+      int c = StringSplit(ln[i], g_sep, f);
+      if(c >= 8 && f[0] == "A")
+        {
+         g_av_tem = true;
+         g_av_utc = StringToInteger(f[1]);
+         g_av_cod = f[3];
+         g_av_txt = f[4];
+         g_av_mostra = (f[5] != "0");
+         g_av_tom = f[6];
+         g_av_quem = f[7];
+        }
+      else
+         if(c >= 2 && f[0] == "P")
+            Corta(StringToInteger(f[1]));
+         else
+            if(c >= 5 && f[0] == "T")
+               Toca(StringToInteger(f[1]), StringToInteger(f[2]), f[3], (int)StringToInteger(f[4]));
+            else
+               if(c >= 13 && f[0] == "E" && k < N_AVISO)
+                 {
+                  g_a[k].num = StringToInteger(f[1]);
+                  g_a[k].utc = StringToInteger(f[2]);
+                  g_a[k].tipo = f[4];
+                  g_a[k].titulo = f[8];
+                  g_a[k].detalhe = f[9];
+                  g_a[k].confirma = f[11];
+                  g_a[k].invalida = f[12];
+                  k++;
+                 }
+     }
+   g_an = k;
+   long novo = (k > 0 ? g_a[k - 1].num : 0);
+   if(novo != g_av_ultimo)
+     {
+      g_av_ultimo = novo;
+      g_av_aberto = -1;                          // chegou aviso: ele abre, e os anteriores ficam em uma linha
+     }
+  }
+
+//+------------------------------------------------------------------+
+void Clique(const int x, const int y)
+  {
+   // o MetaTrader manda dois avisos para o mesmo clique (no objeto e no grafico): vale um so
+   ulong agora = GetTickCount64();
+   if(agora - g_clique_em < 250 && Dist(x, g_clique_x) <= 2 && Dist(y, g_clique_y) <= 2)
+      return;
+   g_clique_em = agora;
+   g_clique_x = x;
+   g_clique_y = y;
+   for(int k = g_bn - 1; k >= 0; k--)
+     {
+      if(x < g_b[k].x1 || x > g_b[k].x2 || y < g_b[k].y1 || y > g_b[k].y2)
+         continue;
+      int arg = g_b[k].arg;
+      switch(g_b[k].acao)
+        {
+         case 1:                                 // modo
+            g_modo = arg;
+            Guarda("modo", g_modo);
+            break;
+         case 2:                                 // ocultar tudo de uma vez, e mostrar de novo
+            g_oculto = !g_oculto;
+            g_det = "";
+            Guarda("oculto", g_oculto ? 1 : 0);
+            AjustaMargem(true);
+            break;
+         case 3:                                 // abrir e recolher o painel
+            g_aberto = !g_aberto;
+            g_det = "";
+            Guarda("painel", g_aberto ? 1 : 0);
+            AjustaMargem(true);
+            break;
+         case 4:                                 // voltar dos detalhes
+            g_det = "";
+            break;
+         case 5:                                 // linha do painel ligada a uma marcacao
+            if(arg >= 0 && arg < g_mn)
+               g_det = g_m[arg].id;
+            break;
+         case 6:                                 // recolher uma secao
+            if(arg >= 0 && arg < N_SEC)
+              {
+               g_sec_fechada[arg] = !g_sec_fechada[arg];
+               Guarda("sec" + IntegerToString(arg), g_sec_fechada[arg] ? 1 : 0);
+              }
+            break;
+         case 7:                                 // ligar e desligar uma categoria
+            if(arg >= 0 && arg < N_CAT)
+              {
+               g_desl[arg] = !g_desl[arg];
+               Guarda("cat_" + g_cat_id[arg], g_desl[arg] ? 1 : 0);
+              }
+            break;
+         case 8:                                 // categorias e legenda
+            g_cats = !g_cats;
+            break;
+         case 9:                                 // som deste MetaTrader (todos os graficos)
+            g_mudo = !g_mudo;
+            GlobalVariableSet(PFX + "mudo", g_mudo ? 1.0 : 0.0);
+            GlobalVariablesFlush();
+            if(g_mudo)
+               Cala();
+            GravaRetorno();                      // o painel sabe na hora e passa a falar por outra saida
+            break;
+         case 10:                                // abrir e fechar os detalhes de um aviso
+            if(arg >= 0 && arg < g_an)
+              {
+               if(g_a[arg].num == g_av_aberto || (g_av_aberto < 0 && arg == g_an - 1))
+                  g_av_aberto = 0;
+               else
+                  g_av_aberto = g_a[arg].num;
+              }
+            break;
+         case 11:                                // aviso curto: visto
+            if(arg >= 0 && arg < g_an)
+               g_av_visto = g_a[arg].num;
+            break;
+         default:
+            break;
+        }
+      g_cliques++;
+      FechaJanela();
+      Desenha();
+      return;
+     }
+   int i = Acha(x, y);
+   if(i < 0)
+      return;
+   g_cliques++;
+   g_cats = false;
+   g_det = g_m[i].id;                            // abre os detalhes no painel lateral
+   FechaJanela();
+   Desenha();
+  }
+
+//+------------------------------------------------------------------+
+//| Autoteste: procura uma marcacao visivel pela posicao dela na     |
+//| tela, como o mouse faria. Mede se a explicacao abriria mesmo.    |
+//+------------------------------------------------------------------+
+void Autoteste()
+  {
+   for(int i = 0; i < g_mn; i++)
+     {
+      if(!Visivel(i) || g_m[i].lider >= 0 || g_m[i].bx2 <= g_m[i].bx1)
+         continue;
+      int k = Acha((g_m[i].bx1 + g_m[i].bx2) / 2, (g_m[i].by1 + g_m[i].by2) / 2);
+      bool texto = true;
+      for(int c = 0; c < N_INFO; c++)
+         texto = texto && g_m[i].info[c] != "";
+      g_teste = (k == i && texto && InpJanela && ChartGetInteger(0, CHART_EVENT_MOUSE_MOVE, 0) != 0) ? 1 : 0;
+      return;
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -2668,7 +3138,9 @@ string Assinatura()
               "|" + IntegerToString(ChartGetInteger(0, CHART_SCALE, 0)) + "|" + IntegerToString(ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR, 0)) +
               "|" + DoubleToString(ChartGetDouble(0, CHART_PRICE_MAX, 0), 3) + "|" + DoubleToString(ChartGetDouble(0, CHART_PRICE_MIN, 0), 3) +
               "|" + IntegerToString(FaixaPreco()) + "|" + IntegerToString((long)iTime(_Symbol, _Period, 0)) + "|" + IntegerToString(g_seq) + "|" + IntegerToString(g_modo) +
-              "|" + (g_velho ? "v" : "n") + (g_oculto ? "o" : "n") + (g_tem ? "t" : "n") + (g_aberto ? "a" : "n") + (g_curto ? "c" : "n");
+              "|" + (g_velho ? "v" : "n") + (g_oculto ? "o" : "n") + (g_tem ? "t" : "n") + (g_aberto ? "a" : "n") + (g_curto ? "c" : "n") +
+              "|" + IntegerToString(g_av_ultimo) + (g_mudo ? "m" : "n") + (AvisosVelhos() ? "v" : "n") + (NotaVale() >= 0 ? "r" : "n") +
+              (g_oculto && Tocando() ? "f" : "n");
    return(s);
   }
 
@@ -2757,6 +3229,7 @@ int OnInit()
    g_sec_id[0] = "mercado";                      // sem o arquivo do painel ainda ha preco e spread para mostrar
    g_sec_nome[0] = "Mercado";
    g_sn = 1;
+   g_mudo = (Global("mudo") != 0.0);
    g_hrsi = iRSI(_Symbol, _Period, 14, PRICE_CLOSE);
    g_hatr = iATR(_Symbol, _Period, 14);
    Prepara();
@@ -2784,6 +3257,8 @@ void OnTimer()
    int passo = Maior(1, InpLeitura);
    if(g_tique % passo == 0)
       Prepara();
+   g_mudo = (Global("mudo") != 0.0);             // desligado em um grafico, desligado em todos
+   LeAvisos();
    Atualiza(g_tique % passo == 0);
    if(g_teste < 0 && g_visiveis > 0)
       Autoteste();

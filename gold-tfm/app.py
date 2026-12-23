@@ -727,14 +727,26 @@ def publica_avisos(now):
     if not (pasta_mt5() and LEITURA.installed):
         return
     e = ASSISTENTE.estado()
-    textos = {"ativo": e["analise"]["texto"], "pausado": "Som e voz desligados no painel", "silenciado": "Modo Silencioso"}
+    an, mudo = e["analise"], e["estado"] != "ativo"
+    textos = {"pausado": "Som e voz desligados no painel", "silenciado": "Modo Silencioso: a análise continua"}
+    tom = "aviso" if mudo else {"analisando": "ok", "fechado": "aviso", "iniciando": "aviso"}.get(an["estado"], "falha")
+    quem = "" if mudo else next((s["nome"] for s in e["saidas"] if s["id"] == e["fala_por"]), "Ninguém: sem saída de som")
     importantes = [a for a in ALERTS.since(0, 60)[0] if a.get("prioridade") in ("media", "alta", "critica")]
-    AVISOS_MT5.grava(now, (e["estado"], textos[e["estado"]]), importantes, MT5.offset_s or 0, e["config"]["interfaces"]["mt5"]["avisos"])
+    AVISOS_MT5.grava(now, (e["estado"], textos.get(e["estado"], an["texto"]), tom, quem), importantes, MT5.offset_s or 0,
+                     e["config"]["interfaces"]["mt5"]["avisos"])
 
 
 def avisos_loop():
-    """Escreve os avisos para o MetaTrader 5 a cada 2 segundos."""
+    """Escreve os avisos para o MetaTrader 5 a cada 2 segundos e leva a imagem da marca uma vez para cada terminal."""
+    levada = None
     while True:
+        try:
+            pasta = pasta_mt5()
+            if pasta and pasta != levada and LEITURA.installed:
+                levada = pasta                              # uma tentativa por terminal: sem a imagem, o indicador escreve o nome
+                mt5bridge.leva_marca(pasta, os.path.join(STATIC, "marca", "mt5"))
+        except Exception as e:  # noqa: BLE001 - a imagem nunca pode calar os avisos
+            note_error("imagem da marca no MetaTrader 5", e)
         try:
             publica_avisos(time.time())
         except Exception as e:  # noqa: BLE001 - a rotina nunca pode morrer

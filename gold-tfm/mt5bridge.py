@@ -213,6 +213,46 @@ def read_returns(data_path):
     return out
 
 
+def continua(texto, limite):
+    """Texto que vem depois de dois-pontos: comeca com minuscula, menos as siglas."""
+    t = clean(texto, limite)
+    return t if t[1:2].isupper() else t[:1].lower() + t[1:]
+
+
+def detalhe(a):
+    """O que o painel do MetaTrader mostra embaixo do titulo: o resto do resumo ou, sem condicoes a mostrar, o comeco do texto."""
+    resto = (a.get("resumo") or "")
+    resto = resto[len(a["title"]):].lstrip(". ") if resto.startswith(a["title"]) else resto
+    condicoes = [(a.get(k) or {}).get("texto") for k in ("confirma", "invalida")]
+    dito = re.sub(r"^(confirma|invalida)\w* com ", "", resto.lower())
+    if any(c and dito == c.lower() for c in condicoes) or (not resto and any(condicoes)):
+        return ""                                              # a condicao ja vai no campo dela
+    return resto or a.get("text") or ""
+
+
+def leva_marca(data_path, origem):
+    """Copia as imagens da marca para MQL5\\Images\\GoldTFM, de onde o indicador as carrega. Sem elas ele escreve o nome.
+
+    -> quantas foram gravadas (0 = ja estavam la, iguais)."""
+    destino, n = os.path.join(data_path, "MQL5", "Images", FOLDER), 0
+    for nome in sorted(os.listdir(origem)):
+        if not nome.endswith(".bmp"):
+            continue
+        with open(os.path.join(origem, nome), "rb") as f:
+            novo = f.read()
+        alvo = os.path.join(destino, nome)
+        try:
+            with open(alvo, "rb") as f:
+                if f.read() == novo:
+                    continue
+        except OSError:
+            os.makedirs(destino, exist_ok=True)
+        with open(alvo, "wb") as f:
+            f.write(novo)
+        n += 1
+    return n
+
+
 class Avisos:
     """Avisos da IA dentro do MetaTrader 5: texto sempre, som e voz so quando e ele que fala.
 
@@ -275,7 +315,9 @@ class Avisos:
             self.grava(self.clock())
 
     def grava(self, now, estado=None, alertas=None, offset_s=None, mostrar=True):
-        """Escreve o avisos.txt. Sem argumentos, repete o ultimo estado conhecido (com o audio da vez)."""
+        """Escreve o avisos.txt. Sem argumentos, repete o ultimo estado conhecido (com o audio da vez).
+
+        estado: (codigo, texto, tom, quem fala). O tom so e "ok" quando a analise foi mesmo conferida ha pouco."""
         base = self.pasta()
         if not base:
             return False
@@ -283,15 +325,16 @@ class Avisos:
             self.ultimo = (estado, alertas or [], mostrar)
         if offset_s is not None:
             self.offset = offset_s
-        (codigo, texto), linhas, mostrar = self.ultimo or (("ativo", ""), [], True)
-        out = ["A;%d;%d;%s;%s;%d" % (now, now + self.offset, clean(codigo, 20), clean(texto, 120), 1 if mostrar else 0)]
+        (codigo, texto, tom, quem), linhas, mostrar = self.ultimo or (("ativo", "", "aviso", ""), [], True)
+        out = ["A;%d;%d;%s;%s;%d;%s;%s" % (now, now + self.offset, clean(codigo, 20), clean(texto, 120), 1 if mostrar else 0, clean(tom, 10),
+                                           clean(quem, 40)), "P;%d" % self.cortes]            # o corte vem antes: nunca corta o som novo
+        if self.tocar and now <= self.tocar[1]:
+            out.append("T;%d;%d;%s;%d" % self.tocar)
         for a in linhas[-6:]:
             out.append(";".join(["E", str(a["seq"]), str(a["time"]), str(int(a["time"] + self.offset)), clean(a.get("tipo"), 20),
                                  str({"baixa": 0, "media": 1, "alta": 2, "critica": 3}.get(a.get("prioridade"), 0)), a.get("tf") or "",
-                                 str(a.get("dir") or 0), clean(a["title"], 90), clean(a.get("resumo"), 200), clean(a.get("estado"), 20)]))
-        if self.tocar and now <= self.tocar[1]:
-            out.append("T;%d;%d;%s;%d" % self.tocar)
-        out.append("P;%d" % self.cortes)
+                                 str(a.get("dir") or 0), clean(a["title"], 90), clean(detalhe(a), 200), clean(a.get("estado"), 20),
+                                 continua((a.get("confirma") or {}).get("texto"), 160), continua((a.get("invalida") or {}).get("texto"), 160)]))
         good, why = write(base, "avisos.txt", "#GoldTFM;%d;avisos\n%s\n#END;%d\n" % (FORMAT, "\n".join(out), len(out)))
         self.error = None if good else why
         return good
