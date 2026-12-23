@@ -57,11 +57,14 @@ conta demo**. O estudo com quase três anos de candles de 1 minuto **não aprovo
 
 O instalador (`instalar.ps1`, texto puro, pode ser lido antes):
 
+- se já houver outra versão instalada, guarda uma **cópia dela** (com o histórico e as configurações) em
+  `Documentos\Gold TFM - versoes anteriores`; para voltar, basta o `INSTALAR.bat` dessa pasta;
 - copia a plataforma para `C:\Users\<você>\GoldTFM`;
 - instala o Python 3.12 do site oficial, só para o seu usuário, se você não tiver um Python 3.10–3.13;
 - cria um ambiente virtual e instala PyTorch (CPU) e TimesFM;
 - baixa o modelo (cerca de 900 MB);
-- cria o atalho **Gold TFM** na Área de Trabalho e abre a plataforma.
+- cria os atalhos na Área de Trabalho e abre a plataforma;
+- oferece a configuração do MetaTrader 5 (veja "Organizar o MetaTrader 5"), que você pode deixar para depois.
 
 Leva de 5 a 15 minutos na primeira vez, dependendo da internet; precisa de cerca de 3 GB livres.
 Pode ser rodado de novo sem problema: reaproveita o que já estiver instalado.

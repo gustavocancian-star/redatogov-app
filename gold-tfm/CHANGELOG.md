@@ -42,6 +42,7 @@ corrige um defeito importante do robô de stop e alvo (primeiro item abaixo).
 - Modelo **`XAUUSD_OPERACAO_LIMPA`** aplicado em M1, M5, M15, H1 e H4. Seus desenhos, robôs, indicadores e
   modelos ficam.
 - `OURO_Remover_Marcacoes` também reconhece o indicador novo.
+- O `INSTALAR.bat` guarda a versão instalada do Gold TFM, com o histórico e as configurações, antes de atualizar.
 
 ### Saúde do sistema
 
@@ -58,7 +59,7 @@ corrige um defeito importante do robô de stop e alvo (primeiro item abaixo).
 
 ### Testes
 
-- 263 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
+- 264 testes automáticos passando, nos Pythons 3.12 e 3.13. Entre os novos: o desenho em centenas de
   gráficos sorteados, a página num navegador de verdade (inclusive com o terminal e o programa fechados) e o
   indicador e o script rodando num MetaTrader 5 simulado.
 - **Ainda não conferido num MetaTrader 5 de verdade.** O instalador faz essa conferência no seu computador e

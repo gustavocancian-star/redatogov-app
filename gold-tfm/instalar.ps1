@@ -75,6 +75,23 @@ function Install-Python {
     if ($p.ExitCode -ne 0) { throw "O instalador do Python terminou com o código $($p.ExitCode)." }
 }
 
+function Save-VersaoAnterior([string]$instalada, [string]$nova) {
+    # antes de atualizar: guarda a versão instalada, com o histórico e as configurações. Devolve a pasta da cópia ($null = nada a guardar)
+    if (-not (Test-Path -LiteralPath (Join-Path $instalada 'app.py'))) { return $null }
+    $antiga = 'sem numero'
+    $arquivo = Join-Path $instalada 'VERSION'
+    if (Test-Path -LiteralPath $arquivo) { $antiga = ([string](Get-Content -LiteralPath $arquivo -TotalCount 1)).Trim() }
+    if ($antiga -eq $nova) { return $null }
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    if (-not $docs) { $docs = $env:USERPROFILE }
+    $copia = Join-Path (Join-Path $docs 'Gold TFM - versoes anteriores') ($antiga + ' guardada em ' + (Get-Date -Format 'yyyy-MM-dd HH-mm'))
+    & robocopy $instalada $copia /E /XD .venv __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8 -or -not (Test-Path -LiteralPath (Join-Path $copia 'app.py'))) {
+        throw "Não consegui guardar a versão $antiga em $copia (robocopy $LASTEXITCODE), então não mudei nada."
+    }
+    return $copia
+}
+
 try {
     Write-Host ''
     Write-Host '  Gold TFM - instalador' -ForegroundColor Yellow
@@ -104,6 +121,11 @@ try {
     New-Item -ItemType Directory -Force -Path $Dest | Out-Null
     $same = (Resolve-Path $Src).Path.TrimEnd('\') -eq (Resolve-Path $Dest).Path.TrimEnd('\')
     if (-not $same) {
+        $copia = Save-VersaoAnterior $Dest ([string](Get-Content -LiteralPath (Join-Path $Src 'VERSION') -TotalCount 1)).Trim()
+        if ($copia) {
+            Ok "Versão anterior guardada em $copia"
+            Info 'Para voltar a ela, dê dois cliques no INSTALAR.bat dessa pasta (o histórico volta ao de hoje).'
+        }
         & robocopy $Src $Dest /E /XD .venv __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar os arquivos para $Dest (robocopy $LASTEXITCODE)." }
         # peças do próprio Gold TFM que saíram na versão 3 (o instalador do MetaTrader 5 agora é um só)
